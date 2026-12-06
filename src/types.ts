@@ -267,6 +267,12 @@ export interface Settings {
   profileName?: string;
   /** Optional compact base64 data URL (<= 220 KB) for the user's custom account avatar. */
   profileAvatar?: string | null;
+  /** Floating mini clock: avatar + personal status line (see lib/mini-clock-status.ts). */
+  miniClock?: {
+    showAvatar: boolean;
+    statusMode: 'fun' | 'calm' | 'custom' | 'off';
+    customStatus: string;
+  };
 }
 
 export interface FocusSessionQuality {

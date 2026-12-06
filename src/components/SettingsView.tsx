@@ -61,6 +61,7 @@ import { GestureRuleList } from './GestureGuide';
 import { StudyScenesPanel } from './StudyScenesPanel';
 import { MOTION_EASE, MOTION_SPRING } from '../motion';
 import { ToggleSwitch } from './ToggleSwitch';
+import { MiniClockSettings } from './MiniClockSettings';
 import { VisualEffectsSettings } from './VisualEffectsSettings';
 import { processAvatarFile, sanitizeProfileName } from '../lib/avatar';
 import { getAppLogoAssetUrl } from '../lib/app-logo-mood';
@@ -513,6 +514,8 @@ export const SettingsView = memo(function SettingsView({
                         <img
                           src={settings.profileAvatar || defaultAvatarUrl}
                           alt={settings.profileName || 'LockIn'}
+                          width={96}
+                          height={96}
                           className="settings-avatar-img"
                         />
                         <span className="settings-avatar-overlay" aria-hidden="true">
@@ -823,6 +826,12 @@ export const SettingsView = memo(function SettingsView({
 
               {activeCategory === 'focus' && (
                 <motion.div key="focus" className="settings-panel-group" {...panelMotion}>
+                  <MiniClockSettings
+                    settings={settings}
+                    lang={lang}
+                    theme={resolvedTheme ?? 'dark'}
+                    onUpdateSettings={onUpdateSettings}
+                  />
                   {/* 3. Audio & Voice */}
                   <section className="settings-card" aria-labelledby="sec-sound">
           <div className="settings-card-head">

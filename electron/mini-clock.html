@@ -8,11 +8,42 @@
     />
     <title>LockIn · Mini Clock</title>
     <style>
+      /* Floating focus clock: a glass pill with your avatar inside the progress ring, the time,
+         and a personal status line. Colours follow the app theme; the glass follows
+         Settings → Background & glass (sent as --g-* variables). Only opacity/transform animate. */
       :root {
-        --accent-focus: #c65d2e;
-        --accent-break: #2f855a;
-        --accent-paused: #b7791f;
-        --accent-track: rgba(198, 93, 46, 0.16);
+        --accent: #ff7a45;
+        --accent-soft: rgba(255, 122, 69, 0.35);
+        --g-alpha: 0.74;
+        --g-tint: 0.35;
+        --g-border: 0.65;
+        --surface-rgb: 20, 22, 31;
+        --ink: #f4f5fa;
+        --muted: rgba(226, 230, 243, 0.68);
+        --track: rgba(255, 255, 255, 0.12);
+        --btn-bg: rgba(255, 255, 255, 0.1);
+        --btn-bg-hover: rgba(255, 255, 255, 0.2);
+        --edge-rgb: 255, 255, 255;
+      }
+
+      :root[data-theme='light'] {
+        --surface-rgb: 252, 250, 246;
+        --ink: #1f1b17;
+        --muted: rgba(60, 52, 44, 0.7);
+        --track: rgba(40, 30, 20, 0.1);
+        --btn-bg: rgba(255, 255, 255, 0.75);
+        --btn-bg-hover: #ffffff;
+        --edge-rgb: 255, 255, 255;
+      }
+
+      :root[data-phase='break'] {
+        --accent: #34c98a;
+        --accent-soft: rgba(52, 201, 138, 0.35);
+      }
+
+      :root[data-status='paused'] {
+        --accent: #f0b03c;
+        --accent-soft: rgba(240, 176, 60, 0.32);
       }
 
       * {
@@ -23,8 +54,8 @@
       body {
         margin: 0;
         padding: 0;
-        width: 248px;
-        height: 72px;
+        width: 340px;
+        height: 92px;
         overflow: hidden;
         background: transparent;
         user-select: none;
@@ -35,200 +66,333 @@
       .stage {
         width: 100%;
         height: 100%;
-        padding: 8px;
+        padding: 10px;
         display: flex;
         align-items: center;
-        justify-content: center;
       }
 
       .pill {
+        position: relative;
+        isolation: isolate;
         width: 100%;
-        height: 54px;
-        padding: 0 12px 0 10px;
+        height: 72px;
+        padding: 0 16px 0 8px;
         border-radius: 999px;
-        background: rgba(252, 249, 243, 0.96);
-        border: 1px solid rgba(110, 96, 80, 0.18);
-        box-shadow:
-          0 6px 18px rgba(45, 34, 22, 0.16),
-          0 1px 3px rgba(45, 34, 22, 0.1);
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 10px;
+        gap: 12px;
         cursor: pointer;
+        color: var(--ink);
+        /* glass: translucent surface + accent tint + light edge */
+        background:
+          radial-gradient(120% 140% at 0% 50%, rgba(255, 255, 255, 0) 30%, transparent 70%),
+          linear-gradient(115deg,
+            color-mix(in srgb, var(--accent) calc(var(--g-tint) * 32%), transparent) 0%,
+            transparent 55%),
+          rgba(var(--surface-rgb), var(--g-alpha));
+        border: 1px solid rgba(var(--edge-rgb), calc(0.06 + var(--g-border) * 0.22));
+        box-shadow:
+          0 10px 28px -10px rgba(0, 0, 0, 0.45),
+          0 2px 6px rgba(0, 0, 0, 0.18);
         /* No OS drag region: on Windows it swallows clicks. Dragging is done in JS below. */
         -webkit-app-region: no-drag;
         touch-action: none;
-        user-select: none;
-        transition: border-color 0.2s ease, background-color 0.2s ease;
       }
 
-      .pill:hover {
-        border-color: rgba(198, 93, 46, 0.42);
+      :root[data-theme='light'] .pill {
+        border-color: rgba(120, 100, 80, calc(0.08 + var(--g-border) * 0.18));
+        box-shadow:
+          0 10px 26px -12px rgba(60, 40, 20, 0.35),
+          0 2px 6px rgba(60, 40, 20, 0.1);
       }
 
-      .pill.is-break:hover {
-        border-color: rgba(47, 133, 90, 0.45);
+      /* specular highlights (Settings → glass → highlights) */
+      .pill::before {
+        content: '';
+        position: absolute;
+        inset: 1px;
+        border-radius: inherit;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 46%);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        pointer-events: none;
+        z-index: -1;
       }
 
-      .pill.is-paused {
-        border-color: rgba(183, 121, 31, 0.4);
+      :root[data-highlights='false'] .pill::before {
+        display: none;
       }
 
-      .clock-left {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        min-width: 0;
-      }
-
+      /* ---------- avatar + ring ---------- */
       .ring-wrap {
         position: relative;
-        width: 34px;
-        height: 34px;
+        width: 58px;
+        height: 58px;
         flex-shrink: 0;
         display: grid;
         place-items: center;
       }
 
+      .ring-glow {
+        position: absolute;
+        inset: 2px;
+        border-radius: 50%;
+        box-shadow: 0 0 18px 2px var(--accent-soft);
+        opacity: 0.55;
+        animation: breathe 3.2s ease-in-out infinite;
+      }
+
+      :root[data-status='paused'] .ring-glow {
+        animation: none;
+        opacity: 0.25;
+      }
+
+      @keyframes breathe {
+        0%, 100% { opacity: 0.35; transform: scale(0.97); }
+        50% { opacity: 0.8; transform: scale(1.02); }
+      }
+
       .ring-svg {
-        display: block;
+        position: absolute;
+        inset: 0;
         transform: rotate(-90deg);
       }
 
       .ring-bg {
         fill: none;
-        stroke: var(--accent-track);
-        stroke-width: 3.2;
+        stroke: var(--track);
+        stroke-width: 3.5;
       }
 
       .ring-fg {
         fill: none;
-        stroke: var(--accent-focus);
-        stroke-width: 3.2;
+        stroke: var(--accent);
+        stroke-width: 3.5;
         stroke-linecap: round;
-        transition: stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.2s ease;
+        transition: stroke-dashoffset 0.4s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.25s ease;
       }
 
-      .pill.is-break .ring-fg {
-        stroke: var(--accent-break);
+      .avatar {
+        position: relative;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        background: radial-gradient(circle at 35% 30%, #ffe9c9, #ffc78f 70%);
+        box-shadow: inset 0 -2px 5px rgba(0, 0, 0, 0.18);
+        font-size: 15px;
+        font-weight: 800;
+        color: #6b3a22;
       }
 
-      .pill.is-paused .ring-fg {
-        stroke: var(--accent-paused);
+      .avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .avatar svg {
+        width: 34px;
+        height: 34px;
+        display: block;
+      }
+
+      :root[data-avatar='off'] .avatar {
+        display: none;
+      }
+
+      /* No avatar: a smaller ring with the progress as a number, so the pill never looks empty. */
+      :root[data-avatar='off'] .ring-wrap {
+        width: 46px;
+        height: 46px;
+      }
+
+      .ring-pct {
+        display: none;
+        font-size: 12px;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        color: var(--accent);
+      }
+
+      :root[data-avatar='off'] .ring-pct {
+        display: block;
       }
 
       .guard-dot {
         position: absolute;
-        right: -1px;
-        bottom: -1px;
-        width: 8px;
-        height: 8px;
+        right: 3px;
+        bottom: 3px;
+        width: 11px;
+        height: 11px;
         border-radius: 50%;
-        border: 1.5px solid rgba(252, 249, 243, 0.98);
-        background: #2f855a;
+        border: 2px solid rgba(var(--surface-rgb), 1);
+        background: #34c98a;
         opacity: 0;
         transform: scale(0.6);
         transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
       }
 
-      .guard-dot.is-watching {
-        opacity: 1;
-        transform: scale(1);
-        background: #2f855a;
+      .guard-dot.is-watching { opacity: 1; transform: scale(1); }
+      .guard-dot.is-distracted { opacity: 1; transform: scale(1); background: #ff5d5d; }
+
+      /* ---------- text ---------- */
+      .text {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
+        flex: 1;
       }
 
-      .guard-dot.is-distracted {
-        opacity: 1;
-        transform: scale(1);
-        background: #c65d2e;
+      .time-row {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
       }
 
       .time-text {
-        font-size: 22px;
-        font-weight: 700;
+        font-size: 26px;
+        font-weight: 750;
         line-height: 1;
         letter-spacing: -0.02em;
-        color: #26221e;
         font-variant-numeric: tabular-nums;
       }
 
-      .pill.is-paused .time-text {
-        opacity: 0.72;
+      :root[data-status='paused'] .time-text {
+        opacity: 0.7;
       }
 
-      .actions {
-        display: flex;
-        align-items: center;
-        gap: 4px;
+      .phase-chip {
+        font-size: 10.5px;
+        font-weight: 750;
+        line-height: 1;
+        padding: 3px 7px;
+        border-radius: 999px;
+        color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 16%, transparent);
+        white-space: nowrap;
+      }
+
+      .status {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.3;
+        color: var(--muted);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        transition: opacity 0.25s ease;
+      }
+
+      .status.is-swapping {
         opacity: 0;
-        transform: translateX(4px);
-        transition: opacity 0.18s ease, transform 0.18s ease;
+      }
+
+      .status:empty {
+        display: none;
+      }
+
+      /* ---------- hover actions ---------- */
+      .actions {
+        position: absolute;
+        right: 10px;
+        top: 50%;
+        display: flex;
+        gap: 5px;
+        padding: 6px 6px 6px 26px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, rgba(var(--surface-rgb), 0), rgba(var(--surface-rgb), 0.96) 34%);
+        opacity: 0;
+        transform: translate(6px, -50%);
+        transition: opacity 0.16s ease, transform 0.16s ease;
+        pointer-events: none;
         -webkit-app-region: no-drag;
       }
 
       .pill:hover .actions,
       .pill:focus-within .actions {
         opacity: 1;
-        transform: translateX(0);
+        transform: translate(0, -50%);
+        pointer-events: auto;
       }
 
       .icon-btn {
         appearance: none;
-        width: 26px;
-        height: 26px;
+        width: 30px;
+        height: 30px;
         padding: 0;
-        border: 1px solid rgba(110, 96, 80, 0.16);
+        border: 0;
         border-radius: 50%;
-        background: rgba(255, 255, 255, 0.92);
-        color: #3d352e;
+        background: var(--btn-bg);
+        color: var(--ink);
         display: grid;
         place-items: center;
         cursor: pointer;
-        -webkit-app-region: no-drag;
-        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        transition: background-color 0.15s ease, transform 0.12s ease;
       }
 
       .icon-btn:hover {
-        background: #f5ede2;
-        border-color: rgba(198, 93, 46, 0.42);
-        color: #9c3f17;
+        background: var(--btn-bg-hover);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.94);
       }
 
       .icon-btn:focus-visible {
-        outline: 2px solid #2b6cb0;
+        outline: 2px solid var(--accent);
         outline-offset: 1px;
       }
 
       .icon-btn svg {
-        width: 13px;
-        height: 13px;
+        width: 14px;
+        height: 14px;
         display: block;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .ring-glow { animation: none; }
+        .status, .actions, .ring-fg { transition: none; }
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
     </style>
   </head>
   <body>
+    <h1 class="sr-only">LockIn — Đồng hồ nổi</h1>
     <div class="stage">
-      <div id="pill" class="pill" role="button" tabindex="0" title="Nhấp để quay lại toàn màn hình Focus · Kéo để di chuyển">
-        <div class="clock-left">
-          <div class="ring-wrap">
-            <svg class="ring-svg" width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-              <circle class="ring-bg" cx="17" cy="17" r="13.5"></circle>
-              <circle id="ring-fg" class="ring-fg" cx="17" cy="17" r="13.5"></circle>
-            </svg>
-            <span id="mini-mochi" style="position:absolute;inset:5px;text-align:center;font-size:17px" hidden><svg viewBox="0 0 36 36" width="24" height="24" aria-hidden="true"><path d="M5 17 3 4l11 7q4-2 8 0L33 4l-2 13q6 16-13 17Q0 33 5 17" fill="#ffe5b6" stroke="#aa6857" stroke-width="2"/><g fill="#493445"><circle cx="12" cy="21" r="2"/><circle cx="24" cy="21" r="2"/><path d="m16 25 4 0-2 3z"/></g><g fill="#ffb5a4"><ellipse cx="8" cy="25" rx="3" ry="1.5"/><ellipse cx="28" cy="25" rx="3" ry="1.5"/></g></svg></span><span id="guard-dot" class="guard-dot" aria-hidden="true"></span>
+      <div id="pill" class="pill" role="button" tabindex="0" title="Kéo đi mọi nơi · Nhấp để mở lại phòng Focus">
+        <div class="ring-wrap">
+          <span class="ring-glow" aria-hidden="true"></span>
+          <svg class="ring-svg" width="100%" height="100%" viewBox="0 0 58 58" aria-hidden="true">
+            <circle class="ring-bg" cx="29" cy="29" r="26.5"></circle>
+            <circle id="ring-fg" class="ring-fg" cx="29" cy="29" r="26.5"></circle>
+          </svg>
+          <span id="avatar" class="avatar" aria-hidden="true"></span>
+          <span id="ring-pct" class="ring-pct" aria-hidden="true"></span>
+          <span id="guard-dot" class="guard-dot" aria-hidden="true"></span>
+        </div>
+
+        <div class="text">
+          <div class="time-row">
+            <time id="time-text" class="time-text">25:00</time>
+            <span id="phase-chip" class="phase-chip">Focus</span>
           </div>
-          <time id="time-text" class="time-text">25:00</time>
+          <p id="status" class="status"></p>
         </div>
 
         <div class="actions">
-          <button
-            id="btn-pause"
-            type="button"
-            class="icon-btn"
-            aria-label="Tạm dừng"
-            title="Tạm dừng"
-          >
+          <button id="btn-pause" type="button" class="icon-btn" aria-label="Tạm dừng" title="Tạm dừng">
             <svg id="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="6" y="4" width="4" height="16" rx="1"></rect>
               <rect x="14" y="4" width="4" height="16" rx="1"></rect>
@@ -237,13 +401,7 @@
               <polygon points="6 3 20 12 6 21 6 3"></polygon>
             </svg>
           </button>
-          <button
-            id="btn-restore"
-            type="button"
-            class="icon-btn"
-            aria-label="Mở lại phòng Focus"
-            title="Mở lại phòng Focus"
-          >
+          <button id="btn-restore" type="button" class="icon-btn" aria-label="Mở lại phòng Focus" title="Mở lại phòng Focus">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="15 3 21 3 21 9"></polyline>
               <polyline points="9 21 3 21 3 15"></polyline>
@@ -251,13 +409,7 @@
               <line x1="3" y1="21" x2="10" y2="14"></line>
             </svg>
           </button>
-          <button
-            id="btn-dismiss"
-            type="button"
-            class="icon-btn"
-            aria-label="Ẩn đồng hồ nổi (không dừng Focus)"
-            title="Ẩn đồng hồ nổi (không dừng Focus)"
-          >
+          <button id="btn-dismiss" type="button" class="icon-btn" aria-label="Ẩn đồng hồ nổi (không dừng Focus)" title="Ẩn đồng hồ nổi (không dừng Focus)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -267,22 +419,66 @@
       </div>
     </div>
 
+    <template id="mochi-face">
+      <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 17 3 4l11 7q4-2 8 0L33 4l-2 13q6 16-13 17Q0 33 5 17" fill="#ffe5b6" stroke="#aa6857" stroke-width="2"/><g fill="#493445"><circle cx="12" cy="21" r="2"/><circle cx="24" cy="21" r="2"/><path d="m16 25 4 0-2 3z"/></g><g fill="#ffb5a4"><ellipse cx="8" cy="25" rx="3" ry="1.5"/><ellipse cx="28" cy="25" rx="3" ry="1.5"/></g></svg>
+    </template>
+
     <script>
       (function () {
+        const root = document.documentElement;
         const pill = document.getElementById('pill');
         const ringFg = document.getElementById('ring-fg');
         const guardDot = document.getElementById('guard-dot');
         const timeText = document.getElementById('time-text');
+        const phaseChip = document.getElementById('phase-chip');
+        const statusEl = document.getElementById('status');
+        const avatarEl = document.getElementById('avatar');
         const btnPause = document.getElementById('btn-pause');
         const btnRestore = document.getElementById('btn-restore');
         const btnDismiss = document.getElementById('btn-dismiss');
         const iconPause = document.getElementById('icon-pause');
         const iconPlay = document.getElementById('icon-play');
+        const mochiTpl = document.getElementById('mochi-face');
 
-        const radius = 13.5;
+        const radius = 26.5;
         const circumference = 2 * Math.PI * radius;
         ringFg.style.strokeDasharray = String(circumference);
         ringFg.style.strokeDashoffset = String(circumference);
+
+        let avatarUrl = null;
+        let initials = '';
+        let lastStatus = null;
+
+        function renderAvatar() {
+          avatarEl.textContent = '';
+          if (avatarUrl) {
+            const img = document.createElement('img');
+            img.alt = '';
+            img.src = avatarUrl;
+            avatarEl.appendChild(img);
+          } else if (initials) {
+            avatarEl.textContent = initials;
+          } else {
+            avatarEl.appendChild(mochiTpl.content.cloneNode(true));
+          }
+        }
+        renderAvatar();
+
+        function setStatus(text) {
+          const next = text || '';
+          if (next === lastStatus) return;
+          const first = lastStatus === null;
+          lastStatus = next;
+          if (first || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            statusEl.textContent = next;
+            return;
+          }
+          statusEl.classList.add('is-swapping');
+          setTimeout(() => {
+            statusEl.textContent = next;
+            statusEl.classList.remove('is-swapping');
+          }, 220);
+        }
 
         function applyState(state) {
           if (!state) return;
@@ -291,16 +487,39 @@
           const isPaused = state.status === 'paused';
           const isOffer = state.status === 'break-offer';
 
-          pill.classList.toggle('is-break', isBreak);
-          pill.classList.toggle('is-paused', isPaused);
-          pill.title = isEn
-            ? 'Drag anywhere · Double-click to open Focus Room'
-            : 'Kéo đi mọi nơi · Nhấp đúp để mở lại phòng Focus';
+          root.lang = isEn ? 'en' : 'vi';
+          root.dataset.theme = state.theme === 'light' ? 'light' : 'dark';
+          root.dataset.phase = isBreak ? 'break' : 'focus';
+          root.dataset.status = isPaused ? 'paused' : 'active';
+          root.dataset.avatar = state.showAvatar === false ? 'off' : 'on';
+          const g = state.glass || {};
+          root.dataset.highlights = g.highlights === false ? 'false' : 'true';
+          // Transparency 0..1 → surface opacity 0.92..0.5 (stays readable over any desktop).
+          const t = Math.max(0, Math.min(1, Number(g.transparency) || 0));
+          root.style.setProperty('--g-alpha', String(Math.round((0.92 - t * 0.42) * 100) / 100));
+          root.style.setProperty('--g-tint', String(Math.max(0, Math.min(1, Number(g.tint) || 0))));
+          root.style.setProperty('--g-border', String(Math.max(0, Math.min(1, Number(g.border) || 0))));
 
-          document.getElementById('mini-mochi').hidden=!state.pet;
+          pill.title = isEn
+            ? 'Drag anywhere · Click to open the Focus room'
+            : 'Kéo đi mọi nơi · Nhấp để mở lại phòng Focus';
+
+          if (typeof state.initials === 'string' && state.initials !== initials) {
+            initials = state.initials;
+            if (!avatarUrl) renderAvatar();
+          }
+
           timeText.textContent = state.timeText || '00:00';
+          phaseChip.textContent = isPaused
+            ? (isEn ? 'Paused' : 'Tạm dừng')
+            : isBreak
+              ? (isEn ? 'Break' : 'Nghỉ')
+              : 'Focus';
+          setStatus(state.statusText);
+
           const progress = Math.max(0, Math.min(1, Number(state.progress) || 0));
           ringFg.style.strokeDashoffset = String(circumference * (1 - progress));
+          document.getElementById('ring-pct').textContent = Math.round(progress * 100) + '%';
 
           guardDot.className = 'guard-dot';
           if (state.guard === 'watching') guardDot.classList.add('is-watching');
@@ -310,9 +529,7 @@
           iconPause.style.display = isPaused ? 'none' : 'block';
           iconPlay.style.display = isPaused ? 'block' : 'none';
 
-          const pauseLabel = isPaused
-            ? (isEn ? 'Resume' : 'Tiếp tục')
-            : (isEn ? 'Pause' : 'Tạm dừng');
+          const pauseLabel = isPaused ? (isEn ? 'Resume' : 'Tiếp tục') : (isEn ? 'Pause' : 'Tạm dừng');
           btnPause.setAttribute('aria-label', pauseLabel);
           btnPause.title = pauseLabel;
 
@@ -320,9 +537,7 @@
           btnRestore.setAttribute('aria-label', restoreLabel);
           btnRestore.title = restoreLabel;
 
-          const dismissLabel = isEn
-            ? 'Hide floating clock (keeps Focus running)'
-            : 'Ẩn đồng hồ nổi (không dừng Focus)';
+          const dismissLabel = isEn ? 'Hide floating clock (keeps Focus running)' : 'Ẩn đồng hồ nổi (không dừng Focus)';
           btnDismiss.setAttribute('aria-label', dismissLabel);
           btnDismiss.title = dismissLabel;
         }
@@ -382,7 +597,16 @@
           }
         });
 
+        window.miniClock?.onAvatar?.((url) => {
+          avatarUrl = typeof url === 'string' && url.startsWith('data:image/') ? url : null;
+          renderAvatar();
+        });
         window.miniClock?.onState?.(applyState);
+        // Preview hook (Settings preview / tests): window.__miniPreview(state, avatar)
+        window.__miniPreview = (state, url) => {
+          if (url !== undefined) { avatarUrl = url; renderAvatar(); }
+          applyState(state);
+        };
       })();
     </script>
   </body>

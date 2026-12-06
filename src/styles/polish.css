@@ -95,6 +95,24 @@ html.is-focus-immersive .focus-room-right {
   margin-left: 8px;
 }
 
+/* 6b. Collapsed, the bare ring read as a loading spinner: a timer glyph in its centre says "focus". */
+.focus-mini-idle-ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.focus-mini-idle-ring > svg {
+  grid-area: 1 / 1;
+}
+.focus-mini-idle-icon {
+  grid-area: 1 / 1;
+  color: oklch(60% 0.17 33);
+}
+html[data-theme='dark'] .focus-mini-idle-icon {
+  color: oklch(78% 0.14 40);
+}
+
 /* 7. Settings: icon glued to its label ("🎨Màu đơn & Dải màu"). */
 .appearance-mini-label {
   display: inline-flex;

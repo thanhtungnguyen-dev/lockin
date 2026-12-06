@@ -302,8 +302,8 @@ function startStaticServer(distDir) {
   return tryListen(0);
 }
 
-const MINI_CLOCK_WIDTH = 248;
-const MINI_CLOCK_HEIGHT = 72;
+const MINI_CLOCK_WIDTH = 340;
+const MINI_CLOCK_HEIGHT = 92;
 
 function sanitizeMiniClockPayload(payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
@@ -316,7 +316,34 @@ function sanitizeMiniClockPayload(payload) {
     status: p.status === 'paused' || p.status === 'break-offer' ? p.status : 'active',
     guard: p.guard === 'watching' || p.guard === 'distracted' ? p.guard : 'off',
     lang: p.lang === 'en' ? 'en' : 'vi',
+    statusText: typeof p.statusText === 'string' ? p.statusText.replace(/[\u0000-\u001f]/g, ' ').slice(0, 64) : '',
+    showAvatar: p.showAvatar !== false,
+    initials: typeof p.initials === 'string' ? p.initials.slice(0, 2) : '',
+    theme: p.theme === 'light' ? 'light' : 'dark',
+    glass: {
+      transparency: clamp01(p.glass && p.glass.transparency, 0.28),
+      tint: clamp01(p.glass && p.glass.tint, 0.35),
+      border: clamp01(p.glass && p.glass.border, 0.65),
+      highlights: !(p.glass && p.glass.highlights === false),
+    },
   };
+}
+
+function clamp01(v, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : fallback;
+}
+
+/** Avatar for the mini clock: a data:image URL or null (Mochi). Kept apart so it is not re-sent every tick. */
+let miniClockAvatar = null;
+function sanitizeMiniClockAvatar(v) {
+  if (typeof v !== 'string') return null;
+  if (v.length > 400_000 || !/^data:image\/(png|jpe?g|webp|gif);base64,/.test(v)) return null;
+  return v;
+}
+function sendMiniClockAvatar() {
+  if (!miniClockWindow || miniClockWindow.isDestroyed() || !miniClockReady) return;
+  miniClockWindow.webContents.send('mini-clock-avatar', miniClockAvatar);
 }
 
 function getDefaultMiniClockBounds() {
@@ -384,6 +411,7 @@ function ensureMiniClockWindow() {
 
   miniClockWindow.webContents.on('did-finish-load', () => {
     miniClockReady = true;
+    sendMiniClockAvatar();
     sendMiniClockState();
   });
 
@@ -1118,6 +1146,10 @@ app.whenReady().then(async () => {
 
   ipcMain.on('update-mini-clock', (_event, payload) => {
     const wasActive = miniClockState.active;
+    if (payload && typeof payload === 'object' && 'avatar' in payload) {
+      miniClockAvatar = sanitizeMiniClockAvatar(payload.avatar);
+      sendMiniClockAvatar();
+    }
     miniClockState = sanitizeMiniClockPayload(payload);
     if (!miniClockState.active) {
       miniClockDismissed = false;

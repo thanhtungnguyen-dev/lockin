@@ -1,0 +1,167 @@
+/* Settings → Đồng hồ nổi: live preview of the floating clock (mirrors electron/mini-clock.html). */
+.mcp-stage {
+  --mcp-accent: #ff7a45;
+  --mcp-surface: 20, 22, 31;
+  --mcp-ink: #f4f5fa;
+  --mcp-muted: rgba(226, 230, 243, 0.7);
+  --mcp-track: rgba(255, 255, 255, 0.12);
+  display: grid;
+  place-items: center;
+  margin: 4px 0 14px;
+  padding: 22px 16px;
+  border-radius: 16px;
+  /* a busy "desktop" behind the glass so transparency is visible */
+  background:
+    radial-gradient(60% 90% at 15% 20%, oklch(70% 0.14 250 / 0.55), transparent 70%),
+    radial-gradient(50% 80% at 85% 80%, oklch(72% 0.15 30 / 0.5), transparent 70%),
+    linear-gradient(135deg, #2b3550, #1c2233 55%, #3a2a3c);
+}
+
+.mcp-stage[data-theme='light'] {
+  --mcp-surface: 252, 250, 246;
+  --mcp-ink: #1f1b17;
+  --mcp-muted: rgba(60, 52, 44, 0.72);
+  --mcp-track: rgba(40, 30, 20, 0.1);
+  background:
+    radial-gradient(60% 90% at 15% 20%, oklch(85% 0.08 250 / 0.8), transparent 70%),
+    radial-gradient(50% 80% at 85% 80%, oklch(86% 0.09 40 / 0.8), transparent 70%),
+    linear-gradient(135deg, #dfe6f3, #f4ede4);
+}
+
+.mcp-pill {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(320px, 100%);
+  height: 72px;
+  padding: 0 16px 0 8px;
+  border-radius: 999px;
+  color: var(--mcp-ink);
+  background:
+    linear-gradient(115deg, color-mix(in srgb, var(--mcp-accent) calc(var(--mcp-tint, 0.35) * 32%), transparent), transparent 55%),
+    rgba(var(--mcp-surface), var(--mcp-alpha, 0.8));
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, calc(0.06 + var(--mcp-border, 0.65) * 0.22));
+  box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+
+.mcp-pill::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 46%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+
+.mcp-stage[data-highlights='false'] .mcp-pill::before {
+  display: none;
+}
+
+.mcp-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 58px;
+  height: 58px;
+}
+
+.mcp-ring > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.mcp-ring-bg {
+  fill: none;
+  stroke: var(--mcp-track);
+  stroke-width: 3.5;
+}
+
+.mcp-ring-fg {
+  fill: none;
+  stroke: var(--mcp-accent);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 166.5;
+  stroke-dashoffset: 62;
+}
+
+.mcp-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 800;
+  color: #6b3a22;
+  background: radial-gradient(circle at 35% 30%, #ffe9c9, #ffc78f 70%);
+  box-shadow: inset 0 -2px 5px rgba(0, 0, 0, 0.18);
+}
+
+.mcp-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mcp-avatar svg {
+  width: 34px;
+  height: 34px;
+}
+
+.mcp-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mcp-time-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.mcp-time {
+  font-size: 26px;
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mcp-chip {
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 750;
+  line-height: 1;
+  color: var(--mcp-accent);
+  background: color-mix(in srgb, var(--mcp-accent) 16%, transparent);
+}
+
+.mcp-status {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--mcp-muted);
+}
+
+.mcp-input {
+  width: min(280px, 100%);
+}

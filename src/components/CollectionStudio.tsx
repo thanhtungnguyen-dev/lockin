@@ -7,6 +7,7 @@ import {
 } from "./ProfileLayers";
 import { PetStyleContext } from "../lib/pet-context";
 import { RollingXP } from "./RewardMotion";
+import { ToggleSwitch } from "./ToggleSwitch";
 import confetti from "canvas-confetti";
 import {
   Check,
@@ -692,7 +693,7 @@ export function CollectionStudio({
 
           <div className="passport-actions">
             <button className="btn" onClick={() => void exportPassport()}>
-              <Download size={15} /> Study Passport PNG
+              <Download size={15} aria-hidden="true" /> {t("Lưu thẻ học (PNG)", "Save Study Passport PNG")}
             </button>
             {previewItem && (
               <button className="btn" onClick={() => setPreview("")}>
@@ -703,7 +704,7 @@ export function CollectionStudio({
 
           {exportStatus === "ok" && (
             <p className="collect-export-ok" role="status">
-              <Check size={14} /> {t("Đã lưu Study Passport PNG", "Saved Study Passport PNG")}
+              <Check size={14} /> {t("Đã lưu thẻ học (PNG)", "Saved Study Passport PNG")}
             </p>
           )}
           {exportStatus === "err" && (
@@ -744,7 +745,7 @@ export function CollectionStudio({
             <div className="collect-segmented" role="group" aria-label={t("Bộ âm thanh", "Sound pack")}>
               {(
                 [
-                  ["playful", "Playful"],
+                  ["playful", t("Vui nhộn", "Playful")],
                   ["wood", "Lo-fi"],
                   ["off", t("Tắt", "Off")],
                 ] as const
@@ -764,17 +765,15 @@ export function CollectionStudio({
 
           <div className="collect-toggle-row">
             <label htmlFor={`${uid}-floating`}>{t("Đồng hồ Mochi nổi", "Floating Mochi pill")}</label>
-            <input
+            <ToggleSwitch
               id={`${uid}-floating`}
-              type="checkbox"
-              className="win-switch"
-              aria-label={t("Đồng hồ Mochi nổi", "Floating Mochi pill")}
+              label={t("Đồng hồ Mochi nổi", "Floating Mochi pill")}
               checked={r.floating}
-              onChange={(e) =>
+              onChange={(next) =>
                 dispatch({
                   type: "COLLECTION_PREF",
                   pref: "floating",
-                  value: e.target.checked,
+                  value: next,
                 })
               }
             />

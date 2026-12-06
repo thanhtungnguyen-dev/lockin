@@ -1953,6 +1953,20 @@ html.is-desktop .win-app-shell {
   gap: 5px;
 }
 
+.upcoming-row.is-empty {
+  background-color: transparent;
+  border-style: dashed;
+  opacity: 0.62;
+}
+
+.upcoming-empty {
+  margin: 0;
+  padding: 10px 2px 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 .upcoming-date-col {
   display: flex;
   align-items: center;
@@ -3912,8 +3926,10 @@ html.is-desktop .win-app-shell {
 
 .plan-column {
   --plan-ring: oklch(61% 0.183 var(--plan-hue));
-  width: 296px;
-  flex-shrink: 0;
+  /* Share the board width: five lanes fit side by side from ~1280px; narrower windows scroll. */
+  flex: 1 1 0;
+  min-width: 216px;
+  max-width: 340px;
   display: flex;
   flex-direction: column;
   max-height: min(100%, calc(100dvh - 312px));
@@ -4996,6 +5012,42 @@ html.is-focus-immersive .camera-preview.is-room {
 
 .summary-quick-review-btn {
   flex-shrink: 0;
+}
+
+.titlebar-search:has(.titlebar-cmd-hint) .titlebar-search-input:placeholder-shown {
+  padding-right: 62px;
+  text-overflow: ellipsis;
+}
+
+.titlebar-cmd-hint {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  translate: 0 -50%;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.titlebar-cmd-hint kbd {
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background-color: color-mix(in oklch, var(--text-primary) 6%, transparent);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.titlebar-cmd-hint:hover kbd,
+.titlebar-cmd-hint:focus-visible kbd {
+  color: var(--text-primary);
+  border-color: var(--border-strong, var(--border-subtle));
 }
 
 .summary-cmd-btn {
@@ -7523,11 +7575,10 @@ html.is-focus-immersive .camera-preview.is-room {
 .ambient-category-label,
 .ambient-category-group h4 {
   margin: 0;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+  /* Sentence case: Vietnamese diacritics get cramped in tracked capitals. */
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text-secondary);
 }
 
 .ambient-preset-row {
@@ -8255,6 +8306,8 @@ html.is-focus-immersive .camera-preview.is-room {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  /* Same top inset as the board and calendar, so the hero card no longer touches the title bar. */
+  padding-top: 20px;
   padding-bottom: 92px;
 }
 

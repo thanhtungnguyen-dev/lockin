@@ -87,7 +87,7 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
               className="wlb-target-fill"
               initial={still ? false : { scaleX: 0 }}
               animate={{ scaleX: progress }}
-              transition={still ? { duration: 0 } : { duration: 0.7, ease: EASE, delay: 0.25 }}
+              transition={still ? { duration: 0 } : { duration: 0.5, ease: EASE, delay: 0.1 }}
             />
           </span>
         </div>
@@ -107,7 +107,7 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
                 className="wlb-step-who"
                 initial={still ? false : { opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={still ? { duration: 0 } : { duration: 0.42, ease: EASE, delay: 0.32 + (place === 1 ? 0.12 : place === 2 ? 0 : 0.06) }}
+                transition={still ? { duration: 0 } : { duration: 0.42, ease: EASE, delay: 0.16 + (place === 1 ? 0.12 : place === 2 ? 0 : 0.06) }}
               >
                 {place === 1 && (
                   <span className="wlb-crown" aria-hidden="true">
@@ -145,7 +145,7 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
               aria-current={f.isMe ? 'true' : undefined}
               initial={still ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={still ? { duration: 0 } : { duration: 0.3, ease: EASE, delay: 0.5 + i * 0.035 }}
+              transition={still ? { duration: 0 } : { duration: 0.3, ease: EASE, delay: 0.22 + i * 0.025 }}
             >
               <span className="wlb-rank">{place}</span>
               <RivalAvatar friend={f} meAvatar={myAvatar} className="wlb-avatar" />

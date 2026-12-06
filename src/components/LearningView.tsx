@@ -384,7 +384,7 @@ function LearningViewImpl({
           <p className="learning-empty-body">{L.emptyBody}</p>
           <button
             type="button"
-            className="btn-primary learning-empty-cta"
+            className="btn btn-primary learning-empty-cta"
             onClick={() => openGoalModal('')}
             data-testid="learning-empty-create-btn"
           >
@@ -468,7 +468,7 @@ function LearningViewImpl({
                   <div className="learning-prompt-actions">
                     <button
                       type="button"
-                      className="btn-primary"
+                      className="btn btn-primary"
                       data-testid="learning-plan-mission-btn"
                       disabled={!activeGoal || activeGoal.status !== 'active'}
                       onClick={() =>

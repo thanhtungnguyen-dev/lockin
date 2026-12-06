@@ -27,6 +27,7 @@ import { useStableCallback } from './hooks/useStableCallback';
 import { resolveGlassCssVars } from './lib/appearance';
 import { syncAmbientEngine } from './lib/ambient';
 import { getAppLogoAssetUrl, resolveAppLogoState } from './lib/app-logo-mood';
+import { miniClockStatusLine, resolveMiniClockPrefs } from './lib/mini-clock-status';
 import { buildMochiStreakNotification, buildMochiTestNotification, notificationSeed, type MochiNudgeContext } from './lib/mochi-notifications';
 import { fireMiniConfetti } from './lib/celebrate';
 import { focusElapsedSeconds, focusRemainingMs, getActiveFocusSession, liveFocusSeconds } from './lib/focus';
@@ -1211,11 +1212,17 @@ export function App() {
           ? 'watching'
           : 'off';
 
-  // Keep native always-on-top Windows mini-clock synced while a session is active/paused
+  // Keep native always-on-top Windows mini-clock synced while a session is active/paused.
+  // It carries the avatar, a personal status line and the glass look from Settings.
+  const miniPrefs = useMemo(() => resolveMiniClockPrefs(state.settings.miniClock), [state.settings.miniClock]);
+  const miniAvatarSentRef = useRef<string | null | undefined>(undefined);
+  const miniStatusSeed = Math.floor(now / 45_000);
+  const glassSettings = state.settings.glass;
   useEffect(() => {
     const updateMiniClock = window.desktop?.updateMiniClock;
     if (!updateMiniClock) return;
     if (!floating || !activeSession || (activeSession.status !== 'active' && activeSession.status !== 'paused')) {
+      miniAvatarSentRef.current = undefined;
       updateMiniClock({
         active: false,
         timeText: '00:00',
@@ -1232,17 +1239,41 @@ export function App() {
       (isBreakPhase ? activeSession.breakMinutes : activeSession.focusMinutes) * 60_000;
     const remMs = focusRemainingMs(activeSession, now);
     const progress = Math.max(0, Math.min(1, (totalMs - remMs) / Math.max(1, totalMs)));
+    const status = activeSession.status === 'paused' ? 'paused' : 'active';
+    const profileName = state.settings.profileName?.trim() ?? '';
+    const avatar = state.settings.profileAvatar || null;
+    const avatarChanged = miniAvatarSentRef.current !== avatar;
+    miniAvatarSentRef.current = avatar;
     updateMiniClock({
       active: true,
       timeText: formatCountdown(remMs),
       progress,
       phase: isBreakPhase ? 'break' : 'focus',
-      status: activeSession.status === 'paused' ? 'paused' : 'active',
+      status,
       pet: state.settings.focusPetEnabled && !exam,
       guard: miniGuardStatus,
       lang: language,
+      statusText: miniClockStatusLine({
+        prefs: miniPrefs,
+        name: profileName,
+        phase: isBreakPhase ? 'break' : 'focus',
+        status,
+        lang: language,
+        seed: miniStatusSeed,
+      }),
+      showAvatar: miniPrefs.showAvatar,
+      ...(avatarChanged ? { avatar } : {}),
+      initials: profileName ? profileName.split(/\s+/).map((w) => w[0] ?? '').slice(0, 2).join('').toUpperCase() : '',
+      theme: resolvedTheme,
+      glass: {
+        transparency: glassSettings.transparency,
+        tint: glassSettings.tintStrength,
+        border: glassSettings.borderVisibility,
+        highlights: glassSettings.highlights,
+      },
     });
-  }, [activeSession, now, miniGuardStatus, language, floating,exam,state.settings.focusPetEnabled]);
+  }, [activeSession, now, miniGuardStatus, language, floating, exam, state.settings.focusPetEnabled,
+    state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings]);
 
   useEffect(() => {
     const onMiniAction = window.desktop?.onMiniClockAction;
@@ -2559,6 +2590,7 @@ export function App() {
         exam={exam} onExam={handleToggleExam}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        onOpenCommandPalette={openCommandPalette}
         tz={state.settings.tz}
         todayKey={todayKey}
         liveFocusSec={liveFocusMinutesSec}
@@ -2615,7 +2647,6 @@ export function App() {
                   retentionRate={retention.rate}
                   dueReviewCount={todayCards.length}
                   onOpenQuickReview={openQuickReview}
-                  onOpenCommandPalette={openCommandPalette}
                   planProgress={planProgress}
                   ecosystemPulse={ecosystemPulse}
                   onRunEcosystemAction={handleRunEcosystemAction}

@@ -404,9 +404,14 @@ function CalendarViewImpl({
             <Clock size={13} strokeWidth={1.85} aria-hidden="true" />
             <span>{lang === 'en' ? 'Next 7 days' : 'Nhắc ôn 7 ngày tới'}</span>
           </h4>
+          {upcoming7.every((d) => d.total === 0) ? (
+            <p className="upcoming-empty" data-testid="upcoming-empty">
+              {lang === 'en' ? 'Nothing due in the next 7 days.' : 'Không có thẻ nào cần ôn trong 7 ngày tới.'}
+            </p>
+          ) : (
           <ul className="upcoming-list">
             {upcoming7.map((day) => (
-              <li key={day.dateKey} className="upcoming-row">
+              <li key={day.dateKey} className={`upcoming-row${day.total === 0 ? ' is-empty' : ''}`}>
                 <div className="upcoming-date-col">
                   <span>
                     {day.isToday ? s.calendar.todayBtn : formatDateLabel(day.dateKey, lang)}
@@ -435,6 +440,7 @@ function CalendarViewImpl({
               </li>
             ))}
           </ul>
+          )}
         </div>
       </aside>
     </div>

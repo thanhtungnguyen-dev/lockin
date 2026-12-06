@@ -5,6 +5,7 @@ import {
   Pause,
   PictureInPicture2,
   Play,
+  Timer,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, useLayoutEffect } from 'react';
@@ -394,6 +395,7 @@ function FocusMiniImpl({
             }
             transition={prefersReduced ? { duration: 0.15 } : MOTION_SPRING}
           >
+            <span className="focus-mini-idle-ring" aria-hidden="true">
             <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
               <circle
                 cx="15"
@@ -417,6 +419,8 @@ function FocusMiniImpl({
                 transition={prefersReduced ? { duration: 0.1 } : { duration: 0.55, ease: MOTION_EASE }}
               />
             </svg>
+            <Timer className="focus-mini-idle-icon" size={13} strokeWidth={2.2} />
+            </span>
 
             <div className="focus-mini-text">
               <AnimatePresence mode="wait" initial={false}>

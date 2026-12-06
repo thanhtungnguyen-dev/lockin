@@ -46,7 +46,7 @@ export function RivalAvatar({
   return (
     <span className={className} data-boss={friend.boss ? 'true' : undefined} aria-hidden="true">
       {picture ? (
-        <img src={picture} alt="" />
+        <img src={picture} alt="" width={64} height={64} decoding="async" />
       ) : Icon ? (
         <Icon size={size} strokeWidth={2.1} />
       ) : (

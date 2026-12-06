@@ -25,10 +25,10 @@ export const PLAN_STATUS_IDS = PLAN_COLUMNS.map((c) => c.id);
 
 const PLAN_TEXT = {
   vi: {
-    backlog: { title: 'Backlog', desc: 'Việc chưa bắt đầu' },
+    backlog: { title: 'Chờ làm', desc: 'Việc chưa bắt đầu' },
     ready: { title: 'Sẵn sàng', desc: 'Đã rõ ràng, có thể bắt tay làm' },
     in_progress: { title: 'Đang làm', desc: 'Đang tập trung xử lý' },
-    in_review: { title: 'Đang review', desc: 'Chờ kiểm tra lại / xem lại' },
+    in_review: { title: 'Kiểm tra lại', desc: 'Xem lại trước khi chốt xong' },
     done: { title: 'Xong', desc: 'Đã hoàn thành' },
   },
   en: {

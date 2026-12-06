@@ -20,6 +20,20 @@ export interface MiniClockPayload {
   status: 'active' | 'paused' | 'break-offer';
   guard: 'off' | 'watching' | 'distracted';
   lang: 'vi' | 'en';
+  /** Personal status line under the time; empty hides the line. */
+  statusText?: string;
+  /** Show the avatar inside the ring. */
+  showAvatar?: boolean;
+  /**
+   * Avatar data URL, or null for the default Mochi face. Sent only when it changes
+   * (undefined = keep the last one) so a 200 KB picture is not re-sent every second.
+   */
+  avatar?: string | null;
+  /** Initials shown when there is no picture and no Mochi. */
+  initials?: string;
+  theme?: 'light' | 'dark';
+  /** Glass look from Settings → Background & glass (0..1 each). */
+  glass?: { transparency: number; tint: number; border: number; highlights: boolean };
 }
 
 export interface AutoBackupEntry {

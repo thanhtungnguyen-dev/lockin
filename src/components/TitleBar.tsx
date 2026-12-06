@@ -20,6 +20,8 @@ import { RankBadge } from './RankBadge';
 interface TitleBarProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  /** Opens the Ctrl+K command palette from a hint inside the search field. */
+  onOpenCommandPalette?: () => void;
   tz?: TzSetting;
   todayKey: string;
   liveFocusSec: number;
@@ -85,6 +87,7 @@ const TitleBarClock = memo(function TitleBarClock({
 function TitleBarImpl({
   searchQuery,
   onSearchChange,
+  onOpenCommandPalette,
   tz = DEFAULT_TZ,
   todayKey,
   liveFocusSec,
@@ -150,6 +153,18 @@ function TitleBarImpl({
             </motion.button>
           )}
         </AnimatePresence>
+        {!searchQuery && onOpenCommandPalette && (
+          <button
+            type="button"
+            className="titlebar-cmd-hint"
+            data-testid="titlebar-cmd-btn"
+            onClick={onOpenCommandPalette}
+            title={language === 'en' ? 'Command palette' : 'Lệnh nhanh'}
+            aria-label={language === 'en' ? 'Open command palette (Ctrl+K)' : 'Mở bảng lệnh nhanh (Ctrl+K)'}
+          >
+            <kbd>Ctrl K</kbd>
+          </button>
+        )}
       </div>
 
       <div className="titlebar-right no-drag">
@@ -243,7 +258,7 @@ function TitleBarImpl({
               .join(' · ')}
           >
             {profileAvatar && (
-              <img src={profileAvatar} alt="" className="titlebar-user-avatar" aria-hidden="true" />
+              <img src={profileAvatar} alt="" width={20} height={20} className="titlebar-user-avatar" aria-hidden="true" />
             )}
             <RankBadge rankId={rankId} size={18} compact intensity={rankEffectIntensity} />
             <span className="titlebar-rank-label">{rankLabel ?? rankId}</span>
