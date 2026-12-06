@@ -1,0 +1,472 @@
+/* Collection & shop, premium pass (v1.3).
+   Every item sits in a "display case": a dark velvet card lit from above in its rarity colour,
+   the piece floating over a soft floor glow. Rarity is the hierarchy: Legendary gets the only
+   always-on motion (a slow gilt rim light), Epic and Legendary get a sheen on hover.
+   Rim lights rotate with transform (compositor only), never with repainted gradients. */
+
+.collect {
+  --case-ink: #eef1f8;
+  --case-muted: #9aa3b8;
+  --case-top: #1c2030;
+  --case-bottom: #11131c;
+}
+
+/* ---------- shared: rotating rim light ---------- */
+.collect-rim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1.25px;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.collect-rim > span {
+  position: absolute;
+  inset: -80%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 250deg,
+    color-mix(in oklab, var(--rarity-color, #ffc95c) 70%, transparent) 300deg,
+    #fffbe8 340deg,
+    transparent 360deg
+  );
+}
+
+/* ---------- item grid ---------- */
+.collect-grid {
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: 12px;
+}
+
+.collect-item {
+  --rc: var(--rarity-color, #a9b8cc);
+  isolation: isolate;
+  overflow: hidden;
+  contain: layout paint style;
+  padding: 0;
+  gap: 0;
+  border-radius: 18px;
+  color: var(--case-ink);
+  background:
+    radial-gradient(130% 75% at 50% -8%, color-mix(in oklab, var(--rc) 30%, transparent), transparent 62%),
+    linear-gradient(180deg, var(--case-top), var(--case-bottom));
+  border: 1px solid color-mix(in oklab, var(--rc) 26%, oklch(100% 0 0 / 0.06));
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.09),
+    0 16px 30px -24px oklch(0% 0 0 / 0.9);
+  transition:
+    transform 0.22s cubic-bezier(0.2, 0, 0, 1),
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.collect-item:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in oklab, var(--rc) 62%, transparent);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.14),
+    0 20px 38px -22px color-mix(in oklab, var(--rc) 70%, black);
+}
+
+.collect-item[data-wearing="true"] {
+  border-color: color-mix(in oklab, var(--rc) 70%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--rc) 40%, transparent),
+    inset 0 1px 0 oklch(100% 0 0 / 0.14),
+    0 16px 34px -22px color-mix(in oklab, var(--rc) 70%, black);
+}
+
+/* hover sheen, Epic and Legendary only */
+.collect-item:is([data-rarity="Epic"], [data-rarity="Legendary"])::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, oklch(100% 0 0 / 0.16), transparent);
+  transform: translateX(-120%) skewX(-12deg);
+  pointer-events: none;
+}
+
+.collect-item:is([data-rarity="Epic"], [data-rarity="Legendary"]):hover::after {
+  transform: translateX(330%) skewX(-12deg);
+  transition: transform 0.85s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.collect-sample {
+  gap: 0;
+  padding: 0;
+  color: var(--case-ink);
+}
+
+.collect-sample:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--rc) 80%, white);
+  outline-offset: -4px;
+  border-radius: 16px;
+}
+
+.collect-art {
+  position: relative;
+  height: 122px;
+  padding: 16px 16px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+
+.collect-art svg {
+  position: relative;
+  z-index: 1;
+  overflow: visible;
+  filter:
+    drop-shadow(0 7px 9px oklch(0% 0 0 / 0.55))
+    drop-shadow(0 0 16px color-mix(in oklab, var(--rc) 30%, transparent));
+  transition: transform 0.32s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.collect-item:hover .collect-art svg {
+  transform: translateY(-4px) scale(1.04);
+}
+
+.collect-item[data-rarity] .collect-art:has(> svg[viewBox="0 0 360 220"]) {
+  padding: 12px 12px 8px;
+}
+
+.collect-art svg[viewBox="0 0 360 220"] {
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px oklch(100% 0 0 / 0.08);
+}
+
+.collect-floor {
+  position: absolute;
+  left: 24%;
+  right: 24%;
+  bottom: 4px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--rc, #a9b8cc) 55%, transparent), transparent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.collect-meta {
+  gap: 5px;
+  padding: 4px 13px 0;
+}
+
+.collect-meta strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--case-ink);
+}
+
+.collect-rarity {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: color-mix(in oklab, var(--rarity-color, #a9b8cc) 82%, white);
+}
+
+.collect-rarity-gem {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  filter: drop-shadow(0 0 4px color-mix(in oklab, var(--rarity-color, #a9b8cc) 60%, transparent));
+}
+
+.collect-wearing-badge {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #10131c;
+  background: color-mix(in oklab, var(--rc) 85%, white);
+  box-shadow: 0 4px 12px -4px color-mix(in oklab, var(--rc) 70%, black);
+}
+
+/* buy / equip button: dark glass, the price reads first */
+.collect-item .collect-action {
+  position: relative;
+  z-index: 2;
+  width: auto;
+  margin: 10px 12px 12px;
+  min-height: 34px;
+  gap: 6px;
+  border-radius: 11px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--case-ink);
+  background: oklch(100% 0 0 / 0.06);
+  border: 1px solid oklch(100% 0 0 / 0.1);
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.06);
+}
+
+.collect-item .collect-action:not(:disabled):hover {
+  background: oklch(100% 0 0 / 0.11);
+}
+
+.collect-item .collect-action:disabled {
+  color: var(--case-muted);
+  opacity: 0.75;
+}
+
+.collect-price-gem {
+  color: #7fd6ff;
+}
+
+.collect-item .collect-action.is-owned {
+  color: #10131c;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--rc) 70%, white), var(--rc));
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.45), 0 8px 18px -10px var(--rc);
+}
+
+.collect-item .collect-action.is-wearing {
+  color: var(--case-ink);
+  background: transparent;
+  border-color: color-mix(in oklab, var(--rc) 55%, transparent);
+}
+
+/* ---------- featured (daily deal) ---------- */
+.collect-featured-card {
+  --rc: var(--rarity-color, #ffc95c);
+  overflow: hidden;
+  grid-template-columns: 210px minmax(0, 1fr) auto;
+  gap: 18px;
+  padding: 12px 18px 12px 12px;
+  border-radius: 20px;
+  color: var(--case-ink);
+  background:
+    radial-gradient(70% 140% at 0% 50%, color-mix(in oklab, var(--rc) 26%, transparent), transparent 62%),
+    linear-gradient(135deg, var(--case-top), var(--case-bottom));
+  border: 1px solid color-mix(in oklab, var(--rc) 32%, transparent);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.08),
+    0 18px 40px -28px color-mix(in oklab, var(--rc) 60%, black);
+}
+
+.collect-featured-stage {
+  position: relative;
+  width: 210px;
+  height: 128px;
+  border: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background:
+    radial-gradient(80% 90% at 50% 10%, color-mix(in oklab, var(--rc) 22%, transparent), transparent 70%),
+    oklch(14% 0.02 270);
+  box-shadow: inset 0 0 0 1px oklch(100% 0 0 / 0.07);
+}
+
+.collect-featured-stage > svg {
+  position: relative;
+  z-index: 1;
+  width: 86%;
+  height: 86%;
+  filter:
+    drop-shadow(0 8px 10px oklch(0% 0 0 / 0.55))
+    drop-shadow(0 0 18px color-mix(in oklab, var(--rc) 35%, transparent));
+}
+
+.collect-featured-badge {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 12px;
+  color: color-mix(in oklab, var(--rc) 85%, white);
+}
+
+.collect-featured-info h4 {
+  font-size: 20px;
+  font-weight: 750;
+  color: var(--case-ink);
+}
+
+.collect-featured-cta .btn {
+  min-height: 38px;
+  gap: 7px;
+  border-radius: 12px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.collect-featured-cta .btn .collect-price-gem {
+  color: currentColor;
+}
+
+/* ---------- chest ---------- */
+.collect-chest {
+  overflow: hidden;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  color: var(--case-ink);
+  background:
+    radial-gradient(60% 160% at 0% 50%, oklch(55% 0.16 300 / 0.28), transparent 70%),
+    linear-gradient(135deg, #221a3d, #15131f 65%, #2a1730);
+  border: 1px solid oklch(80% 0.1 300 / 0.18);
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.07);
+}
+
+.collect-chest[data-ready="true"] {
+  --rarity-color: #ffc95c;
+  background:
+    radial-gradient(60% 160% at 0% 50%, oklch(70% 0.15 70 / 0.26), transparent 70%),
+    linear-gradient(135deg, #2b1f45, #17131f 60%, #34192f);
+  border-color: oklch(85% 0.12 80 / 0.25);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.1),
+    0 14px 30px -22px #ffc95c;
+}
+
+.collect-chest-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 14px;
+  color: #3a2406;
+  background: linear-gradient(160deg, #fff2c2, #ffc95c 45%, #c98317);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.7),
+    inset 0 -2px 4px oklch(40% 0.1 60 / 0.4),
+    0 8px 18px -8px #ffb547aa;
+}
+
+.collect-chest:not([data-ready="true"]) .collect-chest-icon {
+  color: #c9c3da;
+  background: linear-gradient(160deg, #3b3552, #221d33);
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.12);
+}
+
+.collect-chest small {
+  color: var(--case-muted);
+}
+
+/* ---------- reveal line ---------- */
+.collect-reveal {
+  color: var(--case-ink);
+  border-inline-start-width: 1px;
+  background:
+    radial-gradient(60% 160% at 0% 50%, color-mix(in oklab, var(--rarity-color, #ffc95c) 26%, transparent), transparent 70%),
+    linear-gradient(135deg, var(--case-top), var(--case-bottom));
+}
+
+/* ---------- motion (only where allowed) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .collect[data-quiet="false"] .collect-rim > span {
+    animation: collect-rim-spin 5.5s linear infinite;
+  }
+
+  .collect[data-quiet="false"] .collect-chest[data-ready="true"] .collect-chest-icon {
+    animation: collect-chest-bob 2.8s ease-in-out infinite;
+  }
+
+  .collect[data-quiet="false"] .collect-item:hover .af-corona,
+  .collect[data-quiet="false"] .collect-featured-card .af-corona,
+  .collect[data-quiet="false"] .passport-holo-stage .af-corona,
+  :root[data-collect-motion="true"] .rank-avatar-frame .af-corona {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: collect-rim-spin 36s linear infinite;
+  }
+
+  .collect[data-quiet="false"] .collect-item:hover .af-spin,
+  .collect[data-quiet="false"] .collect-featured-card .af-spin,
+  .collect[data-quiet="false"] .passport-holo-stage .af-spin,
+  :root[data-collect-motion="true"] .rank-avatar-frame .af-spin {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: collect-rim-spin 14s linear infinite;
+  }
+
+  .collect[data-quiet="false"] .pe-streak,
+  :root[data-collect-motion="true"] .rank-profile-effect .pe-streak {
+    animation: pe-streak 3.4s cubic-bezier(0.3, 0, 0.6, 1) infinite;
+  }
+
+  .collect[data-quiet="false"] .pe-twinkle,
+  :root[data-collect-motion="true"] .rank-profile-effect .pe-twinkle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pe-twinkle 2.4s ease-in-out infinite;
+  }
+
+  .collect[data-quiet="false"] .pe-bolt,
+  :root[data-collect-motion="true"] .rank-profile-effect .pe-bolt {
+    animation: pe-bolt 3s steps(1, end) infinite;
+  }
+
+  .collect[data-quiet="false"] .pe-rain,
+  :root[data-collect-motion="true"] .rank-profile-effect .pe-rain {
+    animation: pe-rain 2.2s linear infinite;
+  }
+}
+
+@keyframes collect-rim-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes collect-chest-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-3deg); }
+}
+
+@keyframes pe-streak {
+  0% { transform: translateX(70px); opacity: 0; }
+  15% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translateX(-60px); opacity: 0; }
+}
+
+@keyframes pe-twinkle {
+  0%, 100% { transform: scale(0.6); opacity: 0.35; }
+  50% { transform: scale(1.15); opacity: 1; }
+}
+
+@keyframes pe-bolt {
+  0% { opacity: 0.35; }
+  8% { opacity: 1; }
+  11% { opacity: 0.5; }
+  14% { opacity: 1; }
+  22% { opacity: 0.35; }
+}
+
+@keyframes pe-rain {
+  from { transform: translateY(-18px); opacity: 0; }
+  20% { opacity: 1; }
+  80% { opacity: 1; }
+  to { transform: translateY(26px); opacity: 0; }
+}
+
+@media (max-width: 820px) {
+  .collect-featured-card {
+    grid-template-columns: 1fr;
+  }
+  .collect-featured-stage {
+    width: 100%;
+  }
+}
+
+/* Light theme: the pale-gold reward label was unreadable on white. */
+html:not([data-theme="dark"]) .collect-rival-head strong {
+  color: #a15c07;
+}

@@ -1,0 +1,243 @@
+import { memo } from 'react';
+import { Clock, Gamepad2, Search, Timer, X } from 'lucide-react';
+import { ExamToggle } from './ExamToggle';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useNow } from '../hooks/useNow';
+import {
+  formatDateLabel,
+  formatDuration,
+  formatGoal,
+  getStrings,
+  type AppLanguage,
+} from '../lib/i18n';
+import { formatCountdown, formatGmt, getZonedParts, type TzSetting } from '../lib/time';
+import { MOTION_EASE, MOTION_SPRING } from '../motion';
+import type { AppLogoMood } from '../lib/app-logo-mood';
+import type { RankEffectIntensity, RankId } from '../types';
+import { AppLogo } from './AppLogo';
+import { RankBadge } from './RankBadge';
+
+interface TitleBarProps {
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  tz?: TzSetting;
+  todayKey: string;
+  liveFocusSec: number;
+  goalMinutes: number;
+  isFocusRunning: boolean;
+  exam:boolean; onExam:()=>void;
+  onOpenFocus: () => void;
+  /** Milliseconds left of a running leisure withdrawal (0 = none). */
+  leisureRemainingMs?: number;
+  isDesktop: boolean;
+  language?: AppLanguage;
+  onLanguageChange?: (lang: AppLanguage) => void;
+  rankId?: RankId;
+  rankLabel?: string;
+  lifetimeHours?: number;
+  rankEffectIntensity?: RankEffectIntensity;
+  rankVfxStyle?: string;
+  onOpenRank?: () => void;
+  logoMood?: AppLogoMood;
+  logoTooltip?: string;
+}
+
+const DEFAULT_TZ: TzSetting = { mode: 'auto' };
+
+const TitleBarClock = memo(function TitleBarClock({
+  tz,
+  todayKey,
+  language,
+}: {
+  tz: TzSetting;
+  todayKey: string;
+  language: AppLanguage;
+}) {
+  const now = useNow(1000);
+  const s = getStrings(language);
+  const zonedParts = getZonedParts(now, tz);
+  const hh = String(zonedParts.hour).padStart(2, '0');
+  const mm = String(zonedParts.minute).padStart(2, '0');
+  const ss = String(zonedParts.second).padStart(2, '0');
+  const dateLabel = formatDateLabel(todayKey, language);
+  const gmtLabel = formatGmt(zonedParts.offsetMinutes);
+
+  return (
+    <div className="titlebar-clock" aria-label={s.titlebar.clockAria}>
+      <Clock size={14} strokeWidth={1.8} className="titlebar-clock-icon" aria-hidden="true" />
+      <span className="clock-time tabular-nums">
+        <span>{hh}:{mm}:{ss}</span>
+      </span>
+      <span className="clock-sep" aria-hidden="true">/</span>
+      <span className="clock-date">{dateLabel}</span>
+      <span className="clock-gmt tabular-nums">{gmtLabel}</span>
+    </div>
+  );
+});
+
+function TitleBarImpl({
+  searchQuery,
+  onSearchChange,
+  tz = DEFAULT_TZ,
+  todayKey,
+  liveFocusSec,
+  goalMinutes,
+  isFocusRunning,
+  exam,onExam,onOpenFocus,
+  isDesktop,
+  language = 'vi',
+  onLanguageChange,
+  rankId,
+  rankLabel,
+  lifetimeHours,
+  rankEffectIntensity = 'enhanced',
+  rankVfxStyle,
+  onOpenRank,
+  logoMood = 'neutral',
+  logoTooltip,
+  leisureRemainingMs = 0,
+}: TitleBarProps) {
+  const prefersReduced = useReducedMotion();
+  const s = getStrings(language);
+  const focusChipText = s.titlebar.focusChip(
+    formatDuration(liveFocusSec, language),
+    formatGoal(goalMinutes, language)
+  );
+
+  return (
+    <header className={`win-titlebar${isDesktop ? ' is-desktop' : ''}`}>
+      <div className="titlebar-brand">
+        <AppLogo size={24} className="titlebar-logo" mood={logoMood} title={logoTooltip} />
+        <h1 className="titlebar-name">{s.app.name}</h1>
+      </div>
+
+      <div className="titlebar-search no-drag">
+        <label htmlFor="board-search" className="sr-only">
+          {s.titlebar.searchAria}
+        </label>
+        <Search size={14} strokeWidth={1.8} className="titlebar-search-icon" aria-hidden="true" />
+        <input
+          id="board-search"
+          type="search"
+          className="titlebar-search-input"
+          placeholder={s.titlebar.searchPlaceholder}
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+        />
+        <AnimatePresence initial={false}>
+          {searchQuery && (
+            <motion.button
+              key="search-clear"
+              type="button"
+              className="titlebar-search-clear"
+              onClick={() => onSearchChange('')}
+              aria-label={s.titlebar.clearSearch}
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 6 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 6 }}
+              transition={prefersReduced ? { duration: 0.1 } : { duration: 0.16, ease: MOTION_EASE }}
+            >
+              <X size={13} strokeWidth={2} aria-hidden="true" />
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div className="titlebar-right no-drag">
+        {onLanguageChange && (
+          <div
+            className="titlebar-lang-switch"
+            role="group"
+            aria-label={s.titlebar.langSwitchAria}
+            data-testid="titlebar-lang-switch"
+          >
+            {(['vi', 'en'] as const).map((code) => {
+              const active = language === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  className={`titlebar-lang-btn${active ? ' is-active' : ''}`}
+                  aria-pressed={active}
+                  data-testid={`titlebar-lang-${code}`}
+                  onClick={() => onLanguageChange(code)}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="titlebar-lang-pill"
+                      className="titlebar-lang-pill"
+                      transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="titlebar-lang-label">{code.toUpperCase()}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <ExamToggle on={exam} onToggle={onExam} language={language} />
+        <TitleBarClock tz={tz} todayKey={todayKey} language={language} />
+
+        {leisureRemainingMs > 0 && (
+          <button
+            type="button"
+            className="titlebar-leisure-chip"
+            onClick={onOpenFocus}
+            data-testid="titlebar-leisure-chip"
+            title={language === 'en' ? 'Leisure time left' : 'Giờ giải trí còn lại'}
+          >
+            <Gamepad2 size={14} strokeWidth={1.9} aria-hidden="true" />
+            <span className="tabular-nums">{formatCountdown(leisureRemainingMs)}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          className={`titlebar-focus-chip${isFocusRunning ? ' is-running' : ''}`}
+          onClick={onOpenFocus}
+          aria-label={s.titlebar.openFocusAria}
+        >
+          <AnimatePresence initial={false}>
+            {isFocusRunning && (
+              <motion.span
+                key="live-dot"
+                className="titlebar-focus-dot"
+                aria-hidden="true"
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
+                transition={{ duration: 0.18, ease: MOTION_EASE }}
+              />
+            )}
+          </AnimatePresence>
+          <Timer size={14} strokeWidth={1.9} aria-hidden="true" />
+          <span className="tabular-nums">{focusChipText}</span>
+        </button>
+
+        {rankId && onOpenRank && (
+          <button
+            type="button"
+            className="titlebar-rank-pill"
+            data-testid="titlebar-rank-pill"
+            data-rank-vfx={rankVfxStyle ?? 'metallic-spark'}
+            data-rank-intensity={rankEffectIntensity}
+            onClick={onOpenRank}
+            aria-label={`${s.nav.rank}: ${rankLabel ?? rankId}`}
+            title={
+              lifetimeHours !== undefined
+                ? `${rankLabel ?? rankId} · ${lifetimeHours}h`
+                : rankLabel ?? rankId
+            }
+          >
+            <RankBadge rankId={rankId} size={18} compact intensity={rankEffectIntensity} />
+            <span className="titlebar-rank-label">{rankLabel ?? rankId}</span>
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
+
+export const TitleBar = memo(TitleBarImpl);

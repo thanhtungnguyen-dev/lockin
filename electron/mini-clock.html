@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+    />
+    <title>LockIn · Mini Clock</title>
+    <style>
+      :root {
+        --accent-focus: #c65d2e;
+        --accent-break: #2f855a;
+        --accent-paused: #b7791f;
+        --accent-track: rgba(198, 93, 46, 0.16);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 248px;
+        height: 72px;
+        overflow: hidden;
+        background: transparent;
+        user-select: none;
+        -webkit-font-smoothing: antialiased;
+        font-family: 'Be Vietnam Pro', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+      }
+
+      .stage {
+        width: 100%;
+        height: 100%;
+        padding: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .pill {
+        width: 100%;
+        height: 54px;
+        padding: 0 12px 0 10px;
+        border-radius: 999px;
+        background: rgba(252, 249, 243, 0.96);
+        border: 1px solid rgba(110, 96, 80, 0.18);
+        box-shadow:
+          0 6px 18px rgba(45, 34, 22, 0.16),
+          0 1px 3px rgba(45, 34, 22, 0.1);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        cursor: pointer;
+        /* No OS drag region: on Windows it swallows clicks. Dragging is done in JS below. */
+        -webkit-app-region: no-drag;
+        touch-action: none;
+        user-select: none;
+        transition: border-color 0.2s ease, background-color 0.2s ease;
+      }
+
+      .pill:hover {
+        border-color: rgba(198, 93, 46, 0.42);
+      }
+
+      .pill.is-break:hover {
+        border-color: rgba(47, 133, 90, 0.45);
+      }
+
+      .pill.is-paused {
+        border-color: rgba(183, 121, 31, 0.4);
+      }
+
+      .clock-left {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+      }
+
+      .ring-wrap {
+        position: relative;
+        width: 34px;
+        height: 34px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+      }
+
+      .ring-svg {
+        display: block;
+        transform: rotate(-90deg);
+      }
+
+      .ring-bg {
+        fill: none;
+        stroke: var(--accent-track);
+        stroke-width: 3.2;
+      }
+
+      .ring-fg {
+        fill: none;
+        stroke: var(--accent-focus);
+        stroke-width: 3.2;
+        stroke-linecap: round;
+        transition: stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.2s ease;
+      }
+
+      .pill.is-break .ring-fg {
+        stroke: var(--accent-break);
+      }
+
+      .pill.is-paused .ring-fg {
+        stroke: var(--accent-paused);
+      }
+
+      .guard-dot {
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        border: 1.5px solid rgba(252, 249, 243, 0.98);
+        background: #2f855a;
+        opacity: 0;
+        transform: scale(0.6);
+        transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+      }
+
+      .guard-dot.is-watching {
+        opacity: 1;
+        transform: scale(1);
+        background: #2f855a;
+      }
+
+      .guard-dot.is-distracted {
+        opacity: 1;
+        transform: scale(1);
+        background: #c65d2e;
+      }
+
+      .time-text {
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        color: #26221e;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .pill.is-paused .time-text {
+        opacity: 0.72;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        opacity: 0;
+        transform: translateX(4px);
+        transition: opacity 0.18s ease, transform 0.18s ease;
+        -webkit-app-region: no-drag;
+      }
+
+      .pill:hover .actions,
+      .pill:focus-within .actions {
+        opacity: 1;
+        transform: translateX(0);
+      }
+
+      .icon-btn {
+        appearance: none;
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border: 1px solid rgba(110, 96, 80, 0.16);
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.92);
+        color: #3d352e;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        -webkit-app-region: no-drag;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      }
+
+      .icon-btn:hover {
+        background: #f5ede2;
+        border-color: rgba(198, 93, 46, 0.42);
+        color: #9c3f17;
+      }
+
+      .icon-btn:focus-visible {
+        outline: 2px solid #2b6cb0;
+        outline-offset: 1px;
+      }
+
+      .icon-btn svg {
+        width: 13px;
+        height: 13px;
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div id="pill" class="pill" role="button" tabindex="0" title="Nhấp để quay lại toàn màn hình Focus · Kéo để di chuyển">
+        <div class="clock-left">
+          <div class="ring-wrap">
+            <svg class="ring-svg" width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+              <circle class="ring-bg" cx="17" cy="17" r="13.5"></circle>
+              <circle id="ring-fg" class="ring-fg" cx="17" cy="17" r="13.5"></circle>
+            </svg>
+            <span id="mini-mochi" style="position:absolute;inset:5px;text-align:center;font-size:17px" hidden><svg viewBox="0 0 36 36" width="24" height="24" aria-hidden="true"><path d="M5 17 3 4l11 7q4-2 8 0L33 4l-2 13q6 16-13 17Q0 33 5 17" fill="#ffe5b6" stroke="#aa6857" stroke-width="2"/><g fill="#493445"><circle cx="12" cy="21" r="2"/><circle cx="24" cy="21" r="2"/><path d="m16 25 4 0-2 3z"/></g><g fill="#ffb5a4"><ellipse cx="8" cy="25" rx="3" ry="1.5"/><ellipse cx="28" cy="25" rx="3" ry="1.5"/></g></svg></span><span id="guard-dot" class="guard-dot" aria-hidden="true"></span>
+          </div>
+          <time id="time-text" class="time-text">25:00</time>
+        </div>
+
+        <div class="actions">
+          <button
+            id="btn-pause"
+            type="button"
+            class="icon-btn"
+            aria-label="Tạm dừng"
+            title="Tạm dừng"
+          >
+            <svg id="icon-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+              <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+            </svg>
+            <svg id="icon-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display: none">
+              <polygon points="6 3 20 12 6 21 6 3"></polygon>
+            </svg>
+          </button>
+          <button
+            id="btn-restore"
+            type="button"
+            class="icon-btn"
+            aria-label="Mở lại phòng Focus"
+            title="Mở lại phòng Focus"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+          </button>
+          <button
+            id="btn-dismiss"
+            type="button"
+            class="icon-btn"
+            aria-label="Ẩn đồng hồ nổi (không dừng Focus)"
+            title="Ẩn đồng hồ nổi (không dừng Focus)"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        const pill = document.getElementById('pill');
+        const ringFg = document.getElementById('ring-fg');
+        const guardDot = document.getElementById('guard-dot');
+        const timeText = document.getElementById('time-text');
+        const btnPause = document.getElementById('btn-pause');
+        const btnRestore = document.getElementById('btn-restore');
+        const btnDismiss = document.getElementById('btn-dismiss');
+        const iconPause = document.getElementById('icon-pause');
+        const iconPlay = document.getElementById('icon-play');
+
+        const radius = 13.5;
+        const circumference = 2 * Math.PI * radius;
+        ringFg.style.strokeDasharray = String(circumference);
+        ringFg.style.strokeDashoffset = String(circumference);
+
+        function applyState(state) {
+          if (!state) return;
+          const isEn = state.lang === 'en';
+          const isBreak = state.phase === 'break';
+          const isPaused = state.status === 'paused';
+          const isOffer = state.status === 'break-offer';
+
+          pill.classList.toggle('is-break', isBreak);
+          pill.classList.toggle('is-paused', isPaused);
+          pill.title = isEn
+            ? 'Drag anywhere · Double-click to open Focus Room'
+            : 'Kéo đi mọi nơi · Nhấp đúp để mở lại phòng Focus';
+
+          document.getElementById('mini-mochi').hidden=!state.pet;
+          timeText.textContent = state.timeText || '00:00';
+          const progress = Math.max(0, Math.min(1, Number(state.progress) || 0));
+          ringFg.style.strokeDashoffset = String(circumference * (1 - progress));
+
+          guardDot.className = 'guard-dot';
+          if (state.guard === 'watching') guardDot.classList.add('is-watching');
+          else if (state.guard === 'distracted') guardDot.classList.add('is-distracted');
+
+          btnPause.style.display = isOffer ? 'none' : 'grid';
+          iconPause.style.display = isPaused ? 'none' : 'block';
+          iconPlay.style.display = isPaused ? 'block' : 'none';
+
+          const pauseLabel = isPaused
+            ? (isEn ? 'Resume' : 'Tiếp tục')
+            : (isEn ? 'Pause' : 'Tạm dừng');
+          btnPause.setAttribute('aria-label', pauseLabel);
+          btnPause.title = pauseLabel;
+
+          const restoreLabel = isEn ? 'Open Focus Room' : 'Mở lại phòng Focus';
+          btnRestore.setAttribute('aria-label', restoreLabel);
+          btnRestore.title = restoreLabel;
+
+          const dismissLabel = isEn
+            ? 'Hide floating clock (keeps Focus running)'
+            : 'Ẩn đồng hồ nổi (không dừng Focus)';
+          btnDismiss.setAttribute('aria-label', dismissLabel);
+          btnDismiss.title = dismissLabel;
+        }
+
+        btnPause.addEventListener('click', (e) => {
+          e.stopPropagation();
+          window.miniClock?.togglePause?.();
+        });
+
+        btnRestore.addEventListener('click', (e) => {
+          e.stopPropagation();
+          window.miniClock?.restoreMain?.();
+        });
+
+        btnDismiss.addEventListener('click', (e) => {
+          e.stopPropagation();
+          window.miniClock?.dismiss?.();
+        });
+
+        // Click = back to the fullscreen Focus room; press-and-move (> 4 px) = move the clock.
+        let press = null;
+        pill.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 || e.target.closest('button')) return;
+          press = { x: e.screenX, y: e.screenY, dragging: false };
+          pill.setPointerCapture(e.pointerId);
+          window.miniClock?.dragStart?.();
+        });
+        pill.addEventListener('pointermove', (e) => {
+          if (!press) return;
+          const dx = e.screenX - press.x;
+          const dy = e.screenY - press.y;
+          if (!press.dragging && Math.hypot(dx, dy) > 4) {
+            press.dragging = true;
+            pill.style.cursor = 'grabbing';
+          }
+          if (press.dragging) window.miniClock?.dragMove?.(dx, dy);
+        });
+        const endPress = (e, cancelled) => {
+          if (!press) return;
+          const wasDrag = press.dragging;
+          press = null;
+          pill.style.cursor = '';
+          try { pill.releasePointerCapture(e.pointerId); } catch (_) {}
+          if (!cancelled && !wasDrag) window.miniClock?.restoreMain?.();
+        };
+        pill.addEventListener('pointerup', (e) => endPress(e, false));
+        pill.addEventListener('pointercancel', (e) => endPress(e, true));
+        pill.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            window.miniClock?.dismiss?.();
+            return;
+          }
+          if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button')) {
+            e.preventDefault();
+            window.miniClock?.restoreMain?.();
+          }
+        });
+
+        window.miniClock?.onState?.(applyState);
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,569 @@
+/* Quỹ giải trí (Leisure bank) — a focus-room side card in the same glass language as its neighbours.
+   Amber accent so "earned rest" reads apart from the coral focus progress. */
+
+.leisure-card {
+  --leisure: oklch(66% 0.15 70);
+  --leisure-ink: oklch(45% 0.12 62);
+  --leisure-tint: oklch(95.5% 0.045 80);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+html[data-theme='dark'] .leisure-card {
+  --leisure: oklch(76% 0.14 75);
+  --leisure-ink: oklch(86% 0.1 80);
+  --leisure-tint: oklch(30% 0.06 70);
+}
+
+.leisure-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.leisure-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background-color: var(--leisure-tint);
+  color: var(--leisure-ink);
+  flex-shrink: 0;
+}
+
+.leisure-today {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Balance */
+.leisure-idle,
+.leisure-run {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.leisure-balance {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.leisure-balance-val {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.leisure-balance-sub {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.leisure-withdraw {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.leisure-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+}
+
+.leisure-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.18s ease;
+}
+
+.leisure-chip:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.leisure-chip[aria-checked='true'] {
+  background-color: var(--surface-card);
+  color: var(--leisure-ink);
+  box-shadow: 0 1px 2px oklch(20% 0.03 265 / 0.1);
+}
+
+html[data-theme='dark'] .leisure-chip[aria-checked='true'] {
+  background-color: var(--leisure-tint);
+}
+
+.leisure-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.leisure-chip:focus-visible,
+.leisure-history-toggle:focus-visible,
+.leisure-more:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.leisure-start {
+  margin-left: auto;
+}
+
+.leisure-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Running countdown */
+.leisure-card.is-spending {
+  border-color: oklch(70% 0.13 70 / 0.75);
+}
+
+.leisure-run-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.leisure-run-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--leisure-ink);
+  text-transform: none;
+}
+
+.leisure-run-ends {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.leisure-run-clock {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.leisure-run-track,
+.leisure-goal-track {
+  position: relative;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-sunken);
+}
+
+.leisure-run-fill,
+.leisure-goal-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background-color: var(--leisure);
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.leisure-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.leisure-stop {
+  margin-left: auto;
+}
+
+.leisure-balance-line {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.leisure-balance-line strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* Daily goal bonus */
+.leisure-goal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+}
+
+.leisure-goal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.leisure-goal-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.leisure-goal-rule {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.leisure-goal-track {
+  margin: 4px 6px 0 0;
+  background-color: var(--surface-card);
+}
+
+.leisure-goal-mark {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background-color: var(--surface-card);
+  border: 2px solid var(--border-strong);
+}
+
+.leisure-goal-mark.is-got {
+  background-color: var(--leisure);
+  border-color: var(--leisure);
+}
+
+.leisure-goal-legend {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.leisure-goal-legend .is-got {
+  color: var(--leisure-ink);
+  font-weight: 600;
+}
+
+.leisure-goal-next {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* History */
+.leisure-history {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+}
+
+.leisure-history-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.leisure-history-toggle:hover {
+  color: var(--text-primary);
+}
+
+.leisure-history-count {
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--surface-sunken);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.leisure-chevron {
+  margin-left: auto;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.leisure-history-toggle[aria-expanded='true'] .leisure-chevron {
+  transform: rotate(180deg);
+}
+
+.leisure-history-body {
+  overflow: hidden;
+}
+
+.leisure-history-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.leisure-history-day {
+  padding: 6px 2px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.leisure-history-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px;
+  border-radius: 8px;
+}
+
+.leisure-history-row:hover {
+  background-color: var(--surface-sunken);
+}
+
+.leisure-history-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background-color: var(--surface-sunken);
+  color: var(--text-secondary);
+}
+
+.leisure-history-row.is-session .leisure-history-icon,
+.leisure-history-row.is-goal .leisure-history-icon,
+.leisure-history-row.is-goal2 .leisure-history-icon {
+  background-color: var(--leisure-tint);
+  color: var(--leisure-ink);
+}
+
+.leisure-history-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.leisure-history-text > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leisure-history-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.leisure-history-amt {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.leisure-history-amt.is-earn {
+  color: var(--leisure-ink);
+}
+
+.leisure-more {
+  margin-top: 4px;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+/* Glass / custom background: follow the shared glass surfaces */
+:root[data-has-bg='true'] .leisure-goal,
+:root[data-glass-preset]:not([data-glass-preset='original']) .leisure-goal,
+:root[data-has-bg='true'] .leisure-chips,
+:root[data-glass-preset]:not([data-glass-preset='original']) .leisure-chips {
+  background-color: var(--glass-surface-strong, var(--surface-sunken));
+  border-color: var(--glass-border, var(--border-subtle));
+}
+
+/* Title-bar chip while leisure time runs */
+.titlebar-leisure-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid oklch(70% 0.13 70 / 0.55);
+  background-color: oklch(95.5% 0.045 80);
+  color: oklch(42% 0.11 62);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+html[data-theme='dark'] .titlebar-leisure-chip {
+  background-color: oklch(30% 0.06 70);
+  color: oklch(88% 0.1 80);
+}
+
+/* Break offer: show where the earned minutes went */
+.focus-break-bank-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.focus-break-bank-note svg {
+  color: oklch(60% 0.14 70);
+}
+
+/* Exam mode switch (title bar + focus room) */
+.exam-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 8px 0 11px;
+  border-radius: var(--radius-control, 8px);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-card);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+  transition:
+    border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.2s ease;
+}
+
+.exam-toggle:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.exam-toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.exam-toggle.is-on {
+  border-color: color-mix(in oklch, var(--accent-teal) 50%, var(--border-subtle));
+  background-color: var(--accent-teal-tint);
+  color: var(--accent-teal-ink);
+}
+
+.exam-toggle-track {
+  position: relative;
+  width: 26px;
+  height: 15px;
+  border-radius: 999px;
+  background-color: var(--surface-sunken);
+  border: 1px solid var(--border-strong);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.exam-toggle-knob {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background-color: var(--text-muted);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+.exam-toggle.is-on .exam-toggle-track {
+  background-color: var(--accent-teal);
+  border-color: var(--accent-teal);
+}
+
+.exam-toggle.is-on .exam-toggle-knob {
+  transform: translateX(11px);
+  background-color: oklch(99% 0 0);
+}
+
+.focus-room-topbar-actions .exam-toggle {
+  height: 34px;
+}
+
+.celebration-bank-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: oklch(45% 0.12 62);
+}
+
+html[data-theme='dark'] .celebration-bank-note {
+  color: oklch(86% 0.1 80);
+}
+
+.focus-controls-row {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.focus-controls-row .focus-break-bank-note {
+  flex-basis: 100%;
+  justify-content: center;
+}

@@ -1,0 +1,1326 @@
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  Notification,
+  Tray,
+  desktopCapturer,
+  globalShortcut,
+  ipcMain,
+  nativeImage,
+  screen,
+  session,
+  shell,
+} = require('electron');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+
+app.setAppUserModelId(app.isPackaged ? 'com.ntung.ontap' : 'com.ntung.ontap.dev');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.gif': 'image/gif',
+  '.apng': 'image/apng',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm',
+  '.task': 'application/octet-stream',
+  '.tflite': 'application/octet-stream',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+};
+
+const VALID_NAV_VIEWS = new Set(['board', 'learning', 'calendar', 'focus', 'rank', 'settings']);
+const ALLOWED_PERMISSIONS = new Set(['notifications', 'media', 'camera']);
+const AUTO_BACKUP_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const AUTO_BACKUP_FILE_RE = /^ontap-auto-(\d{4}-\d{2}-\d{2})\.json$/;
+const MAX_AUTO_BACKUPS = 14;
+const MEDIA_ALLOWED_EXTS = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.avif',
+  '.gif',
+  '.apng',
+  '.mp4',
+  '.webm',
+]);
+const MEDIA_FILE_RE = /^bg-[a-z0-9_-]+\.(jpg|jpeg|png|webp|avif|gif|apng|mp4|webm)$/i;
+const MAX_MEDIA_BYTES = 60 * 1024 * 1024;
+const MEDIA_URL_PREFIX = '/__lockin_media/';
+const startMinimized = process.argv.includes('--minimized');
+let staticServerPort = null;
+
+function getAutoBackupDir() {
+  return path.join(app.getPath('userData'), 'backups');
+}
+
+function syncLegacyAutoBackups() {
+  try {
+    const legacyDir = path.join(app.getPath('appData'), 'spaced-board', 'backups');
+    const targetDir = getAutoBackupDir();
+    if (path.resolve(legacyDir) === path.resolve(targetDir) || !fs.existsSync(legacyDir)) {
+      return;
+    }
+    fs.mkdirSync(targetDir, { recursive: true });
+    for (const name of fs.readdirSync(legacyDir)) {
+      if (!AUTO_BACKUP_FILE_RE.test(name)) continue;
+      const srcPath = path.join(legacyDir, name);
+      const dstPath = path.join(targetDir, name);
+      if (fs.existsSync(dstPath)) continue;
+      try {
+        if (fs.statSync(srcPath).isFile()) {
+          fs.copyFileSync(srcPath, dstPath);
+        }
+      } catch {
+        // Ignore single unreadable legacy backup
+      }
+    }
+  } catch {
+    // Non-fatal: never block startup
+  }
+}
+
+function getMediaDir() {
+  return path.join(app.getPath('userData'), 'media');
+}
+
+const MIN_OS_NOTIFICATION_GAP_MS = 2500;
+
+let mainWindow = null;
+let miniClockWindow = null;
+let miniClockPos = null;
+let miniClockReady = false;
+let miniClockDismissed = false;
+let miniClockState = {
+  active: false,
+  timeText: '25:00',
+  progress: 0,
+  phase: 'focus',
+  status: 'active',
+  guard: 'off',
+  lang: 'vi',
+};
+let tray = null;
+let staticServer = null;
+let closeToTray = true;
+let isQuitting = false;
+let trayNoticeShown = false;
+let lastOsNotificationAt = 0;
+let lastOsNotificationTag = null;
+const activeNotificationsByTag = new Map();
+const liveNotifications = new Set();
+
+const iconPath = path.join(__dirname, '..', 'build', 'icon.png');
+
+function resolveMoodIcon(mood) {
+  const safeMood = typeof mood === 'string' && /^[a-z0-9-]+$/.test(mood) ? mood : 'neutral';
+  const candidates = [
+    path.join(__dirname, '..', 'dist', 'app-logos', `${safeMood}.png`),
+    path.join(__dirname, '..', 'public', 'app-logos', `${safeMood}.png`),
+    iconPath,
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      const img = nativeImage.createFromPath(p);
+      if (!img.isEmpty()) return img;
+    }
+  }
+  return nativeImage.createEmpty();
+}
+
+function showNotificationSafe(note) {
+  if (!note) return;
+  liveNotifications.add(note);
+  note.on('close', () => {
+    liveNotifications.delete(note);
+  });
+  if (process.env.LOCKIN_SKIP_SINGLE_INSTANCE === '1') {
+    return;
+  }
+  note.show();
+}
+
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (!mainWindow.isVisible()) mainWindow.show();
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+}
+
+function serveMediaRequest(req, res) {
+  const reqPath = (req.url || '/').split('?')[0];
+  const rawName = decodeURIComponent(reqPath.slice(MEDIA_URL_PREFIX.length));
+  const safeName = path.basename(rawName);
+  if (!MEDIA_FILE_RE.test(safeName)) {
+    res.writeHead(404);
+    res.end('Not found');
+    return;
+  }
+  const filePath = path.join(getMediaDir(), safeName);
+  if (!fs.existsSync(filePath)) {
+    res.writeHead(404);
+    res.end('Not found');
+    return;
+  }
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+    if (!stat.isFile()) {
+      res.writeHead(404);
+      res.end('Not found');
+      return;
+    }
+  } catch {
+    res.writeHead(404);
+    res.end('Not found');
+    return;
+  }
+
+  const ext = path.extname(safeName).toLowerCase();
+  const mime = MIME_TYPES[ext] || 'application/octet-stream';
+  const total = stat.size;
+  const rangeHeader = req.headers.range;
+
+  if (typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=')) {
+    const [startStr, endStr] = rangeHeader.replace(/^bytes=/, '').split('-');
+    let start = startStr ? Number.parseInt(startStr, 10) : 0;
+    let end = endStr ? Number.parseInt(endStr, 10) : total - 1;
+    if (Number.isNaN(start)) start = 0;
+    if (Number.isNaN(end) || end >= total) end = total - 1;
+    if (start < 0 || start > end || start >= total) {
+      res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+      res.end();
+      return;
+    }
+    const chunkSize = end - start + 1;
+    res.writeHead(206, {
+      'Content-Range': `bytes ${start}-${end}/${total}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': chunkSize,
+      'Content-Type': mime,
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+    fs.createReadStream(filePath, { start, end }).pipe(res);
+    return;
+  }
+
+  res.writeHead(200, {
+    'Accept-Ranges': 'bytes',
+    'Content-Length': total,
+    'Content-Type': mime,
+    'Cache-Control': 'public, max-age=31536000, immutable',
+  });
+  fs.createReadStream(filePath).pipe(res);
+}
+
+function startStaticServer(distDir) {
+  if (staticServer && staticServerPort !== null) {
+    return Promise.resolve(staticServerPort);
+  }
+  const ports = [41739, 41740, 41741, 41742, 41743, 41744, 41745];
+
+  const tryListen = (idx) =>
+    new Promise((resolve, reject) => {
+      if (idx >= ports.length) {
+        reject(new Error('No available port in 41739..41745'));
+        return;
+      }
+      const port = ports[idx];
+      const server = http.createServer((req, res) => {
+        const reqPath = (req.url || '/').split('?')[0];
+        if (reqPath.startsWith(MEDIA_URL_PREFIX)) {
+          serveMediaRequest(req, res);
+          return;
+        }
+        if (!distDir || !fs.existsSync(distDir)) {
+          res.writeHead(404);
+          res.end('Not found');
+          return;
+        }
+        const safeRel = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');
+        let filePath = path.join(distDir, safeRel === '/' || safeRel === '\\' ? 'index.html' : safeRel);
+
+        if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+          filePath = path.join(distDir, 'index.html');
+        }
+
+        const ext = path.extname(filePath).toLowerCase();
+        const mime = MIME_TYPES[ext] || 'application/octet-stream';
+        fs.readFile(filePath, (err, content) => {
+          if (err) {
+            res.writeHead(404);
+            res.end('Not found');
+            return;
+          }
+          res.writeHead(200, {
+            'Content-Type': mime,
+            'Content-Length': content.length,
+          });
+          res.end(content);
+        });
+      });
+
+      server.once('error', (err) => {
+        if (err && err.code === 'EADDRINUSE') {
+          resolve(tryListen(idx + 1));
+        } else {
+          reject(err);
+        }
+      });
+
+      server.listen(port, '127.0.0.1', () => {
+        staticServer = server;
+        staticServerPort = port;
+        resolve(port);
+      });
+    });
+
+  return tryListen(0);
+}
+
+const MINI_CLOCK_WIDTH = 248;
+const MINI_CLOCK_HEIGHT = 72;
+
+function sanitizeMiniClockPayload(payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  return {
+    pet: Boolean(p.pet),
+    active: Boolean(p.active),
+    timeText: typeof p.timeText === 'string' && p.timeText.trim() ? p.timeText.slice(0, 16) : '25:00',
+    progress: Math.max(0, Math.min(1, Number(p.progress) || 0)),
+    phase: p.phase === 'break' ? 'break' : 'focus',
+    status: p.status === 'paused' || p.status === 'break-offer' ? p.status : 'active',
+    guard: p.guard === 'watching' || p.guard === 'distracted' ? p.guard : 'off',
+    lang: p.lang === 'en' ? 'en' : 'vi',
+  };
+}
+
+function getDefaultMiniClockBounds() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  const fallback = {
+    x: Math.round(wa.x + wa.width - MINI_CLOCK_WIDTH - 20),
+    y: Math.round(wa.y + wa.height - MINI_CLOCK_HEIGHT - 24),
+  };
+  if (!miniClockPos) return fallback;
+  const targetDisplay = screen.getDisplayNearestPoint(miniClockPos);
+  const dwa = targetDisplay.workArea;
+  return {
+    x: Math.max(dwa.x + 8, Math.min(dwa.x + dwa.width - MINI_CLOCK_WIDTH - 8, miniClockPos.x)),
+    y: Math.max(dwa.y + 8, Math.min(dwa.y + dwa.height - MINI_CLOCK_HEIGHT - 8, miniClockPos.y)),
+  };
+}
+
+function sendMiniClockState() {
+  if (!miniClockWindow || miniClockWindow.isDestroyed() || !miniClockReady) return;
+  miniClockWindow.webContents.send('mini-clock-state', miniClockState);
+}
+
+function ensureMiniClockWindow() {
+  if (miniClockWindow && !miniClockWindow.isDestroyed()) {
+    return miniClockWindow;
+  }
+
+  const { x, y } = getDefaultMiniClockBounds();
+  miniClockReady = false;
+  miniClockWindow = new BrowserWindow({
+    width: MINI_CLOCK_WIDTH,
+    height: MINI_CLOCK_HEIGHT,
+    x,
+    y,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'mini-clock-preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  try {
+    miniClockWindow.setAlwaysOnTop(true, 'floating');
+    miniClockWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  } catch {
+    // Ignore on platforms/compositors that restrict floating level
+  }
+
+  miniClockWindow.on('moved', () => {
+    if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+    const [mx, my] = miniClockWindow.getPosition();
+    miniClockPos = { x: mx, y: my };
+  });
+
+  miniClockWindow.webContents.on('did-finish-load', () => {
+    miniClockReady = true;
+    sendMiniClockState();
+  });
+
+  miniClockWindow.on('closed', () => {
+    miniClockWindow = null;
+    miniClockReady = false;
+  });
+
+  void miniClockWindow.loadFile(path.join(__dirname, 'mini-clock.html'));
+  return miniClockWindow;
+}
+
+function showMiniClock() {
+  if (!miniClockState.active) return;
+  const win = ensureMiniClockWindow();
+  sendMiniClockState();
+  if (!win.isVisible()) {
+    win.showInactive();
+  }
+  try {
+    win.setAlwaysOnTop(true, 'floating');
+  } catch {
+    // Ignore
+  }
+}
+
+function hideMiniClock() {
+  if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+  if (miniClockWindow.isVisible()) {
+    miniClockWindow.hide();
+  }
+}
+
+function showAndNavigate(targetView = 'board') {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const safeView = VALID_NAV_VIEWS.has(targetView) ? targetView : 'board';
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  if (process.platform === 'win32') {
+    mainWindow.setAlwaysOnTop(true);
+    mainWindow.focus();
+    mainWindow.setAlwaysOnTop(false);
+  } else {
+    mainWindow.focus();
+  }
+  mainWindow.webContents.send('navigate', safeView);
+}
+
+function createCrispTrayIcon() {
+  if (!fs.existsSync(iconPath)) {
+    return nativeImage.createEmpty();
+  }
+  const source = nativeImage.createFromPath(iconPath);
+  if (source.isEmpty()) {
+    return source;
+  }
+
+  try {
+    const multiDpi = nativeImage.createEmpty();
+    const img1x = source.resize({ width: 16, height: 16, quality: 'best' });
+    const img2x = source.resize({ width: 32, height: 32, quality: 'best' });
+    multiDpi.addRepresentation({
+      scaleFactor: 1.0,
+      width: 16,
+      height: 16,
+      buffer: img1x.toPNG(),
+    });
+    multiDpi.addRepresentation({
+      scaleFactor: 2.0,
+      width: 32,
+      height: 32,
+      buffer: img2x.toPNG(),
+    });
+    return multiDpi;
+  } catch {
+    return source.resize({ width: 16, height: 16, quality: 'best' });
+  }
+}
+
+function createTray() {
+  if (tray) return;
+  const img = createCrispTrayIcon();
+  tray = new Tray(img);
+  tray.setToolTip('LockIn – Tập trung, Lên kế hoạch & Học lặp lại');
+
+  const menu = Menu.buildFromTemplate([
+    {
+      label: 'Mở LockIn',
+      click: () => showAndNavigate('board'),
+    },
+    {
+      label: 'Phòng tập trung',
+      click: () => showAndNavigate('focus'),
+    },
+    {
+      label: 'Hiện đồng hồ nổi',
+      click: () => {
+        miniClockDismissed = false;
+        if (miniClockState.active) {
+          showMiniClock();
+        } else {
+          showAndNavigate('focus');
+        }
+      },
+    },
+    { type: 'separator' },
+    {
+      label: 'Thoát',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    },
+  ]);
+
+  tray.setContextMenu(menu);
+  tray.on('click', () => showAndNavigate('board'));
+}
+
+async function createWindow() {
+  const defaultAppIcon = resolveMoodIcon('neutral');
+  const winOpts = {
+    width: 1480,
+    height: 920,
+    minWidth: 1280,
+    minHeight: 760,
+    title: 'LockIn',
+    icon: !defaultAppIcon.isEmpty() ? defaultAppIcon : undefined,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#fbf8f2',
+      symbolColor: '#3b4252',
+      height: 44,
+    },
+    backgroundColor: '#fbf8f2',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  };
+
+  if (process.platform === 'win32') {
+    winOpts.backgroundMaterial = 'mica';
+  }
+
+  try {
+    mainWindow = new BrowserWindow(winOpts);
+  } catch {
+    delete winOpts.backgroundMaterial;
+    mainWindow = new BrowserWindow(winOpts);
+  }
+  if (!defaultAppIcon.isEmpty() && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setIcon(defaultAppIcon);
+  }
+
+  mainWindow.once('ready-to-show', () => {
+    if (!startMinimized) {
+      mainWindow.show();
+    }
+  });
+
+  // Keep the renderer in sync when fullscreen changes from outside the app (OS shortcut, etc.)
+  const sendFullscreen = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send('fullscreen-changed', mainWindow.isFullScreen());
+  };
+  mainWindow.on('enter-full-screen', sendFullscreen);
+  mainWindow.on('leave-full-screen', sendFullscreen);
+
+  // backgroundThrottling is off, so the renderer never sees `document.hidden` on minimize;
+  // tell it directly so the shared VFX loop can pause.
+  const sendWindowVisibility = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const hidden = mainWindow.isMinimized() || !mainWindow.isVisible();
+    mainWindow.webContents.send('window-visibility', hidden);
+  };
+  for (const ev of ['minimize', 'restore', 'hide', 'show']) mainWindow.on(ev, sendWindowVisibility);
+
+  mainWindow.on('minimize', () => {
+    if (miniClockState.active && !miniClockDismissed) {
+      showMiniClock();
+    }
+  });
+  mainWindow.on('restore', () => {
+    hideMiniClock();
+  });
+  mainWindow.on('show', () => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+      hideMiniClock();
+    }
+  });
+  mainWindow.on('focus', () => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+      hideMiniClock();
+    }
+  });
+
+  mainWindow.on('close', (e) => {
+    if (!isQuitting && closeToTray) {
+      e.preventDefault();
+      mainWindow.hide();
+      if (!trayNoticeShown && Notification.isSupported()) {
+        trayNoticeShown = true;
+        const trayNote = new Notification({
+          title: 'LockIn đang chạy nền',
+          body: 'LockIn vẫn chạy nền ở khay hệ thống để nhắc bạn ôn tập đúng giờ.',
+          icon: fs.existsSync(iconPath) ? iconPath : undefined,
+          silent: true,
+        });
+        trayNote.on('click', () => showAndNavigate('board'));
+        trayNote.show();
+      }
+    }
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  const distDir = path.join(__dirname, '..', 'dist');
+  const port = await startStaticServer(distDir);
+  if (devUrl) {
+    await mainWindow.loadURL(devUrl);
+  } else {
+    await mainWindow.loadURL(`http://127.0.0.1:${port}/`);
+  }
+}
+
+const AD_BLOCKED_DOMAINS = [
+  'doubleclick.net',
+  'googlesyndication.com',
+  'googleadservices.com',
+  '2mdn.net',
+  'google-analytics.com',
+  'googletagmanager.com',
+  'imasdk.googleapis.com',
+  'fundingchoicesmessages.google.com',
+  'ads.youtube.com',
+];
+
+const AD_SERVICE_HOST_RE = /^adservice\.google\.[a-z.]+$/;
+
+const YOUTUBE_AD_PATH_PREFIXES = [
+  '/pagead/',
+  '/api/stats/ads',
+  '/api/stats/atr',
+  '/ptracking',
+  '/get_midroll_info',
+  '/ad_data_204',
+  '/pcs/activeview',
+  '/youtubei/v1/log_event',
+  '/youtubei/v1/player/ad_break',
+  '/csi_204',
+  '/error_204',
+];
+
+function matchesDomain(host, domain) {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+function isPlaybackSafeHost(host) {
+  return (
+    host === '127.0.0.1' ||
+    host === 'localhost' ||
+    matchesDomain(host, 'googlevideo.com') ||
+    matchesDomain(host, 'ytimg.com') ||
+    matchesDomain(host, 'ggpht.com') ||
+    host === 'fonts.googleapis.com' ||
+    host === 'fonts.gstatic.com'
+  );
+}
+
+function shouldBlockAdRequest(rawUrl) {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (isPlaybackSafeHost(host)) return false;
+
+  if (AD_SERVICE_HOST_RE.test(host)) return true;
+  for (const domain of AD_BLOCKED_DOMAINS) {
+    if (matchesDomain(host, domain)) return true;
+  }
+
+  const pathname = parsed.pathname;
+  if (host === 'play.google.com' && pathname.startsWith('/log')) {
+    return true;
+  }
+
+  if (matchesDomain(host, 'youtube.com') || matchesDomain(host, 'youtube-nocookie.com')) {
+    if (pathname === '/pagead') return true;
+    for (const prefix of YOUTUBE_AD_PATH_PREFIXES) {
+      if (pathname.startsWith(prefix)) return true;
+    }
+  }
+
+  return false;
+}
+
+function setupYouTubeAdFilter(targetSession) {
+  targetSession.webRequest.onBeforeRequest(
+    { urls: ['http://*/*', 'https://*/*'] },
+    (details, callback) => {
+      if (shouldBlockAdRequest(details.url)) {
+        callback({ cancel: true });
+        return;
+      }
+      callback({});
+    }
+  );
+}
+
+/**
+ * YouTube refuses many embeds (rights-managed music especially: "This video is unavailable",
+ * error 152/153) when the embedding page identifies itself as a local address — and the app is
+ * served from http://127.0.0.1:<port>. YouTube's guidance for apps that embed the player is to
+ * send a Referer identifying the app as https://<app id>. Only YouTube requests whose Referer is
+ * local or missing are rewritten; everything else is left untouched.
+ */
+const YOUTUBE_EMBED_REFERER = 'https://com.ntung.ontap/';
+
+function isLocalReferer(value) {
+  if (!value) return true;
+  try {
+    const host = new URL(value).hostname;
+    return host === '127.0.0.1' || host === 'localhost' || host === '[::1]';
+  } catch {
+    return true;
+  }
+}
+
+function setupYouTubeReferer(targetSession) {
+  targetSession.webRequest.onBeforeSendHeaders(
+    {
+      urls: [
+        'https://www.youtube.com/*',
+        'https://youtube.com/*',
+        'https://www.youtube-nocookie.com/*',
+        'https://youtube-nocookie.com/*',
+      ],
+    },
+    (details, callback) => {
+      const headers = details.requestHeaders;
+      const refKey = Object.keys(headers).find((k) => k.toLowerCase() === 'referer');
+      if (isLocalReferer(refKey ? headers[refKey] : '')) {
+        if (refKey) delete headers[refKey];
+        headers.Referer = YOUTUBE_EMBED_REFERER;
+      }
+      callback({ requestHeaders: headers });
+    }
+  );
+}
+
+app.whenReady().then(async () => {
+  setupYouTubeAdFilter(session.defaultSession);
+  setupYouTubeReferer(session.defaultSession);
+
+  // Allow camera (media) for local Focus Guard ML and native notifications cleanly
+  // display-capture (system-audio loopback for music VFX) is granted only to LockIn's own
+  // top-level page — never to the embedded YouTube player or any other origin.
+  const isAppOrigin = (url) => {
+    if (typeof url !== 'string' || !url) return false;
+    try {
+      const origin = new URL(url).origin;
+      if (staticServerPort !== null && origin === `http://127.0.0.1:${staticServerPort}`) return true;
+      const devUrl = process.env.VITE_DEV_SERVER_URL;
+      return Boolean(devUrl) && origin === new URL(devUrl).origin;
+    } catch {
+      return false;
+    }
+  };
+  const allowPermission = (webContents, permission, origin, isMainFrame) => {
+    if (ALLOWED_PERMISSIONS.has(permission)) return true;
+    if (permission !== 'display-capture') return false;
+    return Boolean(
+      isMainFrame &&
+        webContents &&
+        mainWindow &&
+        !mainWindow.isDestroyed() &&
+        webContents === mainWindow.webContents &&
+        isAppOrigin(origin || webContents.getURL()),
+    );
+  };
+
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+    return allowPermission(webContents, permission, requestingOrigin, details?.isMainFrame !== false);
+  });
+
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    callback(allowPermission(webContents, permission, details?.requestingUrl, details?.isMainFrame !== false));
+  });
+
+  // Enable Windows WASAPI system audio loopback for real-time YouTube audio-reactive VFX.
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+    const frameUrl = request?.frame?.url ?? request?.securityOrigin ?? '';
+    const fromMainFrame = !request?.frame || request.frame === request.frame.top;
+    if (!fromMainFrame || !isAppOrigin(frameUrl)) {
+      callback({});
+      return;
+    }
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen'] });
+      if (sources.length > 0) {
+        callback({ video: sources[0], audio: 'loopback' });
+        return;
+      }
+    } catch {
+      // Fallback cleanly when desktop capture is unavailable
+    }
+    callback({});
+  });
+
+  ipcMain.on('app-logo-icon', (event, dataUrl, tooltip) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,') || dataUrl.length > 350000) return;
+    try {
+      const img = nativeImage.createFromDataURL(dataUrl);
+      if (img.isEmpty()) return;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.setIcon(img);
+      }
+      if (tray && !tray.isDestroyed()) {
+        tray.setImage(img.resize({ width: 24, height: 24 }));
+        if (typeof tooltip === 'string' && tooltip.trim()) {
+          tray.setToolTip(tooltip.trim().slice(0, 120));
+        }
+      }
+    } catch {
+      // ignore invalid dynamic icon payload
+    }
+  });
+
+  ipcMain.on('streak-brand',(event,stage,streak)=>{
+    if(event.sender!==mainWindow?.webContents || !['neutral','watch','worried','red','saved'].includes(stage)) return;
+    if (process.platform === 'win32' && mainWindow && !mainWindow.isDestroyed()) {
+      const count = Math.min(10, Math.max(0, Math.floor(Number(streak) || 0)));
+      const badge = stage === 'red' ? 'red' : String(count);
+      const overlay = stage === 'neutral' && !count ? null : nativeImage.createFromPath(path.join(__dirname, 'branding', 'badge-' + badge + '.png'));
+      mainWindow.setOverlayIcon(overlay, stage === 'red' ? '!' : String(streak));
+    }
+  });
+  ipcMain.on('streak-reminder',(event,stage,lang,payload)=>{
+    if(event.sender!==mainWindow?.webContents || !Notification.isSupported()) return;
+    const vi=lang!=='en';
+    const action=vi?'Vào Focus 5 phút giữ Streak':'Start a 5-minute Focus';
+    const title=(typeof payload?.title==='string' && payload.title.trim()) ? payload.title.trim() : (vi?'Mochi đang đợi bạn':'Mochi is waiting');
+    const body=(typeof payload?.body==='string' && payload.body.trim()) ? payload.body.trim() : (stage==='red'?(vi?'Sắp sang ngày mới! Cùng cứu ngọn lửa nào.':'Midnight is close. Save your flame!'):action);
+    const noteIcon = resolveMoodIcon(payload?.mood);
+    const note = new Notification({
+      title,
+      body,
+      ...(noteIcon.isEmpty() ? {} : { icon: noteIcon }),
+      ...(process.platform === 'darwin' ? { actions: [{ type: 'button', text: action }] } : {}),
+    });
+    let handled = false;
+    const start = () => {
+      if (handled) return;
+      handled = true;
+      showAndNavigate('focus');
+      mainWindow?.webContents.send('global-action', 'streak-focus');
+    };
+    note.on('click', start);
+    note.on('action', start);
+    showNotificationSafe(note);
+  });
+  ipcMain.handle('notify', (_event, payload) => {
+    if (!Notification.isSupported()) return;
+
+    const targetView = payload?.targetView === 'focus' ? 'focus' : 'board';
+    const isWindowActive = Boolean(
+      mainWindow &&
+        mainWindow.isVisible() &&
+        !mainWindow.isMinimized() &&
+        mainWindow.isFocused()
+    );
+
+    // Suppress redundant OS toast when the app window is already visible & focused
+    // and caller marked this alert as background-only (in-app UI already displayed it).
+    if (Boolean(payload?.onlyWhenBackground) && isWindowActive) {
+      return;
+    }
+
+    const tag = typeof payload?.tag === 'string' && payload.tag.trim() ? payload.tag.trim() : null;
+    const isTestNotification = Boolean(tag && tag.startsWith('test-'));
+    const isSameTagReplacement = Boolean(
+      tag && (activeNotificationsByTag.has(tag) || tag === lastOsNotificationTag)
+    );
+    const nowMs = Date.now();
+
+    // Global anti-burst spacing: prevent distinct non-test OS toasts from stacking within 2.5s.
+    if (
+      !isTestNotification &&
+      !isSameTagReplacement &&
+      lastOsNotificationAt > 0 &&
+      nowMs - lastOsNotificationAt < MIN_OS_NOTIFICATION_GAP_MS
+    ) {
+      return;
+    }
+
+    // Suppress Windows system beep only when the window is visible & focused and
+    // the renderer explicitly requested silent (because it already played custom Web Audio).
+    // When minimized or hidden in tray, let Windows play its native notification chime.
+    const shouldSilence = isWindowActive && Boolean(payload?.silent);
+
+    if (tag && activeNotificationsByTag.has(tag)) {
+      try {
+        activeNotificationsByTag.get(tag).close();
+      } catch {
+        // Ignore if already dismissed
+      }
+      activeNotificationsByTag.delete(tag);
+    }
+
+    const noteIcon = resolveMoodIcon(payload?.mood);
+    const note = new Notification({
+      title: payload?.title || 'LockIn',
+      body: payload?.body || '',
+      ...(noteIcon.isEmpty() ? {} : { icon: noteIcon }),
+      silent: shouldSilence,
+    });
+    if (tag) {
+      activeNotificationsByTag.set(tag, note);
+      note.on('close', () => {
+        if (activeNotificationsByTag.get(tag) === note) {
+          activeNotificationsByTag.delete(tag);
+        }
+      });
+    }
+    note.on('click', () => {
+      if (tag && activeNotificationsByTag.get(tag) === note) {
+        activeNotificationsByTag.delete(tag);
+      }
+      showAndNavigate(targetView);
+    });
+    lastOsNotificationAt = nowMs;
+    lastOsNotificationTag = tag;
+    showNotificationSafe(note);
+  });
+
+  ipcMain.handle('set-launch-at-startup', (_event, payload) => {
+    const enabled =
+      typeof payload === 'boolean' ? payload : Boolean(payload && payload.enabled);
+    const minimized =
+      typeof payload === 'object' && payload !== null ? Boolean(payload.minimized) : false;
+    try {
+      app.setLoginItemSettings({
+        openAtLogin: enabled,
+        args: enabled && minimized ? ['--minimized'] : [],
+      });
+      return {
+        ok: true,
+        openAtLogin: enabled,
+        minimized: Boolean(enabled && minimized),
+        isPackaged: app.isPackaged,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        openAtLogin: false,
+        minimized: false,
+        isPackaged: app.isPackaged,
+        error: String(err),
+      };
+    }
+  });
+
+  ipcMain.handle('get-startup-status', () => {
+    try {
+      const base = app.getLoginItemSettings();
+      const withMin = app.getLoginItemSettings({ args: ['--minimized'] });
+      const openAtLogin = Boolean(base.openAtLogin || withMin.openAtLogin);
+      const minimized = Boolean(withMin.openAtLogin);
+      return {
+        openAtLogin,
+        minimized,
+        isPackaged: app.isPackaged,
+      };
+    } catch {
+      return {
+        openAtLogin: false,
+        minimized: false,
+        isPackaged: app.isPackaged,
+      };
+    }
+  });
+
+  ipcMain.handle('set-titlebar-theme', (_event, payload) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    const dark = payload === 'dark' || Boolean(payload && typeof payload === 'object' && payload.dark);
+    const transparent = Boolean(payload && typeof payload === 'object' && payload.transparent);
+    try {
+      if (typeof mainWindow.setTitleBarOverlay === 'function') {
+        mainWindow.setTitleBarOverlay({
+          color: transparent ? '#00000000' : dark ? '#100b07' : '#fbf8f2',
+          symbolColor: dark ? '#f3efe9' : '#3b4252',
+          height: 44,
+        });
+      }
+      mainWindow.setBackgroundColor(dark ? '#17120d' : '#fbf8f2');
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+  ipcMain.handle('media-save', (_event, payload) => {
+    try {
+      if (!payload || typeof payload !== 'object') {
+        return { ok: false, error: 'invalid_payload' };
+      }
+      const rawExt = typeof payload.ext === 'string' ? payload.ext.toLowerCase().trim() : '';
+      const ext = rawExt.startsWith('.') ? rawExt : `.${rawExt}`;
+      if (!MEDIA_ALLOWED_EXTS.has(ext)) {
+        return { ok: false, error: 'unsupported_extension' };
+      }
+      const rawBytes = payload.bytes;
+      const buf = Buffer.isBuffer(rawBytes)
+        ? rawBytes
+        : rawBytes instanceof Uint8Array
+          ? Buffer.from(rawBytes)
+          : rawBytes instanceof ArrayBuffer
+            ? Buffer.from(rawBytes)
+            : null;
+      if (!buf || buf.length === 0) {
+        return { ok: false, error: 'empty_file' };
+      }
+      if (buf.length > MAX_MEDIA_BYTES) {
+        return { ok: false, error: 'file_too_large' };
+      }
+      const dir = getMediaDir();
+      fs.mkdirSync(dir, { recursive: true });
+      const rand = Math.random().toString(36).slice(2, 8);
+      const assetKey = `bg-${Date.now()}-${rand}${ext}`;
+      const finalPath = path.join(dir, assetKey);
+      const tmpPath = path.join(dir, `${assetKey}.tmp-${process.pid}`);
+      fs.writeFileSync(tmpPath, buf);
+      fs.renameSync(tmpPath, finalPath);
+      return { ok: true, assetKey };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  });
+
+  ipcMain.handle('media-delete', (_event, assetKey) => {
+    try {
+      if (typeof assetKey !== 'string') return { ok: false };
+      const safeName = path.basename(assetKey);
+      if (!MEDIA_FILE_RE.test(safeName)) return { ok: false };
+      const fullPath = path.join(getMediaDir(), safeName);
+      if (fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false };
+    }
+  });
+
+  ipcMain.handle('media-list', () => {
+    try {
+      const dir = getMediaDir();
+      if (!fs.existsSync(dir)) return [];
+      const out = [];
+      for (const name of fs.readdirSync(dir)) {
+        if (!MEDIA_FILE_RE.test(name)) continue;
+        try {
+          const stat = fs.statSync(path.join(dir, name));
+          if (!stat.isFile()) continue;
+          out.push({ fileName: name, sizeBytes: stat.size });
+        } catch {
+          // Skip unreadable entry
+        }
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  });
+
+  ipcMain.handle('media-base-url', () => {
+    if (staticServerPort === null) return '';
+    return `http://127.0.0.1:${staticServerPort}${MEDIA_URL_PREFIX}`;
+  });
+
+  // Immersive Focus: fullscreen the window while focusing. It stays a normal window, so
+  // Alt+Tab / the taskbar still switch to other apps; leaving restores the previous size.
+  ipcMain.handle('set-focus-fullscreen', (_event, enabled) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    const want = Boolean(enabled);
+    if (mainWindow.isFullScreen() !== want) mainWindow.setFullScreen(want);
+    return want;
+  });
+
+  // Strict focus warning: pull the window in front of whatever the user is doing and
+  // flash the taskbar button until they come back to it.
+  ipcMain.handle('focus-window', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    if (!mainWindow.isVisible()) mainWindow.show();
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    // Windows blocks plain focus() from background apps; a brief always-on-top raise works around it.
+    try {
+      mainWindow.setAlwaysOnTop(true);
+      mainWindow.focus();
+      mainWindow.moveTop();
+    } finally {
+      mainWindow.setAlwaysOnTop(false);
+    }
+    if (!mainWindow.isFocused()) {
+      mainWindow.flashFrame(true);
+      mainWindow.once('focus', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(false);
+      });
+    }
+    return true;
+  });
+
+  ipcMain.handle('set-close-to-tray', (_event, enabled) => {
+    closeToTray = Boolean(enabled);
+  });
+
+  ipcMain.on('update-mini-clock', (_event, payload) => {
+    const wasActive = miniClockState.active;
+    miniClockState = sanitizeMiniClockPayload(payload);
+    if (!miniClockState.active) {
+      miniClockDismissed = false;
+      hideMiniClock();
+      return;
+    }
+    if (!wasActive && miniClockState.active) {
+      miniClockDismissed = false;
+    }
+    sendMiniClockState();
+    if (
+      !miniClockDismissed &&
+      mainWindow &&
+      !mainWindow.isDestroyed() &&
+      (mainWindow.isMinimized() || !mainWindow.isVisible())
+    ) {
+      showMiniClock();
+    }
+  });
+
+  ipcMain.handle('enter-mini-clock', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    miniClockDismissed = false;
+    if (mainWindow.isFullScreen()) {
+      mainWindow.setFullScreen(false);
+    }
+    showMiniClock();
+    mainWindow.minimize();
+    return true;
+  });
+
+  ipcMain.on('mini-clock-dismiss', () => {
+    miniClockDismissed = true;
+    hideMiniClock();
+  });
+
+  ipcMain.on('mini-clock-toggle-pause', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('mini-clock-action', 'toggle-pause');
+    }
+  });
+
+  ipcMain.on('mini-clock-restore', () => {
+    hideMiniClock();
+    showAndNavigate('focus');
+    // Return to the immersive (fullscreen) Focus room for the running session.
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('mini-clock-action', 'restore-fullscreen');
+    }
+  });
+
+  // Manual dragging of the mini clock (an OS drag region would swallow its clicks).
+  let miniDragOrigin = null;
+  ipcMain.on('mini-clock-drag-start', () => {
+    if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+    const [x, y] = miniClockWindow.getPosition();
+    miniDragOrigin = { x, y };
+  });
+  ipcMain.on('mini-clock-drag-move', (_event, dx, dy) => {
+    if (!miniDragOrigin || !miniClockWindow || miniClockWindow.isDestroyed()) return;
+    let nx = Math.round(miniDragOrigin.x + (Number(dx) || 0));
+    let ny = Math.round(miniDragOrigin.y + (Number(dy) || 0));
+    // Keep the clock on a screen so it can never be dragged out of reach.
+    const wa = screen.getDisplayNearestPoint({ x: nx, y: ny }).workArea;
+    nx = Math.max(wa.x, Math.min(wa.x + wa.width - MINI_CLOCK_WIDTH, nx));
+    ny = Math.max(wa.y, Math.min(wa.y + wa.height - MINI_CLOCK_HEIGHT, ny));
+    miniClockWindow.setPosition(nx, ny);
+    miniClockPos = { x: nx, y: ny };
+  });
+
+  ipcMain.handle('auto-backup-save', (_event, dateKey, jsonString) => {
+    try {
+      if (
+        typeof dateKey !== 'string' ||
+        !AUTO_BACKUP_DATE_RE.test(dateKey) ||
+        typeof jsonString !== 'string' ||
+        jsonString.length === 0 ||
+        jsonString.length > 20 * 1024 * 1024
+      ) {
+        return { ok: false, count: 0 };
+      }
+      const dir = getAutoBackupDir();
+      fs.mkdirSync(dir, { recursive: true });
+      const finalPath = path.join(dir, `ontap-auto-${dateKey}.json`);
+      const tmpPath = path.join(dir, `ontap-auto-${dateKey}.json.tmp-${process.pid}-${Date.now()}`);
+      fs.writeFileSync(tmpPath, jsonString, 'utf8');
+      fs.renameSync(tmpPath, finalPath);
+
+      const backups = fs
+        .readdirSync(dir)
+        .filter((name) => AUTO_BACKUP_FILE_RE.test(name))
+        .sort((a, b) => b.localeCompare(a));
+
+      for (const stale of backups.slice(MAX_AUTO_BACKUPS)) {
+        try {
+          fs.unlinkSync(path.join(dir, stale));
+        } catch {
+          // Ignore prune failure on locked file
+        }
+      }
+
+      return { ok: true, count: Math.min(backups.length, MAX_AUTO_BACKUPS) };
+    } catch {
+      return { ok: false, count: 0 };
+    }
+  });
+
+  ipcMain.handle('auto-backup-list', () => {
+    try {
+      const dir = getAutoBackupDir();
+      if (!fs.existsSync(dir)) return [];
+      const entries = [];
+      for (const name of fs.readdirSync(dir)) {
+        const match = AUTO_BACKUP_FILE_RE.exec(name);
+        if (!match) continue;
+        try {
+          const stat = fs.statSync(path.join(dir, name));
+          if (!stat.isFile()) continue;
+          entries.push({
+            fileName: name,
+            dateKey: match[1],
+            sizeBytes: stat.size,
+            updatedAt: stat.mtime.toISOString(),
+          });
+        } catch {
+          // Skip unreadable entry
+        }
+      }
+      entries.sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+      return entries;
+    } catch {
+      return [];
+    }
+  });
+
+  ipcMain.handle('auto-backup-read', (_event, fileName) => {
+    try {
+      if (typeof fileName !== 'string') return null;
+      const safeName = path.basename(fileName);
+      if (!AUTO_BACKUP_FILE_RE.test(safeName)) return null;
+      const fullPath = path.join(getAutoBackupDir(), safeName);
+      if (!fs.existsSync(fullPath)) return null;
+      return fs.readFileSync(fullPath, 'utf8');
+    } catch {
+      return null;
+    }
+  });
+
+  try {
+    globalShortcut.register('CommandOrControl+Shift+F', () => {
+      showAndNavigate('focus');
+    });
+    globalShortcut.register('CommandOrControl+Shift+N', () => {
+      showAndNavigate('board');
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('global-action', 'quick-add');
+      }
+    });
+  } catch {
+    // Ignore global shortcut conflicts with other apps
+  }
+
+  syncLegacyAutoBackups();
+  createTray();
+  await createWindow();
+});
+
+app.on('will-quit', () => {
+  try {
+    globalShortcut.unregisterAll();
+  } catch {
+    // Ignore
+  }
+});
+
+app.on('before-quit', () => {
+  isQuitting = true;
+  for (const note of liveNotifications) {
+    try {
+      note.close();
+    } catch {
+      // Ignore
+    }
+  }
+  liveNotifications.clear();
+  if (miniClockWindow && !miniClockWindow.isDestroyed()) {
+    try {
+      miniClockWindow.destroy();
+    } catch {
+      // Ignore
+    }
+    miniClockWindow = null;
+  }
+  if (staticServer) {
+    try {
+      staticServer.closeAllConnections?.();
+      staticServer.close();
+    } catch {
+      // Ignore
+    }
+  }
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin' && !closeToTray) {
+    app.quit();
+  }
+});

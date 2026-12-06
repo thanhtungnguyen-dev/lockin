@@ -1,0 +1,38 @@
+/* Keep the motion overrides above component styles in the cascade. */
+@import '../styles.css' layer(lockin);
+@import './hues.css' layer(lockin);
+@import './focus-scene.css' layer(lockin);
+@import './theme-dark.css' layer(lockin);
+@import './theme-dark.generated.css' layer(lockin);
+@import './focus-warning.css' layer(lockin);
+@import './focus-pet.css' layer(lockin);
+@import './collection.css' layer(lockin);
+@import './shop-premium.css' layer(lockin);
+@import './vfx.css' layer(lockin);
+@import './leisure.css' layer(lockin);
+@import './polish.css' layer(lockin);
+@import './friends-rank.css' layer(lockin);
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Smooth cross-fade when the theme flips (class is added for ~0.4 s by the app) */
+  html.theme-switching,
+  html.theme-switching *,
+  html.theme-switching *::before,
+  html.theme-switching *::after {
+    transition:
+      background-color 0.35s ease,
+      color 0.35s ease,
+      border-color 0.35s ease,
+      fill 0.35s ease,
+      stroke 0.35s ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms;
+    transition-duration: 0.01ms;
+  }
+}

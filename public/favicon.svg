@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs>
+      <linearGradient id="lockin-static-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FFB84D" />
+        <stop offset="55%" stop-color="#FF7E29" />
+        <stop offset="100%" stop-color="#E05212" />
+      </linearGradient>
+      <linearGradient id="lockin-static-aura" x1="0%" y1="100%" x2="0%" y2="0%">
+        <stop offset="0%" stop-color="#F97316" />
+        <stop offset="100%" stop-color="#FEF08A" />
+      </linearGradient>
+      <linearGradient id="lockin-static-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#FEF08A" />
+        <stop offset="55%" stop-color="#FACC15" />
+        <stop offset="100%" stop-color="#D97706" />
+      </linearGradient>
+      <clipPath id="lockin-static-clip">
+        <rect x="16" y="16" width="480" height="480" rx="116" />
+      </clipPath>
+    </defs>
+    <g clip-path="url(#lockin-static-clip)">
+      <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#lockin-static-bg)" />
+      <ellipse cx="256" cy="404" rx="252" ry="175" fill="#FFF7ED" opacity="0.36" />
+      <ellipse cx="256" cy="116" rx="180" ry="70" fill="#FFFFFF" opacity="0.18" />
+      <path d="M52 56 C90 50 132 76 146 116 C106 120 64 96 52 56 Z" fill="#FDA4AF" opacity="0.68" />
+      <path d="M460 56 C422 50 380 76 366 116 C406 120 448 96 460 56 Z" fill="#FDA4AF" opacity="0.68" />
+      <path d="M430 104 L438 122 L456 130 L438 138 L430 156 L422 138 L404 130 L422 122 Z" fill="#FEF3C7" opacity="0.95" />
+      <ellipse cx="92" cy="324" rx="46" ry="28" fill="#FB7185" opacity="0.56" />
+      <ellipse cx="420" cy="324" rx="46" ry="28" fill="#FB7185" opacity="0.56" />
+      
+      <ellipse cx="164" cy="242" rx="54" ry="60" fill="#181412" />
+      <ellipse cx="348" cy="242" rx="54" ry="60" fill="#181412" />
+      <circle cx="144" cy="222" r="18" fill="#FFFFFF" />
+      <circle cx="328" cy="222" r="18" fill="#FFFFFF" />
+      <circle cx="182" cy="260" r="8" fill="#FFFFFF" opacity="0.88" />
+      <circle cx="366" cy="260" r="8" fill="#FFFFFF" opacity="0.88" />
+      <ellipse cx="256" cy="292" rx="14" ry="9" fill="#181412" opacity="0.88" />
+      
+      <path d="M234 338 Q256 376 278 338 Z" fill="#FB7185" stroke="#181412" stroke-width="8" stroke-linejoin="round" />
+      <path d="M214 328 Q235 352 256 334 Q277 352 298 328" fill="none" stroke="#181412" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="20" y="20" width="472" height="472" rx="112" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="8" />
+    </g></svg>

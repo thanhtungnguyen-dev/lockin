@@ -1,0 +1,1719 @@
+import { REVIEW_CAP_OPTIONS } from '../lib/review-cap';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import {
+  Award,
+  Bell,
+  ChevronDown,
+  Clock,
+  Database,
+  Download,
+  FileText,
+  Globe,
+  Hand,
+  History,
+  Monitor,
+  Palette,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Timer,
+  Upload,
+  Volume2,
+  Waves,
+  Zap,
+} from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+  downloadBackupFile,
+  parseAndValidateBackup,
+  parseBulkCardsImport,
+  type BulkCardDraft,
+} from '../lib/backup';
+import type { AutoBackupEntry, StartupStatusResult } from '../desktop';
+import { FOCUS_PRESETS, GOAL_PRESET_MINUTES } from '../lib/focus';
+import {
+  formatDateLabel,
+  formatGoalHoursChip,
+  getAutoTzLabelLang,
+  getStrings,
+  type AppLanguage,
+} from '../lib/i18n';
+import { getWebNotificationPermission, requestNotificationPermission } from '../lib/notify';
+import { ensureAudio, playCelebrate, playEasy, playFocusNudge } from '../lib/sound';
+import { getUpcomingReviews } from '../lib/stats';
+import { applyStudyProfile, STUDY_PROFILES } from '../lib/study-profiles';
+import {
+  applyStudySceneToSettings,
+  createCustomScene,
+  deleteCustomScene,
+  duplicateStudyScene,
+  renameCustomScene,
+  restorePreviousScene,
+} from '../lib/study-scenes';
+import { useNow } from '../hooks/useNow';
+import { formatClock, formatGmt, getZonedParts, TZ_OPTIONS, type TzSetting } from '../lib/time';
+import { speak } from '../lib/voice';
+import { AmbientStudio } from './AmbientStudio';
+import { AppearanceStudio } from './AppearanceStudio';
+import { GestureRuleList } from './GestureGuide';
+import { StudyScenesPanel } from './StudyScenesPanel';
+import { MOTION_EASE, MOTION_SPRING } from '../motion';
+import { ToggleSwitch } from './ToggleSwitch';
+import { VisualEffectsSettings } from './VisualEffectsSettings';
+import type {
+  AppState,
+  FocusPresetKey,
+  ImportableState,
+  PerformanceProfile,
+  RankEffectIntensity,
+  Settings,
+  StudyProfileId,
+} from '../types';
+
+interface SettingsViewProps {
+  state: AppState;
+  todayKey: string;
+  isDesktop: boolean;
+  resolvedTheme?: 'light' | 'dark';
+  onUpdateSettings: (partial: Partial<Settings>) => void;
+  onSetGoal: (minutes: number) => void;
+  onTestNotify: () => void;
+  onResetAll: () => void;
+  onImportState?: (nextState: ImportableState) => void;
+  onExportBackup?: () => void;
+  onBulkAddCards?: (items: BulkCardDraft[]) => void;
+  onOpenRank?: () => void;
+}
+
+const SettingsClockPreview = memo(function SettingsClockPreview({
+  tz,
+  lang,
+  todayKey,
+}: {
+  tz: TzSetting;
+  lang: AppLanguage;
+  todayKey: string;
+}) {
+  const now = useNow(1000);
+  const s = getStrings(lang);
+  const parts = getZonedParts(now, tz);
+  return (
+    <div className="settings-preview-box">
+      <span>{lang === 'en' ? 'Clock preview:' : 'Xem trước đồng hồ:'}</span>
+      <strong className="tabular-nums">
+        {s.settings.tzCurrent(
+          formatClock(parts),
+          formatDateLabel(todayKey, lang),
+          formatGmt(parts.offsetMinutes)
+        )}
+      </strong>
+    </div>
+  );
+});
+
+export function SettingsView({
+  state,
+  todayKey,
+  isDesktop,
+  resolvedTheme: resolvedThemeProp,
+  onUpdateSettings,
+  onSetGoal,
+  onTestNotify,
+  onResetAll,
+  onImportState,
+  onExportBackup,
+  onBulkAddCards,
+  onOpenRank,
+}: SettingsViewProps) {
+  const prefersReduced = useReducedMotion();
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [gesturesExpanded, setGesturesExpanded] = useState(false);
+  const [pendingImport, setPendingImport] = useState<ImportableState | null>(null);
+  const [webPerm, setWebPerm] = useState(getWebNotificationPermission);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [autoBackups, setAutoBackups] = useState<AutoBackupEntry[]>([]);
+  const [autoBackupsLoading, setAutoBackupsLoading] = useState(false);
+  const [startupStatus, setStartupStatus] = useState<StartupStatusResult | null>(null);
+  const [bulkText, setBulkText] = useState('');
+  const [bulkImportedCount, setBulkImportedCount] = useState<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const bulkFileInputRef = useRef<HTMLInputElement>(null);
+
+  const { settings } = state;
+  const lang: AppLanguage = settings.language ?? 'vi';
+  const s = getStrings(lang);
+  const resolvedTheme: 'light' | 'dark' =
+    resolvedThemeProp ??
+    (settings.themeMode === 'dark' ? 'dark' : 'light');
+
+  useEffect(() => {
+    if (!isDesktop || !window.desktop?.getStartupStatus) return;
+    let cancelled = false;
+    window.desktop
+      .getStartupStatus()
+      .then((res) => {
+        if (!cancelled && res) setStartupStatus(res);
+      })
+      .catch(() => {
+        // Ignore IPC errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDesktop]);
+  const phoneThresholdSec =
+    (settings as { phoneThresholdSec?: number }).phoneThresholdSec ?? 15;
+
+  const parsedBulkCards = useMemo(() => parseBulkCardsImport(bulkText), [bulkText]);
+
+  const loadAutoBackups = useCallback(async () => {
+    if (!isDesktop || !window.desktop?.listAutoBackups) return;
+    setAutoBackupsLoading(true);
+    try {
+      const list = await window.desktop.listAutoBackups();
+      setAutoBackups(Array.isArray(list) ? list : []);
+    } catch {
+      setAutoBackups([]);
+    } finally {
+      setAutoBackupsLoading(false);
+    }
+  }, [isDesktop]);
+
+  useEffect(() => {
+    if (!isDesktop || !window.desktop?.listAutoBackups) return;
+    let cancelled = false;
+    window.desktop
+      .listAutoBackups()
+      .then((list) => {
+        if (!cancelled) setAutoBackups(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (!cancelled) setAutoBackups([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDesktop]);
+
+  const handleRestoreAutoBackup = async (fileName: string) => {
+    if (!window.desktop?.readAutoBackup) return;
+    setImportError(null);
+    try {
+      const raw = await window.desktop.readAutoBackup(fileName);
+      if (!raw) {
+        setImportError(s.settings.backupErrorReadFailed);
+        return;
+      }
+      const parsed = parseAndValidateBackup(raw);
+      if (!parsed.ok) {
+        setImportError(
+          parsed.error === 'invalid_json'
+            ? s.settings.backupErrorInvalidJson
+            : s.settings.backupErrorInvalidSchema
+        );
+        return;
+      }
+      setPendingImport(parsed.state);
+    } catch {
+      setImportError(s.settings.backupErrorReadFailed);
+    }
+  };
+
+  const handleBulkFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBulkImportedCount(null);
+    try {
+      const text = await file.text();
+      setBulkText(text);
+    } catch {
+      // Ignore unreadable file
+    }
+  };
+
+  const handleBulkImportSubmit = () => {
+    if (!onBulkAddCards || parsedBulkCards.length === 0) return;
+    const count = parsedBulkCards.length;
+    onBulkAddCards(parsedBulkCards);
+    setBulkText('');
+    setBulkImportedCount(count);
+  };
+
+  const handleExportClick = () => {
+    setImportError(null);
+    downloadBackupFile(state, todayKey);
+    onExportBackup?.();
+  };
+
+  const handleImportFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportError(null);
+    try {
+      const raw = await file.text();
+      const parsed = parseAndValidateBackup(raw);
+      if (!parsed.ok) {
+        setImportError(
+          parsed.error === 'invalid_json'
+            ? s.settings.backupErrorInvalidJson
+            : s.settings.backupErrorInvalidSchema
+        );
+        return;
+      }
+      // Replacing all data is destructive: ask first (same pattern as the reset button).
+      setPendingImport(parsed.state);
+    } catch {
+      setImportError(s.settings.backupErrorReadFailed);
+    }
+  };
+  const autoLabel = useMemo(() => getAutoTzLabelLang(Date.now(), lang), [lang]);
+  const upcoming7 = useMemo(
+    () => getUpcomingReviews(state.cards, todayKey, 7),
+    [state.cards, todayKey]
+  );
+
+  const tzSelectValue = settings.tz.mode === 'auto' ? 'auto' : String(settings.tz.minutes);
+
+  const handleToggleNotify = async (next: boolean) => {
+    if (next && !isDesktop) {
+      const perm = await requestNotificationPermission();
+      setWebPerm(perm);
+    }
+    onUpdateSettings({ notifications: next });
+  };
+
+  const permHint = isDesktop
+    ? s.settings.notifyDesktopReady
+    : webPerm === 'granted'
+      ? s.settings.notifyPermGranted
+      : webPerm === 'denied'
+        ? s.settings.notifyPermDenied
+        : s.settings.notifyPermPrompt;
+
+  return (
+    <div className="settings-page">
+      <div className="settings-container">
+        <header className="settings-page-header">
+          <h2>{s.settings.title}</h2>
+          <p>{s.settings.subtitle}</p>
+        </header>
+
+        {/* Appearance Studio (Theme, Background & Glass) */}
+        <section
+          className="settings-card"
+          aria-labelledby="sec-appearance"
+          data-testid="settings-appearance-card"
+        >
+          <div className="settings-card-head">
+            <Palette size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-appearance">{s.appearance.themeLabel}</h3>
+          </div>
+          <AppearanceStudio
+            themeMode={settings.themeMode}
+            background={settings.background}
+            glass={settings.glass}
+            resolvedTheme={resolvedTheme}
+            language={lang}
+            onUpdateSettings={onUpdateSettings}
+          />
+        </section>
+
+        {/* Study Scenes */}
+        <section
+          className="settings-card"
+          aria-labelledby="sec-study-scenes"
+          data-testid="settings-study-scenes-card"
+        >
+          <div className="settings-card-head">
+            <Sparkles size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-study-scenes">{s.studyScenes.title}</h3>
+          </div>
+          <StudyScenesPanel
+            settings={settings}
+            language={lang}
+            onApplyScene={(scene) => onUpdateSettings(applyStudySceneToSettings(settings, scene))}
+            onRestorePrevious={() => {
+              const restored = restorePreviousScene(settings);
+              if (restored) onUpdateSettings(restored);
+            }}
+            onSaveCurrentScene={(name) =>
+              onUpdateSettings({
+                studyScenes: [...settings.studyScenes, createCustomScene(settings, name)],
+              })
+            }
+            onRenameScene={(id, name) =>
+              onUpdateSettings({
+                studyScenes: renameCustomScene(settings.studyScenes, id, name),
+              })
+            }
+            onDuplicateScene={(scene) =>
+              onUpdateSettings({
+                studyScenes: duplicateStudyScene(settings.studyScenes, scene),
+              })
+            }
+            onDeleteScene={(id) =>
+              onUpdateSettings({
+                studyScenes: deleteCustomScene(settings.studyScenes, id),
+                activeSceneId: settings.activeSceneId === id ? null : settings.activeSceneId,
+              })
+            }
+          />
+        </section>
+
+        {/* Performance Profiles */}
+        <section
+          className="settings-card"
+          aria-labelledby="sec-performance"
+          data-testid="settings-performance-card"
+        >
+          <div className="settings-card-head">
+            <Zap size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-performance">{s.performance.title}</h3>
+          </div>
+          <p className="settings-hint">{s.performance.subtitle}</p>
+          <div className="perf-profile-grid" role="radiogroup" aria-label={s.performance.title}>
+            {(['ultra', 'balanced', 'battery_saver'] as PerformanceProfile[]).map((profileId) => {
+              const active = (settings.performanceProfile ?? 'balanced') === profileId;
+              const copy = s.performance.profiles[profileId];
+              return (
+                <button
+                  key={profileId}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-testid={`perf-profile-${profileId}`}
+                  className={`perf-profile-card${active ? ' is-active' : ''}`}
+                  onClick={() => onUpdateSettings({ performanceProfile: profileId })}
+                >
+                  <div className="perf-profile-head">
+                    <span className="perf-profile-title">{copy.title}</span>
+                    {copy.badge && <span className="perf-profile-badge">{copy.badge}</span>}
+                  </div>
+                  <p className="perf-profile-desc">{copy.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+
+        {/* 0. Language */}
+        <section className="settings-card" aria-labelledby="sec-lang">
+          <div className="settings-card-head">
+            <Globe size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-lang">{s.settings.secLanguage}</h3>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">{s.settings.langLabel}</span>
+              <p className="settings-hint">{s.settings.langDesc}</p>
+            </div>
+            <div
+              className="segmented-track"
+              role="group"
+              aria-label={s.settings.langLabel}
+              data-testid="settings-lang-track"
+            >
+              {(['vi', 'en'] as const).map((code) => {
+                const isActive = lang === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    className={`segmented-btn${isActive ? ' is-active' : ''}`}
+                    aria-pressed={isActive}
+                    data-testid={`settings-lang-${code}`}
+                    onClick={() => onUpdateSettings({ language: code })}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="lang-slide-pill"
+                        className="segmented-pill"
+                        transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label">
+                      {code === 'vi' ? s.settings.langVi : s.settings.langEn}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="theme-select" className="settings-label">
+                {s.settings.themeLabel}
+              </label>
+              <p className="settings-hint">{s.settings.themeDesc}</p>
+            </div>
+            <select
+              id="theme-select"
+              className="field-select settings-select"
+              value={settings.theme}
+              onChange={(e) => onUpdateSettings({ theme: e.target.value as Settings['theme'] })}
+            >
+              <option value="light">{s.settings.themeLight}</option>
+              <option value="dark">{s.settings.themeDark}</option>
+              <option value="auto">{s.settings.themeAuto}</option>
+            </select>
+          </div>
+        </section>
+
+
+        {/* 1. Time & Timezone */}
+        <section className="settings-card" aria-labelledby="sec-time">
+          <div className="settings-card-head">
+            <Clock size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-time">{s.settings.secTimezone}</h3>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="tz-select" className="settings-label">
+                {s.settings.tzLabel}
+              </label>
+              <p className="settings-hint">{s.settings.tzDesc}</p>
+            </div>
+            <select
+              id="tz-select"
+              className="field-select settings-select"
+              value={tzSelectValue}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === 'auto') {
+                  onUpdateSettings({ tz: { mode: 'auto' } });
+                } else {
+                  onUpdateSettings({ tz: { mode: 'offset', minutes: Number(val) } });
+                }
+              }}
+            >
+              <option value="auto">{autoLabel}</option>
+              {TZ_OPTIONS.map((opt) => (
+                <option key={opt.minutes} value={String(opt.minutes)}>
+                  {formatGmt(opt.minutes)} — {opt.cities}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <SettingsClockPreview tz={settings.tz} lang={lang} todayKey={todayKey} />
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="review-cap-select" className="settings-label">
+                {s.settings.reviewCapLabel}
+              </label>
+              <p className="settings-hint">{s.settings.reviewCapDesc}</p>
+            </div>
+            <select
+              id="review-cap-select"
+              className="field-select settings-select"
+              value={settings.dailyReviewCap}
+              onChange={(e) => onUpdateSettings({ dailyReviewCap: Number(e.target.value) })}
+            >
+              {REVIEW_CAP_OPTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? s.settings.reviewCapNone : n}
+                </option>
+              ))}
+            </select>
+          </div>
+        </section>
+
+
+        {/* 2. Notifications */}
+        <section className="settings-card" aria-labelledby="sec-notify">
+          <div className="settings-card-head">
+            <Bell size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-notify">{s.settings.secNotify}</h3>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="toggle-notify" className="settings-label">
+                {s.settings.notifyLabel}
+              </label>
+              <p className="settings-hint">{permHint}</p>
+            </div>
+            <ToggleSwitch
+              id="toggle-notify"
+              checked={settings.notifications}
+              label={s.settings.notifyLabel}
+              onChange={handleToggleNotify}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="morning-reminder-time" className="settings-label">
+                {s.settings.morningLabel}
+              </label>
+              <p className="settings-hint">{s.settings.morningDesc}</p>
+            </div>
+            <input
+              id="morning-reminder-time"
+              type="time"
+              className="field-input settings-time-input"
+              value={settings.reminderTime}
+              onChange={(e) => onUpdateSettings({ reminderTime: e.target.value || '08:00' })}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="toggle-evening" className="settings-label">
+                {s.settings.eveningLabel}
+              </label>
+              <p className="settings-hint">{s.settings.eveningDesc}</p>
+            </div>
+            <div className="settings-inline-pair">
+              <label htmlFor="evening-reminder-time" className="sr-only">
+                {s.settings.eveningLabel}
+              </label>
+              <input
+                id="evening-reminder-time"
+                type="time"
+                className="field-input settings-time-input"
+                value={settings.eveningReminderTime}
+                disabled={!settings.eveningReminder}
+                onChange={(e) =>
+                  onUpdateSettings({ eveningReminderTime: e.target.value || '20:00' })
+                }
+              />
+              <ToggleSwitch
+                id="toggle-evening"
+                checked={settings.eveningReminder}
+                label={s.settings.eveningLabel}
+                onChange={(next) => onUpdateSettings({ eveningReminder: next })}
+              />
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">
+                {lang === 'en' ? 'Test notification' : 'Kiểm tra thông báo'}
+              </span>
+              <p className="settings-hint">
+                {lang === 'en'
+                  ? 'Send a sample notification right away.'
+                  : 'Gửi một thông báo thử ngay lập tức.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={async () => {
+                if (!isDesktop) {
+                  const perm = await requestNotificationPermission();
+                  setWebPerm(perm);
+                }
+                onTestNotify();
+              }}
+            >
+              {s.settings.testNotifyBtn}
+            </button>
+          </div>
+
+          <div className="settings-upcoming-box">
+            <h4 className="settings-upcoming-title">
+              {lang === 'en'
+                ? '7-day review schedule (by round)'
+                : 'Lịch thông báo 7 ngày tới (theo từng lần ôn)'}
+            </h4>
+            <ul className="upcoming-list">
+              {upcoming7.map((day) => (
+                <li key={day.dateKey} className="upcoming-row">
+                  <div className="upcoming-date-col">
+                    <span>
+                      {day.isToday ? s.calendar.todayBtn : formatDateLabel(day.dateKey, lang)}
+                    </span>
+                    <span className="upcoming-total tabular-nums">
+                      {lang === 'en'
+                        ? `${day.total} ${day.total === 1 ? 'card' : 'cards'}`
+                        : `${day.total} ${s.summary.cardsUnit}`}
+                    </span>
+                  </div>
+                  {day.groups.length > 0 && (
+                    <div className="upcoming-rounds">
+                      {day.groups.map((g) => (
+                        <span
+                          key={g.colId}
+                          className="upcoming-round-chip tabular-nums"
+                          style={{ '--col-hue': g.hue } as CSSProperties}
+                        >
+                          {lang === 'en'
+                            ? `R${g.round} (${g.days}d): ${g.count}`
+                            : `Lần ${g.round} (${g.days}d): ${g.count} thẻ`}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+
+        {/* 3. Audio & Voice */}
+        <section className="settings-card" aria-labelledby="sec-sound">
+          <div className="settings-card-head">
+            <Volume2 size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-sound">{s.settings.secAudio}</h3>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="toggle-sound" className="settings-label">
+                {s.settings.soundLabel}
+              </label>
+              <p className="settings-hint">{s.settings.soundDesc}</p>
+            </div>
+            <ToggleSwitch
+              id="toggle-sound"
+              checked={settings.sound}
+              label={s.settings.soundLabel}
+              onChange={(next) => onUpdateSettings({ sound: next })}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="sound-volume" className="settings-label tabular-nums">
+                {s.settings.volumeLabel} ({Math.round(settings.volume * 100)}%)
+              </label>
+              <p className="settings-hint">{s.settings.volumeDesc}</p>
+            </div>
+            <input
+              id="sound-volume"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.volume}
+              onChange={(e) => onUpdateSettings({ volume: Number(e.target.value) })}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">{s.settings.previewLabel}</span>
+              <p className="settings-hint">{s.settings.previewDesc}</p>
+            </div>
+            <div className="settings-chip-group">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  ensureAudio();
+                  playEasy();
+                }}
+              >
+                {s.settings.previewReview}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  ensureAudio();
+                  playFocusNudge();
+                }}
+              >
+                {s.settings.previewNudge}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  ensureAudio();
+                  playCelebrate();
+                }}
+              >
+                {s.settings.previewCelebrate}
+              </button>
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="toggle-voice" className="settings-label">
+                {s.settings.voiceLabel}
+              </label>
+              <p className="settings-hint">{s.settings.voiceDesc}</p>
+            </div>
+            <ToggleSwitch
+              id="toggle-voice"
+              checked={settings.voiceEnabled}
+              label={s.settings.voiceLabel}
+              onChange={(next) => onUpdateSettings({ voiceEnabled: next })}
+            />
+          </div>
+
+          <div className={`settings-row${!settings.voiceEnabled ? ' is-disabled' : ''}`}>
+            <div className="settings-row-info">
+              <label htmlFor="toggle-kickoff-voice" className="settings-label">
+                {s.settings.kickoffVoiceLabel}
+              </label>
+              <p className="settings-hint">{s.settings.kickoffVoiceDesc}</p>
+            </div>
+            <ToggleSwitch
+              id="toggle-kickoff-voice"
+              checked={settings.sessionKickoffVoice}
+              disabled={!settings.voiceEnabled}
+              label={s.settings.kickoffVoiceLabel}
+              onChange={(next) => onUpdateSettings({ sessionKickoffVoice: next })}
+            />
+          </div>
+
+          <div className={`settings-row${!settings.voiceEnabled ? ' is-disabled' : ''}`}>
+            <div className="settings-row-info">
+              <span className="settings-label">{s.settings.voiceTestBtn}</span>
+              <p className="settings-hint">
+                {lang === 'en'
+                  ? 'Each click plays a random line in the active language.'
+                  : 'Mỗi lần bấm sẽ chọn ngẫu nhiên một câu theo ngôn ngữ đang chọn.'}
+              </p>
+            </div>
+            <div className="settings-chip-group">
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!settings.voiceEnabled}
+                onClick={() => speak('phone', { force: true, language: lang })}
+              >
+                {lang === 'en' ? 'Nudge' : 'Nhắc nhở'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!settings.voiceEnabled}
+                onClick={() => speak('drowsy', { force: true, language: lang })}
+              >
+                {lang === 'en' ? 'Drowsy' : 'Buồn ngủ'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!settings.voiceEnabled}
+                onClick={() => speak('focus_complete', { force: true, language: lang })}
+              >
+                {lang === 'en' ? 'Praise' : 'Khen ngợi'}
+              </button>
+            </div>
+          </div>
+        </section>
+
+
+        {/* Ambient Studio */}
+        <section
+          className="settings-card"
+          aria-labelledby="sec-ambient-studio"
+          data-testid="settings-ambient-card"
+        >
+          <div className="settings-card-head">
+            <Waves size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-ambient-studio">{s.ambientStudio.title}</h3>
+          </div>
+          <AmbientStudio
+            ambient={settings.ambient}
+            language={lang}
+            onUpdateAmbient={(next) => onUpdateSettings({ ambient: next })}
+          />
+        </section>
+
+        {/* 4. Focus & Local AI Camera */}
+        <section className="settings-card" aria-labelledby="sec-focus">
+          <div className="settings-card-head">
+            <Timer size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-focus">{s.settings.secFocus}</h3>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">{s.settings.goalLabel}</span>
+              <p className="settings-hint">{s.settings.goalDesc}</p>
+            </div>
+            <div className="segmented-track">
+              {GOAL_PRESET_MINUTES.map((mins) => {
+                const isActive = state.focus.goalMinutes === mins;
+                return (
+                  <button
+                    key={mins}
+                    type="button"
+                    className={`segmented-btn${isActive ? ' is-active' : ''}`}
+                    onClick={() => onSetGoal(mins)}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="settings-goal-pill"
+                        className="segmented-pill"
+                        transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label tabular-nums">
+                      {formatGoalHoursChip(mins, lang)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">
+                {lang === 'en' ? 'Default Focus preset' : 'Preset Focus mặc định'}
+              </span>
+            </div>
+            <div className="segmented-track">
+              {(['25/5', '50/10', '90/15', 'custom'] as FocusPresetKey[]).map((k) => {
+                const isActive = settings.focusPreset === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`segmented-btn${isActive ? ' is-active' : ''}`}
+                    onClick={() => onUpdateSettings({ focusPreset: k })}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="settings-preset-pill"
+                        className="segmented-pill"
+                        transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label tabular-nums">
+                      {k === 'custom'
+                        ? s.focus.presetCustom
+                        : lang === 'en'
+                          ? `${FOCUS_PRESETS[k].focusMinutes} / ${FOCUS_PRESETS[k].breakMinutes}m`
+                          : FOCUS_PRESETS[k].label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="toggle-focus-pet" className="settings-label">
+                {s.settings.focusPetLabel}
+              </label>
+              <p className="settings-hint">{s.settings.focusPetDesc}</p>
+            </div>
+            <ToggleSwitch
+              id="toggle-focus-pet"
+              checked={settings.focusPetEnabled}
+              label={s.settings.focusPetLabel}
+              onChange={(next) => onUpdateSettings({ focusPetEnabled: next })}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="toggle-focus-guard" className="settings-label">
+                {s.settings.guardLabel}
+              </label>
+              <p className="settings-hint">{s.settings.guardDesc}</p>
+            </div>
+            <ToggleSwitch
+              id="toggle-focus-guard"
+              checked={settings.focusGuardEnabled}
+              label={s.settings.guardLabel}
+              onChange={(next) => onUpdateSettings({ focusGuardEnabled: next })}
+            />
+          </div>
+
+          {settings.focusGuardMigratedNotice && (
+            <div className="fg-migration-banner" role="status" data-testid="fg-migration-banner">
+              <p className="fg-migration-text">{s.focusGuard2.migrationNotice}</p>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="fg-migration-dismiss"
+                onClick={() => onUpdateSettings({ focusGuardMigratedNotice: false })}
+              >
+                {s.focusGuard2.migrationDismissBtn}
+              </button>
+            </div>
+          )}
+
+          <div className={`settings-block${!settings.focusGuardEnabled ? ' is-disabled' : ''}`}>
+            <div className="settings-row-info">
+              <span className="settings-label">{s.focusGuard2.profilesLabel}</span>
+              <p className="settings-hint">{s.focusGuard2.sectionDesc}</p>
+            </div>
+            <div className="study-profile-grid" role="radiogroup" aria-label={s.focusGuard2.profilesLabel}>
+              {(Object.keys(STUDY_PROFILES) as StudyProfileId[]).map((profileId) => {
+                const isActive = settings.studyProfile === profileId;
+                const copy = s.focusGuard2.profiles[profileId];
+                return (
+                  <button
+                    key={profileId}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    disabled={!settings.focusGuardEnabled}
+                    className={`study-profile-card${isActive ? ' is-active' : ''}`}
+                    data-testid={`study-profile-${profileId}`}
+                    onClick={() => onUpdateSettings(applyStudyProfile(settings, profileId))}
+                  >
+                    <span className="study-profile-title">{copy.title}</span>
+                    <span className="study-profile-desc">{copy.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={`settings-block${!settings.focusGuardEnabled ? ' is-disabled' : ''}`}>
+            <div className="settings-row-info">
+              <span className="settings-label">{s.focusGuard2.rulesLabel}</span>
+            </div>
+            <div className="fg-rule-matrix">
+              {(
+                [
+                  {
+                    id: 'phone',
+                    settingKey: 'phoneDetectionEnabled',
+                    checked: settings.phoneDetectionEnabled,
+                    defaultOn: true,
+                  },
+                  {
+                    id: 'away',
+                    settingKey: 'awayDetectionEnabled',
+                    checked: settings.awayDetectionEnabled,
+                    defaultOn: true,
+                  },
+                  {
+                    id: 'lookingAway',
+                    settingKey: 'lookingAwayEnabled',
+                    checked: settings.lookingAwayEnabled,
+                    defaultOn: true,
+                  },
+                  {
+                    id: 'headDown',
+                    settingKey: 'headDownMonitoringEnabled',
+                    checked: settings.headDownMonitoringEnabled,
+                    defaultOn: false,
+                  },
+                  {
+                    id: 'drowsiness',
+                    settingKey: 'drowsinessEnabled',
+                    checked: settings.drowsinessEnabled,
+                    defaultOn: false,
+                  },
+                  {
+                    id: 'posture',
+                    settingKey: 'postureGuardEnabled',
+                    checked: settings.postureGuardEnabled,
+                    defaultOn: false,
+                  },
+                ] as const
+              ).map((rule) => {
+                const copy = s.focusGuard2.rules[rule.id];
+                return (
+                  <div key={rule.id} className="fg-rule-row">
+                    <div className="fg-rule-info">
+                      <div className="fg-rule-title-row">
+                        <label htmlFor={`rule-toggle-${rule.id}`} className="settings-label">
+                          {copy.title}
+                        </label>
+                        <span
+                          className={`fg-rule-badge ${rule.defaultOn ? 'is-default-on' : 'is-opt-in'}`}
+                        >
+                          {rule.defaultOn
+                            ? s.focusGuard2.defaultOnBadge
+                            : s.focusGuard2.defaultOffBadge}
+                        </span>
+                      </div>
+                      <p className="settings-hint">{copy.desc}</p>
+                    </div>
+                    <div data-testid={`rule-toggle-${rule.id}`}>
+                      <ToggleSwitch
+                        id={`rule-toggle-${rule.id}`}
+                        checked={rule.checked}
+                        disabled={!settings.focusGuardEnabled}
+                        label={copy.title}
+                        onChange={(next) =>
+                          onUpdateSettings({
+                            studyProfile: 'custom',
+                            [rule.settingKey]: next,
+                          } as Partial<Settings>)
+                        }
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="fg-paper-note">
+              <ShieldCheck size={16} strokeWidth={2} aria-hidden="true" />
+              <div>
+                <strong className="fg-paper-note-title">{s.focusGuard2.paperCalloutTitle}</strong>
+                <p className="settings-hint">{s.focusGuard2.paperCalloutDesc}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className={`settings-row${!settings.focusGuardEnabled ? ' is-disabled' : ''}`}>
+            <div className="settings-row-info">
+              <span className="settings-label">{s.settings.guardThresholdLabel}</span>
+              <p className="settings-hint">{s.settings.guardThresholdDesc}</p>
+            </div>
+            <div className="segmented-track">
+              {([60, 90, 120] as const).map((sec) => {
+                const isActive = settings.focusGuardThresholdSec === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    disabled={!settings.focusGuardEnabled}
+                    className={`segmented-btn${isActive ? ' is-active' : ''}`}
+                    onClick={() => onUpdateSettings({ focusGuardThresholdSec: sec })}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="settings-guard-pill"
+                        className="segmented-pill"
+                        transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label tabular-nums">
+                      {s.settings.guardThresholdOpt(sec)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={`settings-row${!settings.focusGuardEnabled ? ' is-disabled' : ''}`}>
+            <div className="settings-row-info">
+              <span className="settings-label">{s.settings.phoneThresholdLabel}</span>
+              <p className="settings-hint">{s.settings.phoneThresholdDesc}</p>
+            </div>
+            <div className="segmented-track">
+              {([10, 15, 30] as const).map((sec) => {
+                const isActive = phoneThresholdSec === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    disabled={!settings.focusGuardEnabled}
+                    className={`segmented-btn${isActive ? ' is-active' : ''}`}
+                    data-testid={`phone-threshold-${sec}`}
+                    onClick={() =>
+                      onUpdateSettings({ phoneThresholdSec: sec } as Partial<Settings>)
+                    }
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="settings-phone-threshold-pill"
+                        className="segmented-pill"
+                        transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label tabular-nums">
+                      {s.settings.phoneThresholdOpt(sec)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className={`settings-row${!settings.focusGuardEnabled ? ' is-disabled' : ''}`}>
+            <div className="settings-row-info">
+              <label htmlFor="toggle-strict-warning" className="settings-label">
+                {s.settings.strictWarningLabel}
+              </label>
+              <p className="settings-hint">{s.settings.strictWarningDesc}</p>
+            </div>
+            <ToggleSwitch
+              id="toggle-strict-warning"
+              checked={settings.strictFocusWarnings}
+              disabled={!settings.focusGuardEnabled}
+              label={s.settings.strictWarningLabel}
+              onChange={(next) => onUpdateSettings({ strictFocusWarnings: next })}
+            />
+          </div>
+
+          <div
+            className={`settings-row${!settings.focusGuardEnabled || !settings.postureGuardEnabled ? ' is-disabled' : ''}`}
+          >
+            <div className="settings-row-info">
+              <span className="settings-label">{s.settings.postureThresholdLabel}</span>
+              <p className="settings-hint">{s.settings.postureThresholdDesc}</p>
+            </div>
+            <div className="segmented-track">
+              {([30, 45, 60] as const).map((sec) => {
+                const isActive = settings.postureThresholdSec === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    disabled={!settings.focusGuardEnabled || !settings.postureGuardEnabled}
+                    className={`segmented-btn${isActive ? ' is-active' : ''}`}
+                    data-testid={`posture-threshold-${sec}`}
+                    onClick={() => onUpdateSettings({ postureThresholdSec: sec })}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="settings-posture-pill"
+                        className="segmented-pill"
+                        transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label tabular-nums">
+                      {s.settings.postureThresholdOpt(sec)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="gesture-collapsible">
+            <button
+              type="button"
+              className="gesture-collapsible-trigger"
+              aria-expanded={gesturesExpanded}
+              data-testid="gesture-collapsible-trigger"
+              onClick={() => setGesturesExpanded((v) => !v)}
+            >
+              <span className="gesture-collapsible-left">
+                <Hand size={15} strokeWidth={1.9} aria-hidden="true" />
+                <span className="settings-label">
+                  {lang === 'en' ? 'Hand gestures (Optional)' : 'Cử chỉ tay (Tùy chọn)'}
+                </span>
+              </span>
+              <span className="gesture-collapsible-right">
+                <span
+                  className={`gesture-collapsible-status${settings.gestureControlEnabled ? ' is-on' : ''}`}
+                >
+                  {settings.gestureControlEnabled
+                    ? lang === 'en'
+                      ? 'On'
+                      : 'Đang bật'
+                    : lang === 'en'
+                      ? 'Off'
+                      : 'Đang tắt'}
+                </span>
+                <motion.span
+                  className="gesture-collapsible-chevron"
+                  animate={{ rotate: gesturesExpanded ? 180 : 0 }}
+                  transition={prefersReduced ? { duration: 0.08 } : { duration: 0.2, ease: MOTION_EASE }}
+                  aria-hidden="true"
+                >
+                  <ChevronDown size={15} strokeWidth={2} />
+                </motion.span>
+              </span>
+            </button>
+
+            <AnimatePresence initial={false}>
+              {gesturesExpanded && (
+                <motion.div
+                  key="gesture-collapsible-body"
+                  className="gesture-collapsible-body"
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -8 }}
+                  transition={prefersReduced ? { duration: 0.1 } : { duration: 0.2, ease: MOTION_EASE }}
+                >
+                  <div className="settings-row">
+                    <div className="settings-row-info">
+                      <label htmlFor="toggle-gestures" className="settings-label">
+                        {s.settings.gestureLabel}
+                      </label>
+                      <p className="settings-hint">{s.settings.gestureDesc}</p>
+                      <GestureRuleList language={lang} />
+                    </div>
+                    <ToggleSwitch
+                      id="toggle-gestures"
+                      checked={settings.gestureControlEnabled}
+                      label={s.settings.gestureLabel}
+                      onChange={(next) => onUpdateSettings({ gestureControlEnabled: next })}
+                    />
+                  </div>
+
+                  <div className={`settings-row${!settings.gestureControlEnabled ? ' is-disabled' : ''}`}>
+                    <div className="settings-row-info">
+                      <label htmlFor="toggle-gesture-swap" className="settings-label">
+                        {s.settings.gestureSwapLabel}
+                      </label>
+                      <p className="settings-hint">{s.settings.gestureSwapDesc}</p>
+                    </div>
+                    <ToggleSwitch
+                      id="toggle-gesture-swap"
+                      checked={settings.gestureSwapHands}
+                      disabled={!settings.gestureControlEnabled}
+                      label={s.settings.gestureSwapLabel}
+                      onChange={(next) => onUpdateSettings({ gestureSwapHands: next })}
+                    />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="toggle-camera-preview" className="settings-label">
+                {lang === 'en' ? 'Camera tracking preview' : 'Ô xem camera theo dõi'}
+              </label>
+              <p className="settings-hint">
+                {lang === 'en'
+                  ? 'Appears automatically when a Focus session starts and hides when it ends. Shows the tracked face, eyes, hands and phone. The × hides it for that session only. On-device only.'
+                  : 'Tự hiện khi bắt đầu phiên Focus và tự tắt khi kết thúc. Vẽ khuôn mặt, mắt, bàn tay, điện thoại đang được nhận diện. Nút × chỉ ẩn trong phiên đó. Chỉ xử lý trên máy.'}
+              </p>
+            </div>
+            <ToggleSwitch
+              id="toggle-camera-preview"
+              checked={settings.showCameraPreview}
+              label={lang === 'en' ? 'Camera tracking preview' : 'Ô xem camera theo dõi'}
+              onChange={(next) => onUpdateSettings({ showCameraPreview: next })}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="toggle-focus-fullscreen" className="settings-label">
+                {lang === 'en' ? 'Fullscreen while focusing' : 'Toàn màn hình khi tập trung'}
+              </label>
+              <p className="settings-hint">
+                {lang === 'en'
+                  ? 'Starting Focus zooms the Focus room to fullscreen and hides the app chrome. Alt+Tab still switches to other apps. Esc exits for that session; Minimize, break or stop restores the window.'
+                  : 'Bắt đầu Focus sẽ phóng phòng Focus ra toàn màn hình và ẩn thanh tiêu đề, thanh điều hướng. Vẫn Alt+Tab sang app khác bình thường. Esc để thoát trong phiên đó; Thu nhỏ, nghỉ hoặc kết thúc sẽ trả cửa sổ về như cũ.'}
+              </p>
+            </div>
+            <ToggleSwitch
+              id="toggle-focus-fullscreen"
+              checked={settings.focusFullscreen}
+              label={lang === 'en' ? 'Fullscreen while focusing' : 'Toàn màn hình khi tập trung'}
+              onChange={(next) => onUpdateSettings({ focusFullscreen: next })}
+            />
+          </div>
+        </section>
+
+
+        {/* 4a. Visual Effects (v1.2) */}
+        <VisualEffectsSettings settings={settings} lang={lang} onUpdateSettings={onUpdateSettings} />
+
+        {/* 4b. LockIn Rank */}
+        <section className="settings-card" aria-labelledby="sec-rank">
+          <div className="settings-card-head">
+            <Award size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-rank">{s.rank.pageTitle}</h3>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">{s.rank.intensityLabel}</span>
+              <p className="settings-hint">{s.rank.honestDisclaimer}</p>
+            </div>
+            <div className="settings-inline-pair">
+              <div className="segmented-track" role="radiogroup" aria-label={s.rank.intensityLabel}>
+                {(['off', 'minimal', 'balanced', 'enhanced'] as RankEffectIntensity[]).map((mode) => {
+                  const active = (settings.rankEffectIntensity ?? 'balanced') === mode;
+                  const label =
+                    mode === 'off'
+                      ? s.rank.intensityOff
+                      : mode === 'minimal'
+                        ? s.rank.intensityMinimal
+                        : mode === 'balanced'
+                          ? s.rank.intensityBalanced
+                          : s.rank.intensityEnhanced;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`segmented-btn${active ? ' is-active' : ''}`}
+                      onClick={() => onUpdateSettings({ rankEffectIntensity: mode })}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="settings-rank-intensity-pill"
+                          className="segmented-pill"
+                          transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="segmented-label">{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {onOpenRank && (
+                <button type="button" className="btn btn-sm" onClick={onOpenRank}>
+                  {s.nav.rank}
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+
+        {/* 5. Windows App (Electron only) */}
+        {isDesktop && (
+          <section className="settings-card" aria-labelledby="sec-app">
+            <div className="settings-card-head">
+              <Monitor size={17} strokeWidth={2} aria-hidden="true" />
+              <h3 id="sec-app">{s.settings.secDesktop}</h3>
+            </div>
+            <p className="settings-banner-note">{s.settings.trayDesc}</p>
+
+            <div className="settings-row">
+              <div className="settings-row-info">
+                <div className="startup-label-row">
+                  <label htmlFor="toggle-startup" className="settings-label">
+                    {s.settings.startupLabel}
+                  </label>
+                  {startupStatus && (
+                    <span
+                      className={`startup-status-pill${startupStatus.openAtLogin ? ' is-on' : ''}`}
+                      data-testid="startup-status-pill"
+                    >
+                      {startupStatus.openAtLogin
+                        ? startupStatus.minimized
+                          ? s.settings.startupStatusMinimized
+                          : s.settings.startupStatusOn
+                        : s.settings.startupStatusOff}
+                    </span>
+                  )}
+                </div>
+                <p className="settings-hint">{s.settings.startupDesc}</p>
+                {startupStatus && !startupStatus.isPackaged && (
+                  <p className="settings-hint">{s.settings.startupDevNote}</p>
+                )}
+              </div>
+              <ToggleSwitch
+                id="toggle-startup"
+                checked={settings.launchAtStartup}
+                label={s.settings.startupLabel}
+                onChange={async (next) => {
+                  onUpdateSettings({ launchAtStartup: next });
+                  const res = await window.desktop?.setLaunchAtStartup?.({
+                    enabled: next,
+                    minimized: settings.launchMinimizedToTray,
+                  });
+                  if (res) {
+                    setStartupStatus({
+                      openAtLogin: res.openAtLogin,
+                      minimized: res.minimized,
+                      isPackaged: res.isPackaged,
+                    });
+                  }
+                }}
+              />
+            </div>
+
+            <div className={`settings-row${!settings.launchAtStartup ? ' is-disabled' : ''}`}>
+              <div className="settings-row-info">
+                <label htmlFor="toggle-startup-minimized" className="settings-label">
+                  {s.settings.startupMinimizedLabel}
+                </label>
+                <p className="settings-hint">{s.settings.startupMinimizedDesc}</p>
+              </div>
+              <ToggleSwitch
+                id="toggle-startup-minimized"
+                checked={settings.launchMinimizedToTray}
+                disabled={!settings.launchAtStartup}
+                label={s.settings.startupMinimizedLabel}
+                onChange={async (next) => {
+                  onUpdateSettings({ launchMinimizedToTray: next });
+                  if (settings.launchAtStartup) {
+                    const res = await window.desktop?.setLaunchAtStartup?.({
+                      enabled: true,
+                      minimized: next,
+                    });
+                    if (res) {
+                      setStartupStatus({
+                        openAtLogin: res.openAtLogin,
+                        minimized: res.minimized,
+                        isPackaged: res.isPackaged,
+                      });
+                    }
+                  }
+                }}
+              />
+            </div>
+
+            <div className="settings-row">
+              <div className="settings-row-info">
+                <label htmlFor="toggle-tray" className="settings-label">
+                  {s.settings.trayLabel}
+                </label>
+              </div>
+              <ToggleSwitch
+                id="toggle-tray"
+                checked={settings.closeToTray}
+                label={s.settings.trayLabel}
+                onChange={(next) => {
+                  onUpdateSettings({ closeToTray: next });
+                  window.desktop?.setCloseToTray(next);
+                }}
+              />
+            </div>
+          </section>
+        )}
+
+        {/* 6. Local Data */}
+        <section className="settings-card" aria-labelledby="sec-data">
+          <div className="settings-card-head">
+            <Database size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-data">{s.settings.secData}</h3>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">{s.settings.backupExportLabel}</span>
+              <p className="settings-hint">{s.settings.backupExportDesc}</p>
+            </div>
+            <div className="backup-actions-row">
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="backup-export-btn"
+                onClick={handleExportClick}
+              >
+                <Download size={13} strokeWidth={2} aria-hidden="true" />
+                <span>{s.settings.backupExportBtn}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">{s.settings.backupImportLabel}</span>
+              <p className="settings-hint">{s.settings.backupImportDesc}</p>
+              {importError && (
+                <p className="settings-import-error" role="alert" data-testid="backup-import-error">
+                  {importError}
+                </p>
+              )}
+              {pendingImport && (
+                <p className="settings-hint" role="status" data-testid="backup-import-confirm">
+                  {s.settings.backupImportConfirm(pendingImport.cards.length)}
+                </p>
+              )}
+            </div>
+            <div className="backup-actions-row">
+              {pendingImport && (
+                <div className="settings-inline-pair">
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPendingImport(null)}>
+                    {s.card.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    data-testid="backup-import-apply"
+                    onClick={() => {
+                      onImportState?.(pendingImport);
+                      setPendingImport(null);
+                    }}
+                  >
+                    {lang === 'en' ? 'Replace data' : 'Ghi đè dữ liệu'}
+                  </button>
+                </div>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+                aria-label={s.settings.backupImportBtn}
+                data-testid="backup-import-input"
+                onChange={handleImportFileChange}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                hidden={Boolean(pendingImport)}
+                data-testid="backup-import-btn"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload size={13} strokeWidth={2} aria-hidden="true" />
+                <span>{s.settings.backupImportBtn}</span>
+              </button>
+            </div>
+          </div>
+
+          {isDesktop && Boolean(window.desktop?.listAutoBackups) && (
+            <div className="settings-row auto-backup-section" data-testid="auto-backup-section">
+              <div className="settings-row-info auto-backup-info">
+                <div className="auto-backup-head">
+                  <span className="settings-label">
+                    <History size={14} strokeWidth={2} aria-hidden="true" />{' '}
+                    {s.settings.autoBackupLabel}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={autoBackupsLoading}
+                    onClick={() => void loadAutoBackups()}
+                  >
+                    <RefreshCw size={12} strokeWidth={2} aria-hidden="true" />
+                    <span>{s.settings.autoBackupRefreshBtn}</span>
+                  </button>
+                </div>
+                <p className="settings-hint">{s.settings.autoBackupDesc}</p>
+                {autoBackups.length === 0 ? (
+                  <p className="settings-hint auto-backup-empty">{s.settings.autoBackupEmpty}</p>
+                ) : (
+                  <ul className="auto-backup-list" data-testid="auto-backup-list">
+                    {autoBackups.map((entry) => {
+                      const kb = Math.max(1, Math.round(entry.sizeBytes / 1024));
+                      return (
+                        <li key={entry.fileName} className="auto-backup-row">
+                          <span className="auto-backup-date tabular-nums">{entry.dateKey}</span>
+                          <span className="auto-backup-size tabular-nums">{kb} KB</span>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            data-testid={`auto-backup-restore-${entry.dateKey}`}
+                            onClick={() => void handleRestoreAutoBackup(entry.fileName)}
+                          >
+                            {s.settings.autoBackupRestoreBtn}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="settings-row bulk-import-section" data-testid="bulk-import-section">
+            <div className="settings-row-info bulk-import-info">
+              <div className="bulk-import-head">
+                <span className="settings-label">
+                  <FileText size={14} strokeWidth={2} aria-hidden="true" />{' '}
+                  {s.settings.bulkImportLabel}
+                </span>
+                <input
+                  ref={bulkFileInputRef}
+                  type="file"
+                  accept=".csv,.tsv,.md,.txt,text/csv,text/plain,text/markdown"
+                  className="sr-only"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  aria-label={s.settings.bulkImportFileBtn}
+                  data-testid="bulk-import-file-input"
+                  onChange={handleBulkFileChange}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="bulk-import-file-btn"
+                  onClick={() => bulkFileInputRef.current?.click()}
+                >
+                  <Upload size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>{s.settings.bulkImportFileBtn}</span>
+                </button>
+              </div>
+              <p className="settings-hint">{s.settings.bulkImportDesc}</p>
+              <textarea
+                className="field-input bulk-import-textarea"
+                rows={4}
+                value={bulkText}
+                placeholder={s.settings.bulkImportPlaceholder}
+                aria-label={s.settings.bulkImportLabel}
+                data-testid="bulk-import-textarea"
+                onChange={(e) => {
+                  setBulkText(e.target.value);
+                  setBulkImportedCount(null);
+                }}
+              />
+              <div className="bulk-import-footer">
+                <span className="settings-hint tabular-nums" data-testid="bulk-import-status">
+                  {bulkImportedCount !== null
+                    ? s.settings.bulkImportSuccess(bulkImportedCount)
+                    : parsedBulkCards.length > 0
+                      ? s.settings.bulkImportPreview(parsedBulkCards.length)
+                      : ''}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={!onBulkAddCards || parsedBulkCards.length === 0}
+                  data-testid="bulk-import-submit"
+                  onClick={handleBulkImportSubmit}
+                >
+                  {s.settings.bulkImportBtn(parsedBulkCards.length)}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">{s.settings.resetLabel}</span>
+              <p className="settings-hint">{s.settings.resetDesc}</p>
+            </div>
+            <AnimatePresence mode="wait" initial={false}>
+              {!confirmReset ? (
+                <motion.button
+                  key="reset-trigger"
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => setConfirmReset(true)}
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -10 }}
+                  transition={{ duration: 0.16, ease: MOTION_EASE }}
+                >
+                  {s.settings.resetBtn}
+                </motion.button>
+              ) : (
+                <motion.div
+                  key="reset-confirm"
+                  className="settings-inline-pair"
+                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -10 }}
+                  transition={{ duration: 0.18, ease: MOTION_EASE }}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setConfirmReset(false)}
+                  >
+                    {s.card.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      onResetAll();
+                      setConfirmReset(false);
+                    }}
+                  >
+                    {lang === 'en' ? 'Confirm reset' : 'Xác nhận đặt lại'}
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  );
+}

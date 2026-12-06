@@ -1,0 +1,512 @@
+/* v1.1 (hidden behind FEATURES.friendsLeaderboard): friends leaderboard rank slam.
+   Always a dark "stage" moment, in both themes. Only transform / opacity / filter animate. */
+
+.frk-backdrop {
+  --frk-ink: #eef1f8;
+  --frk-muted: #8c95ab;
+  --frk-line: oklch(100% 0 0 / 0.07);
+  --frk-iris: #7c6cff;
+  --frk-iris-ink: #c9c1ff;
+  --frk-gold: #ffd166;
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(1200px 600px at 50% 38%, oklch(32% 0.09 285 / 0.5), transparent 70%),
+    oklch(9% 0.02 270 / 0.78);
+  backdrop-filter: blur(3px);
+  color: var(--frk-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.frk-stage {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(460px, 100%);
+  max-height: 100%;
+  perspective: 1100px;
+}
+
+/* ---------- headline (after impact) ---------- */
+/* Space is reserved from the first frame so the board never shifts when the headline lands. */
+.frk-headline-slot {
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  min-height: 168px;
+}
+
+.frk-headline {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.frk-headline-rank {
+  font-size: 84px;
+  line-height: 0.92;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  color: #fff;
+  text-shadow:
+    0 0 28px oklch(70% 0.2 285 / 0.55),
+    0 2px 0 oklch(30% 0.1 285 / 0.6);
+}
+
+.frk-hash {
+  font-size: 0.5em;
+  vertical-align: 0.62em;
+  margin-right: 2px;
+  color: var(--frk-iris-ink);
+  letter-spacing: 0;
+}
+
+.frk-headline-text {
+  margin: 6px 0 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.frk-headline-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--frk-muted);
+  text-wrap: balance;
+}
+
+.frk-top10-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+  padding: 4px 11px 4px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1b1405;
+  background: linear-gradient(100deg, #ffe7a3, #ffc44d 55%, #ff9f43);
+  box-shadow:
+    0 0 0 1px oklch(100% 0 0 / 0.35) inset,
+    0 8px 22px -8px #ffb54799;
+}
+
+[data-top10='true'] .frk-headline-rank {
+  color: transparent;
+  background: linear-gradient(100deg, #ff7a93 5%, #ffc24d 30%, #6ef0b4 55%, #5cc4ff 75%, #b58cff 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  text-shadow: none;
+  filter: drop-shadow(0 0 22px oklch(78% 0.16 330 / 0.45)) drop-shadow(0 2px 0 oklch(25% 0.08 285 / 0.5));
+}
+
+/* ---------- board ---------- */
+.frk-board {
+  width: 100%;
+  transform-style: preserve-3d;
+}
+
+.frk-board-inner {
+  position: relative;
+  border-radius: 22px;
+  padding: 14px 12px 12px;
+  background:
+    radial-gradient(120% 60% at 50% 0%, oklch(30% 0.05 280 / 0.7), transparent 60%),
+    linear-gradient(180deg, #1b1e2b 0%, #12141d 100%);
+  border: 1px solid var(--frk-line);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.08),
+    0 40px 90px -30px oklch(5% 0.02 270 / 0.9),
+    0 0 0 1px oklch(0% 0 0 / 0.4);
+}
+
+.frk-board-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 12px;
+}
+
+.frk-board-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.frk-board-head small {
+  display: block;
+  font-size: 12px;
+  color: var(--frk-muted);
+}
+
+.frk-board-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--frk-iris-ink);
+  background: oklch(40% 0.14 285 / 0.28);
+  box-shadow: inset 0 0 0 1px oklch(70% 0.15 285 / 0.25);
+}
+
+.frk-close {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 0;
+  color: var(--frk-muted);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.frk-close:hover {
+  color: var(--frk-ink);
+  background: oklch(100% 0 0 / 0.06);
+}
+
+.frk-list {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frk-row {
+  position: relative;
+  perspective: 700px;
+}
+
+.frk-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 12px;
+  background: oklch(100% 0 0 / 0.035);
+  box-shadow: inset 0 0 0 1px oklch(100% 0 0 / 0.05);
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+.frk-rank {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--frk-muted);
+  perspective: 300px;
+  overflow: visible;
+}
+
+.frk-rank-num {
+  display: inline-block;
+}
+
+.frk-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 800;
+  color: oklch(97% 0.02 calc(var(--frk-hue) * 1deg));
+  background:
+    radial-gradient(circle at 32% 28%, oklch(78% 0.13 calc(var(--frk-hue) * 1deg) / 0.95), transparent 60%),
+    oklch(48% 0.14 calc(var(--frk-hue) * 1deg));
+  box-shadow:
+    inset 0 -2px 4px oklch(0% 0 0 / 0.25),
+    0 0 0 2px oklch(14% 0.02 270);
+}
+
+.frk-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.frk-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.frk-name em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--frk-iris);
+}
+
+.frk-minutes {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--frk-muted);
+}
+
+/* podium */
+.frk-row.is-podium-1 .frk-rank { color: var(--frk-gold); }
+.frk-row.is-podium-2 .frk-rank { color: #d6dde8; }
+.frk-row.is-podium-3 .frk-rank { color: #f0a46b; }
+.frk-row.is-podium-1:not(.is-me) .frk-card {
+  background: linear-gradient(90deg, oklch(80% 0.14 85 / 0.1), transparent 70%);
+}
+
+/* gap marker between skipped places */
+.frk-gap {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 0;
+}
+
+.frk-gap span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: oklch(100% 0 0 / 0.18);
+}
+
+/* ---------- you ---------- */
+.frk-row.is-me .frk-card {
+  background:
+    linear-gradient(100deg, oklch(42% 0.17 285 / 0.55), oklch(30% 0.12 285 / 0.4) 60%, oklch(25% 0.08 285 / 0.3)),
+    #1d1a3a;
+  box-shadow:
+    inset 0 0 0 1px oklch(72% 0.17 285 / 0.7),
+    inset 0 1px 0 oklch(100% 0 0 / 0.16),
+    0 10px 26px -12px oklch(60% 0.2 285 / 0.7);
+}
+
+.frk-row.is-me .frk-rank,
+.frk-row.is-me .frk-minutes {
+  color: #fff;
+}
+
+/* the 3D "pop out" shadow lives on a pseudo element so only its opacity animates */
+.frk-row.is-me .frk-card::after {
+  content: '';
+  position: absolute;
+  inset: 6px 10px -6px;
+  z-index: -1;
+  border-radius: 14px;
+  background: oklch(55% 0.2 285 / 0.55);
+  filter: blur(18px);
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.frk-row.is-me[data-lifted='true'] .frk-card::after {
+  opacity: 1;
+}
+
+.frk-ghost-slot {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  border: 1.5px dashed oklch(72% 0.15 285 / 0.45);
+  background: oklch(40% 0.1 285 / 0.08);
+}
+
+.frk-impact-flash {
+  position: absolute;
+  inset: -2px;
+  border-radius: 13px;
+  background: radial-gradient(120% 140% at 50% 100%, oklch(100% 0 0 / 0.75), transparent 60%);
+  pointer-events: none;
+  animation: frk-flash 0.45s ease-out forwards;
+}
+
+@keyframes frk-flash {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* dust puffs (row) + debris (board bottom) */
+.frk-dust {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.frk-puff {
+  position: absolute;
+  bottom: -6px;
+  margin-left: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, oklch(88% 0.02 280 / 0.6), oklch(70% 0.03 280 / 0.18) 55%, transparent 72%);
+  filter: blur(2px);
+}
+
+.frk-debris {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.frk-chip {
+  position: absolute;
+  top: 0;
+  border-radius: 1px;
+  background: #aab2c8;
+  box-shadow: 0 0 2px oklch(0% 0 0 / 0.5);
+}
+
+.frk-chip.is-dust {
+  border-radius: 50%;
+  background: radial-gradient(circle, oklch(85% 0.02 280 / 0.45), transparent 70%);
+  box-shadow: none;
+}
+
+/* ---------- top 10: prism skin ---------- */
+.frk-prism-rim {
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 23px;
+  padding: 1.5px;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.frk-prism-rim::before {
+  content: '';
+  position: absolute;
+  inset: -60%;
+  background: conic-gradient(#ff5e7e, #ffb547, #ffe66d, #4be3a4, #3fb8ff, #a77bff, #ff5e7e);
+  animation: frk-spin 5s linear infinite;
+}
+
+@keyframes frk-spin {
+  to { transform: rotate(1turn); }
+}
+
+[data-top10='true'] .frk-board-inner {
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.1),
+    0 40px 90px -30px oklch(5% 0.02 270 / 0.9),
+    0 0 60px -10px oklch(72% 0.16 330 / 0.35);
+}
+
+[data-top10='true'] .frk-row.is-me .frk-card {
+  background:
+    linear-gradient(100deg, oklch(55% 0.2 350 / 0.45), oklch(55% 0.18 60 / 0.35) 30%, oklch(55% 0.16 160 / 0.32) 55%, oklch(55% 0.17 240 / 0.38) 80%, oklch(50% 0.2 300 / 0.45)),
+    #1d1a3a;
+  box-shadow:
+    inset 0 0 0 1px oklch(100% 0 0 / 0.55),
+    inset 0 1px 0 oklch(100% 0 0 / 0.3),
+    0 14px 34px -12px oklch(72% 0.18 330 / 0.75);
+}
+
+.frk-me-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.frk-me-sheen::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  left: -50%;
+  background: linear-gradient(100deg, transparent, oklch(100% 0 0 / 0.35), transparent);
+  animation: frk-sheen 2.6s 0.3s ease-in-out infinite;
+}
+
+@keyframes frk-sheen {
+  0% { transform: translateX(0); }
+  60%, 100% { transform: translateX(380%); }
+}
+
+/* ---------- actions ---------- */
+.frk-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.frk-continue {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 750;
+  color: #fff;
+  background: linear-gradient(180deg, #8f80ff, #6a58f2);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.3),
+    0 12px 28px -10px #6a58f2cc;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.frk-continue:hover { filter: brightness(1.08); }
+.frk-continue:not(:disabled):active { transform: scale(0.96); }
+.frk-continue:focus-visible {
+  outline: 2px solid oklch(100% 0 0 / 0.75);
+  outline-offset: 3px;
+}
+
+[data-top10='true'] .frk-continue {
+  color: #1b1405;
+  background: linear-gradient(180deg, #ffe08a, #ffb547);
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.5),
+    0 12px 28px -10px #ffb547cc;
+}
+
+@media (max-height: 760px) {
+  .frk-headline-rank { font-size: 64px; }
+  .frk-headline-slot { min-height: 140px; }
+  .frk-card { min-height: 38px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frk-prism-rim::before,
+  .frk-me-sheen::before {
+    animation: none;
+  }
+}

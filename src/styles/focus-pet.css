@@ -1,0 +1,312 @@
+.focus-controls-row.has-focus-pet {
+  padding-block-start: 76px;
+}
+
+.focus-pet-perch {
+  position: relative;
+  display: inline-flex;
+}
+
+.focus-pet {
+  position: relative;
+  display: inline-block;
+  width: 88px;
+  height: 78px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.focus-pet-perch > .focus-pet {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: calc(100% - 4px);
+  translate: -50% 0;
+}
+
+.focus-pet-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 94%;
+}
+
+.focus-pet-bubble {
+  position: absolute;
+  z-index: 1;
+  left: calc(100% + 4px);
+  top: 4px;
+  width: max-content;
+  max-width: clamp(110px, 16vw, 205px);
+  padding: 6px 9px;
+  border: 1px solid oklch(83% 0.074 54);
+  border-radius: 12px 12px 12px 4px;
+  color: oklch(30% 0.061 14);
+  background: oklch(98% 0.028 76);
+  box-shadow: var(--shadow-popover);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.focus-pet[data-mood='pause-hover'] .focus-pet-bubble,
+.focus-pet[data-mood='alert'] .focus-pet-bubble {
+  background: oklch(95% 0.05 22);
+  border-color: oklch(79% 0.112 27);
+}
+
+.focus-pet-zzz {
+  position: absolute;
+  right: -9px;
+  top: -2px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.focus-pet-puff {
+  position: absolute;
+  inset: 24% 13% 8%;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 25% 64%, #ffe1c2 0 14%, transparent 16%),
+    radial-gradient(circle at 50% 44%, #fff2d8 0 23%, transparent 25%),
+    radial-gradient(circle at 75% 61%, #ffb8b3 0 14%, transparent 16%);
+}
+
+.focus-pet[data-mood='alert'] .focus-pet-head {
+  transform: translateY(-3px);
+}
+
+.focus-pet-head {
+  transform-box: view-box;
+  transform-origin: 50px 68px;
+}
+
+.focus-pet-notes {
+  opacity: 0;
+  color: var(--music-c3, #38bdf8);
+  pointer-events: none;
+}
+
+.celebration-emblem.has-focus-pet {
+  background: transparent;
+}
+
+.celebration-emblem .focus-pet {
+  width: 74px;
+  height: 66px;
+}
+
+.focus-warning-icon {
+  position: relative;
+}
+
+.focus-warning-icon .focus-pet {
+  position: absolute;
+  width: 55px;
+  height: 49px;
+  left: calc(100% + 6px);
+  bottom: -1px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .focus-pet[data-still='false'][data-mood='dropping'] .focus-pet-art {
+    animation: mochi-drop 720ms linear both;
+  }
+
+  .focus-pet[data-still='false']:is([data-mood='idle'], [data-mood='watching']) .focus-pet-tail {
+    transform-box: fill-box;
+    transform-origin: 15% 85%;
+    animation: mochi-wag 3.1s ease-in-out infinite;
+  }
+
+  .focus-pet[data-still='false']:is([data-mood='idle'], [data-mood='watching']) .focus-pet-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: mochi-blink 5.6s ease-in-out infinite;
+  }
+
+  .focus-pet[data-still='false'][data-mood='watching'] .focus-pet-gaze {
+    animation: mochi-look 4s ease-in-out infinite;
+  }
+
+  .focus-pet[data-still='false'][data-mood='pause-hover'] .focus-pet-art {
+    animation: mochi-shiver 340ms ease-out;
+  }
+
+  .focus-pet[data-still='false'][data-mood='sleepy'] .focus-pet-zzz {
+    animation: mochi-zzz 2.6s ease-in-out infinite;
+  }
+
+  .focus-pet[data-still='false']:is([data-mood='idle'], [data-mood='watching']) .focus-pet-art {
+    animation: mochi-breathe 3.8s ease-in-out infinite;
+  }
+
+  :root[data-music-vibing='true'] .focus-pet[data-still='false'][data-rig='off']:is([data-mood='idle'], [data-mood='watching']) .focus-pet-head {
+    transform: translateY(var(--music-bob-y, 0px)) rotate(var(--music-bob-rot, 0deg));
+  }
+
+  :root[data-music-vibing='true'] .focus-pet[data-still='false']:is([data-mood='idle'], [data-mood='watching']) .focus-pet-notes {
+    animation: mochi-note-float 2.4s ease-in-out infinite;
+  }
+
+  /* ---- v1.2 spring rig: values come from the shared VFX loop (src/lib/pet-rig.ts) ---- */
+  .focus-pet[data-rig='live'][data-still='false'] .focus-pet-head {
+    transform-box: fill-box;
+    transform-origin: 50% 92%;
+    transform: translateY(var(--pet-head-y, 0px)) rotate(var(--pet-head-rot, 0deg));
+  }
+
+  .focus-pet[data-rig='live'][data-still='false'] .mochi-ear-l {
+    transform-box: fill-box;
+    transform-origin: 72% 100%;
+    rotate: var(--pet-ear-l, 0deg);
+  }
+
+  .focus-pet[data-rig='live'][data-still='false'] .mochi-ear-r {
+    transform-box: fill-box;
+    transform-origin: 28% 100%;
+    rotate: var(--pet-ear-r, 0deg);
+  }
+
+  .focus-pet[data-rig='live'][data-still='false'] .focus-pet-tail {
+    animation: none;
+    transform-box: fill-box;
+    transform-origin: 15% 85%;
+    transform: rotate(var(--pet-tail, 0deg));
+  }
+
+  .focus-pet[data-rig='live'][data-still='false'] .focus-pet-eyes {
+    animation: none;
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scaleY(var(--pet-blink, 1));
+  }
+
+  .focus-pet[data-rig='live'][data-still='false']:not([data-mood='celebrating']) .focus-pet-art {
+    animation: none;
+    transform-origin: 50% 100%;
+    transform: scale(calc(1 - var(--pet-squash, 0) * 0.5), calc(1 + var(--pet-squash, 0)));
+  }
+
+  .focus-pet[data-rig='live'][data-still='false'] .pet-phones-cup {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: scale(calc(1 + var(--pet-bass, 0) * 0.09));
+  }
+
+  .focus-pet[data-rig='live'][data-still='false'] :is(.pet-cord, .pet-sway) {
+    transform-box: fill-box;
+    transform-origin: 50% 0%;
+    transform: rotate(calc(var(--pet-tail, 0deg) * -0.35));
+  }
+
+  .focus-pet[data-still='false'] .pet-sparkle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pet-sparkle 2.4s ease-in-out infinite;
+  }
+
+  .focus-pet[data-still='false'][data-mood='celebrating'] .focus-pet-stars {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pet-star-spin 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .focus-pet[data-still='false'][data-mood='celebrating'] .focus-pet-art {
+    filter: drop-shadow(0 4px 12px #fbbf2470);
+    animation: mochi-hop 520ms cubic-bezier(0.22, 1, 0.36, 1) 3;
+  }
+
+  .focus-pet[data-still='false'][data-mood='poof'] .focus-pet-art {
+    animation: mochi-poof 210ms ease-in both;
+  }
+
+  .focus-pet[data-still='false'][data-mood='poof'] .focus-pet-puff {
+    animation: mochi-puff 230ms ease-out both;
+  }
+}
+
+:root[data-perf='battery_saver'] .focus-pet *,
+.focus-room-overlay.is-hidden .focus-pet *,
+.focus-room-overlay[data-scene-animating='false'] .focus-pet * {
+  animation-play-state: paused;
+}
+
+@keyframes mochi-drop {
+  0% { transform: translateY(-100dvh) rotate(-13deg); }
+  58% { transform: translateY(0) scale(1.14, 0.83); }
+  73% { transform: translateY(-22px) scale(0.96, 1.08) rotate(5deg); }
+  88% { transform: translateY(0) scale(1.05, 0.94); }
+  96% { transform: translateY(-3px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes mochi-wag {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(12deg); }
+}
+
+@keyframes mochi-blink {
+  0%, 43%, 49%, 100% { transform: scaleY(1); }
+  46% { transform: scaleY(0.12); }
+}
+
+@keyframes mochi-look {
+  0%, 100% { transform: translateX(0); }
+  22%, 39% { transform: translateX(-1.8px); }
+  66%, 83% { transform: translateX(1.8px); }
+}
+
+@keyframes mochi-shiver {
+  0%, 100% { transform: rotate(0); }
+  25%, 70% { transform: rotate(-6deg); }
+  48% { transform: rotate(6deg); }
+}
+
+@keyframes mochi-zzz {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  55% { opacity: 1; transform: translateY(-10px); }
+}
+
+@keyframes mochi-hop {
+  0%, 100% { transform: scale(1.04, 0.96); }
+  50% { transform: translateY(-10px) scale(0.96, 1.06); }
+}
+
+@keyframes mochi-breathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.032); }
+}
+
+@keyframes mochi-note-float {
+  0%, 100% { opacity: 0.25; transform: translate(0, 2px) rotate(-6deg); }
+  50% { opacity: 0.88; transform: translate(3px, -7px) rotate(6deg); }
+}
+
+@keyframes pet-sparkle {
+  0%, 100% { opacity: 0.55; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+
+@keyframes pet-star-spin {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.12) rotate(14deg); }
+}
+
+@keyframes mochi-poof {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.5, 0.2); }
+}
+
+@keyframes mochi-puff {
+  0% { opacity: 0.8; transform: scale(0.6); }
+  100% { opacity: 0; transform: translateY(-8px) scale(1.6); }
+}
+
+@media (max-width: 370px) {
+  .focus-pet-bubble {
+    max-width: 96px;
+  }
+}

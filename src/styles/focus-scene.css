@@ -1,0 +1,503 @@
+/* Deep-focus scene: while a session is live in classic non-glass mode
+   (no custom wallpaper and glass preset === 'original'), the Focus room turns into a calm night scene.
+   - data-scene = running | paused | break | off  (set by FocusRoom)
+   - When a custom background (data-has-bg='true') or any glass preset (!== 'original') is active,
+     FocusRoom stays transparent so the persistent GlobalBackground + Glass Material stays 100%
+     consistent before AND during Focus (Light Glass stays Light, Dark Glass stays Dark).
+   - Motion is transform/opacity only: the light blobs are pre-blurred radial gradients, so no
+     per-frame blur. Everything is static under prefers-reduced-motion and paused when hidden. */
+
+.focus-room-overlay {
+  --scene-bg-1: oklch(17% 0.05 268);
+  --scene-bg-2: oklch(12.5% 0.045 282);
+  --scene-blob-a: oklch(64% 0.2 33);
+  --scene-blob-b: oklch(66% 0.13 200);
+  --scene-blob-c: oklch(54% 0.18 295);
+  --scene-blob-opacity: 0.55;
+  --scene-ring: oklch(74% 0.19 33);
+  --scene-ring-glow: oklch(70% 0.2 33 / 0.55);
+  --scene-track: oklch(100% 0 0 / 0.1);
+}
+
+.focus-room-overlay[data-scene='break'] {
+  --scene-bg-1: oklch(17% 0.045 212);
+  --scene-bg-2: oklch(12.5% 0.04 236);
+  --scene-blob-a: oklch(66% 0.14 165);
+  --scene-blob-b: oklch(66% 0.12 215);
+  --scene-blob-c: oklch(58% 0.12 255);
+  --scene-blob-opacity: 0.42;
+  --scene-ring: oklch(78% 0.16 165);
+  --scene-ring-glow: oklch(74% 0.16 165 / 0.45);
+}
+
+.focus-room-overlay[data-scene='paused'] {
+  --scene-blob-opacity: 0.26;
+  --scene-ring: oklch(78% 0.13 75);
+  --scene-ring-glow: transparent;
+}
+
+/* ---------- Dark token map (classic non-glass room only) ---------- */
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break']) {
+  background-color: var(--scene-bg-1);
+  color: var(--text-primary);
+  color-scheme: dark;
+
+  --surface-canvas: oklch(20% 0.045 268);
+  --surface-chrome: oklch(20% 0.045 268);
+  --surface-card: oklch(25% 0.045 268 / 0.72);
+  --surface-input: oklch(21% 0.045 268 / 0.85);
+  --surface-sunken: oklch(22% 0.045 268 / 0.7);
+  --surface-raised: oklch(29% 0.045 268 / 0.78);
+
+  --text-primary: oklch(96% 0.012 268);
+  --text-secondary: oklch(85% 0.02 268);
+  --text-muted: oklch(77% 0.025 268);
+
+  --border-subtle: oklch(42% 0.05 268 / 0.65);
+  --border-card: oklch(42% 0.05 268 / 0.65);
+  --border-strong: oklch(52% 0.05 268 / 0.75);
+
+  --accent-coral: oklch(56% 0.21 33);
+  --accent-ink: oklch(86% 0.11 33);
+  --accent-tint: oklch(33% 0.09 33);
+  --accent-teal: oklch(70% 0.12 200);
+  --accent-teal-ink: oklch(87% 0.08 200);
+  --accent-teal-tint: oklch(31% 0.06 205);
+
+  --area: oklch(66% 0.19 33);
+  --area-ink: oklch(87% 0.1 33);
+  --area-tint: oklch(32% 0.08 33);
+  --area-soft: oklch(25% 0.04 33);
+
+  --success: oklch(72% 0.17 155);
+  --success-ink: oklch(86% 0.13 155);
+  --success-tint: oklch(31% 0.08 155);
+  --warn-ink: oklch(87% 0.12 80);
+  --warn-tint: oklch(33% 0.08 80);
+  --danger: oklch(66% 0.2 25);
+  --danger-ink: oklch(87% 0.11 25);
+  --danger-tint: oklch(32% 0.1 25);
+
+  --focus-ring: oklch(78% 0.13 205);
+  --shadow-card: 0 1px 2px oklch(5% 0.03 270 / 0.4), 0 6px 18px oklch(5% 0.03 270 / 0.28);
+}
+
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay[data-scene='break'] {
+  --area: oklch(66% 0.15 165);
+  --area-ink: oklch(87% 0.1 165);
+  --area-tint: oklch(31% 0.07 165);
+  --area-soft: oklch(25% 0.04 165);
+  --accent-coral: oklch(50% 0.13 170);
+  --accent-ink: oklch(87% 0.1 165);
+  --accent-tint: oklch(31% 0.07 165);
+}
+
+/* Smooth light <-> dark crossfade: only colour properties, only when classic scene changes. */
+/* Zero specificity: elements that define their own transition keep it. */
+:where(:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset])) .focus-room-overlay[data-scene]) :where(*) {
+  transition-property: color, background-color, border-color, fill, stroke, box-shadow;
+  transition-duration: 0.45s;
+  transition-timing-function: ease;
+}
+
+/* ---------- Scene layer (behind everything in classic mode only) ---------- */
+.focus-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(165deg, var(--scene-bg-1), var(--scene-bg-2));
+  transition: opacity 0.5s ease;
+  contain: strict;
+}
+
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-scene {
+  opacity: 1;
+}
+
+/* When custom background or any glass preset is active, keep FocusRoom transparent so GlobalBackground shines */
+:root[data-has-bg='true'] .focus-room-overlay,
+:root[data-has-bg='true'] .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break']),
+:root[data-glass-preset]:not([data-glass-preset='original']) .focus-room-overlay,
+:root[data-glass-preset]:not([data-glass-preset='original'])
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break']) {
+  background-color: transparent;
+}
+
+:root[data-has-bg='true'] .focus-scene,
+:root[data-glass-preset]:not([data-glass-preset='original']) .focus-scene {
+  opacity: 0;
+  pointer-events: none;
+}
+
+:root[data-has-bg='true'] .focus-scene-blob,
+:root[data-glass-preset]:not([data-glass-preset='original']) .focus-scene-blob,
+.focus-room-overlay.is-hidden .focus-scene-blob {
+  animation: none;
+  animation-play-state: paused;
+}
+
+.focus-room-overlay > :not(.focus-scene) {
+  position: relative;
+  z-index: 1;
+}
+
+.focus-scene-blob {
+  position: absolute;
+  width: 74vmax;
+  height: 74vmax;
+  border-radius: 50%;
+  opacity: var(--scene-blob-opacity);
+  will-change: transform;
+  transition: opacity 0.6s ease;
+  animation: focus-scene-drift 32s ease-in-out infinite alternate;
+  animation-play-state: paused;
+}
+
+.focus-scene-blob.is-coral {
+  left: -22vmax;
+  top: -30vmax;
+  background: radial-gradient(closest-side, var(--scene-blob-a), transparent);
+}
+
+.focus-scene-blob.is-teal {
+  right: -26vmax;
+  bottom: -34vmax;
+  background: radial-gradient(closest-side, var(--scene-blob-b), transparent);
+  animation-duration: 38s;
+  animation-delay: -12s;
+  animation-name: focus-scene-drift-b;
+}
+
+.focus-scene-blob.is-violet {
+  left: 28%;
+  top: 22%;
+  width: 52vmax;
+  height: 52vmax;
+  opacity: calc(var(--scene-blob-opacity) * 0.55);
+  background: radial-gradient(closest-side, var(--scene-blob-c), transparent);
+  animation-duration: 27s;
+  animation-delay: -6s;
+  animation-name: focus-scene-drift-c;
+}
+
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:not(.is-hidden)[data-scene-animating='true']
+  .focus-scene-blob {
+  animation-play-state: running;
+}
+
+.focus-scene-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, transparent 52%, oklch(7% 0.03 270 / 0.6) 100%);
+}
+
+@keyframes focus-scene-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(14vmax, 10vmax, 0) scale(1.12); }
+}
+
+@keyframes focus-scene-drift-b {
+  from { transform: translate3d(0, 0, 0) scale(1.08); }
+  to { transform: translate3d(-16vmax, -9vmax, 0) scale(0.96); }
+}
+
+@keyframes focus-scene-drift-c {
+  from { transform: translate3d(-8vmax, 6vmax, 0) scale(0.95); }
+  to { transform: translate3d(10vmax, -8vmax, 0) scale(1.1); }
+}
+
+/* ---------- Timer ring: soft neon (classic dark night scene only) ---------- */
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-svg-ring line {
+  stroke: oklch(100% 0 0 / 0.24);
+}
+
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-svg-ring line:nth-of-type(5n + 1) {
+  stroke: oklch(100% 0 0 / 0.42);
+}
+
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-svg-ring circle:nth-of-type(1) {
+  stroke: var(--scene-track);
+}
+
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-svg-ring circle:nth-of-type(n + 2) {
+  stroke: var(--scene-ring);
+  filter: drop-shadow(0 0 7px var(--scene-ring-glow));
+}
+
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-svg-ring circle:nth-of-type(3) {
+  fill: var(--scene-ring);
+  stroke: oklch(100% 0 0 / 0.85);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .focus-scene-blob {
+    animation: none;
+  }
+
+  .focus-scene,
+  .focus-scene-blob,
+  .focus-room-overlay,
+  :where(:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset])) .focus-room-overlay[data-scene]) :where(*) {
+    transition-duration: 0.01ms;
+  }
+}
+
+/* ---------- Auto-derived dark variants of the room's pale literal colours (classic scene only) ---------- */
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .titlebar-focus-chip {
+  border: 1px solid oklch(34% 0.048 33);
+  background-color: oklch(24.2% 0.032 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .titlebar-focus-chip::before {
+  background-color: oklch(34% 0.058 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .titlebar-focus-dot {
+  background-color: oklch(34% 0.126 145);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-room-badge {
+  background-color: oklch(30.8% 0.047 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-guard-pill.is-idle,
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-guard-pill.is-off {
+  background-color: oklch(22% 0.009 80);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-guard-pill.is-starting {
+  background-color: oklch(22% 0.026 80);
+  border-color: oklch(34% 0.045 80);
+  color: oklch(84% 0.101 70);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-guard-pill.is-watching {
+  background-color: oklch(26.4% 0.035 155);
+  border-color: oklch(34% 0.063 155);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-guard-pill.is-distracted {
+  background-color: oklch(28.6% 0.058 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-guard-pill.is-denied,
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-guard-pill.is-error {
+  background-color: oklch(26.4% 0.042 25);
+  border-color: oklch(34% 0.068 25);
+  color: oklch(84% 0.14 25);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-eta-pill {
+  background-color: oklch(28.6% 0.026 33);
+  border: 1px solid oklch(34% 0.038 33);
+  color: oklch(86% 0.134 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-yt-adblock-badge {
+  background-color: oklch(30.8% 0.046 155);
+  color: oklch(90% 0.14 155);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-mini-pill {
+  background-color: oklch(22% 0 0 / 0.94);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-mini-pill::before {
+  background-color: oklch(22% 0.017 33 / 0.7);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-mini-guard-dot {
+  border: 1.5px solid oklch(22% 0 0);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-mini-icon-btn:hover {
+  background-color: oklch(26.4% 0.032 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-mini-music {
+  color: oklch(80% 0.14 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-history-popover {
+  background-color: oklch(22% 0 0 / 0.94);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-quality-badge {
+  background-color: oklch(30.8% 0.051 155);
+  border: 1px solid oklch(34% 0.072 155);
+  color: oklch(90% 0.14 155);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-goal-line-label {
+  color: oklch(80% 0.14 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-bar-rect {
+  background-color: oklch(34% 0.045 250);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-gesture-chip {
+  background-color: oklch(30.8% 0.027 250);
+  color: oklch(86% 0.132 250);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-gesture-chip.is-drowsy {
+  background-color: oklch(26.4% 0.053 75);
+  color: oklch(84% 0.14 65);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-quality-chip {
+  border: 1px solid oklch(34% 0.068 155);
+  background-color: oklch(26.4% 0.041 155);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-checklist-progress {
+  color: oklch(84% 0.14 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-check-row:hover {
+  background-color: oklch(25.96% 0.012 80);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-sound-tab.is-active {
+  color: oklch(90% 0.14 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-ambient-tile::before {
+  background-color: oklch(24.2% 0.019 33 / 0.72);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-ambient-tile.is-active {
+  background-color: oklch(28.6% 0.042 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-ambient-icon {
+  background-color: oklch(28.16% 0.015 80);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-goal-pct-badge {
+  color: oklch(84% 0.14 33);
+  background-color: oklch(28.6% 0.037 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-goal-bar-track {
+  background-color: oklch(34% 0.013 80);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-block-pill {
+  background-color: oklch(30.8% 0.047 33);
+  color: oklch(88% 0.14 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-block-pill.is-live {
+  background-color: oklch(30.8% 0.041 155);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-phase-cue {
+  background-color: oklch(23.76% 0.012 80);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-phase-cue.is-break {
+  background-color: oklch(26.4% 0.035 155);
+  border-color: oklch(34% 0.063 155);
+  color: oklch(90% 0.132 155);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-distraction-total {
+  color: oklch(84% 0.14 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-distraction-total.is-clean {
+  color: oklch(90% 0.14 155);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-distraction-chip.is-phone {
+  background-color: oklch(26.4% 0.047 33);
+  border-color: oklch(34% 0.076 33);
+}
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .focus-distraction-chip.is-clean {
+  border-color: oklch(34% 0.068 155);
+}
+
+/* Primary buttons keep white text on the (darker) coral fill */
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .btn-primary {
+  color: oklch(99% 0 0);
+}
+
+/* Button hover sweep (a ::before fill) needs a dark fill too */
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .btn::before {
+  background-color: oklch(33% 0.05 268);
+}
+
+:root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))
+  .focus-room-overlay:is([data-scene='running'], [data-scene='paused'], [data-scene='break'])
+  .btn-primary::before {
+  background-color: oklch(47% 0.185 33);
+}

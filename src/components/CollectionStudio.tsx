@@ -1,0 +1,771 @@
+import { useContext, useEffect, useId, useRef, useState, type Dispatch, type PointerEvent } from "react";
+import {
+  AvatarFrame,
+  PetAccessory,
+  ProfileEffect,
+  SupplyIcon,
+} from "./ProfileLayers";
+import { PetStyleContext } from "../lib/pet-context";
+import { RollingXP } from "./RewardMotion";
+import confetti from "canvas-confetti";
+import {
+  Check,
+  Download,
+  Flame,
+  Gem,
+  Gift,
+  Shield,
+  Sparkles,
+  Trophy,
+  Volume2,
+  Zap,
+} from "lucide-react";
+import {
+  comboRate,
+  emptyDay,
+  featured,
+  findItem,
+  freshRewards,
+  items,
+  priceOn,
+  weekStart,
+  weekXP,
+  type Category,
+  type Item,
+} from "../lib/collection";
+import { addDays } from "../lib/time";
+import type { AppState } from "../types";
+import type { AppAction } from "../store";
+import { playCollectSound } from "../lib/sound";
+import { speak } from "../lib/voice";
+
+const colors = {
+  Common: "#a9b8cc",
+  Rare: "#5bb8ff",
+  Epic: "#b48cff",
+  Legendary: "#ffc95c",
+};
+
+/** Faceted gem marker in the rarity colour (replaces the old pill). */
+function RarityGem({ color }: { color: string }) {
+  return (
+    <svg className="collect-rarity-gem" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M3 1h6l2.4 3L6 11 .6 4Z" fill={color} />
+      <path d="M3 1h6l2.4 3H.6Z" fill="#ffffff" opacity="0.45" />
+      <path d="M4.4 4 6 11 7.6 4Z" fill="#ffffff" opacity="0.22" />
+    </svg>
+  );
+}
+
+/** Mochi bust used as the "mannequin" behind avatar frames and accessories. */
+function Mannequin({ id }: { id: string }) {
+  return (
+    <>
+      <defs>
+        <linearGradient id={`${id}-porcelain`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#56688c" />
+          <stop offset="100%" stopColor="#262f45" />
+        </linearGradient>
+        <linearGradient id={`${id}-rim`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#c9d6f0" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="#c9d6f0" stopOpacity="0.05" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M22 43 17 13q0-5 5-4c10 2 20 9 24 15l9 1C62 16 69 10 79 8q5-1 5 5l-3 30c9 14 0 28-13 32-10 4-29 4-39-1C16 69 12 56 22 43Z"
+        fill={`url(#${id}-porcelain)`}
+        stroke={`url(#${id}-rim)`}
+        strokeWidth="1.2"
+      />
+      <circle cx="36" cy="47" r="3.2" fill="#10141f" opacity="0.7" />
+      <circle cx="64" cy="47" r="3.2" fill="#10141f" opacity="0.7" />
+      <circle cx="35" cy="46" r="1" fill="#ffffff" opacity="0.5" />
+      <circle cx="63" cy="46" r="1" fill="#ffffff" opacity="0.5" />
+      <path d="M47.6 55.4h4.8L50 58.4Z" fill="#10141f" opacity="0.55" />
+    </>
+  );
+}
+
+const groups: Category[] = ["frame", "effect", "pet", "supply"];
+
+export function CollectionStudio({
+  state,
+  dispatch,
+  today,
+  rank,
+  status,
+  streak,
+  still,
+}: {
+  state: AppState;
+  dispatch: Dispatch<AppAction>;
+  today: string;
+  rank: string;
+  status: string;
+  streak: number;
+  still: boolean;
+}) {
+  const { stage } = useContext(PetStyleContext);
+  const uid = useId().replace(/:/g, "");
+  const r = state.rewards ?? freshRewards();
+  const en = state.settings.language === "en";
+  const t = (vi: string, eng: string) => (en ? eng : vi);
+
+  const rarityName = (rarity: keyof typeof colors) =>
+    en
+      ? rarity
+      : {
+          Common: "Thường",
+          Rare: "Hiếm",
+          Epic: "Sử thi",
+          Legendary: "Huyền thoại",
+        }[rarity];
+
+  const names = [
+    t("Khung avatar", "Decorations"),
+    t("Hiệu ứng", "Effects"),
+    t("Mochi", "Mochi"),
+    t("Hỗ trợ", "Supplies"),
+  ];
+
+  const [group, setGroup] = useState<Category>("frame");
+  const [preview, setPreview] = useState("");
+  const [phase, setPhase] = useState("idle");
+  const [exportStatus, setExportStatus] = useState<"idle" | "ok" | "err">("idle");
+
+  const previewItem = findItem(preview);
+  const equipped = {
+    ...r.equipped,
+    ...(previewItem && previewItem.group !== "supply"
+      ? { [previewItem.group]: preview }
+      : {}),
+  };
+
+  const day = r.days[today] ?? emptyDay();
+  const week = weekStart(today);
+  const special = featured(today);
+  const passport = useRef<SVGSVGElement>(null);
+  const holoStage = useRef<HTMLDivElement>(null);
+  const holoRaf = useRef(0);
+  const receipt = findItem(r.lastDrop);
+  const quiet = still || r.exam;
+
+  useEffect(() => {
+    if (phase !== "shaking" && phase !== "burst") return;
+    const id = setTimeout(
+      () => setPhase(phase === "shaking" ? "burst" : "reveal"),
+      quiet ? 0 : phase === "shaking" ? 1500 : 380,
+    );
+    return () => clearTimeout(id);
+  }, [phase, quiet]);
+
+  useEffect(() => {
+    if (phase !== "burst" || !receipt || quiet) return;
+    const burstColors = [colors[receipt.rarity], "#ff7eb6", "#67e8f9", "#fde68a", "#ffffff"];
+    const baseCount = receipt.rarity === "Legendary" ? 56 : 38;
+    void confetti({
+      particleCount: baseCount,
+      spread: 85,
+      colors: burstColors,
+      disableForReducedMotion: true,
+      zIndex: 80,
+    });
+    void confetti({
+      particleCount: 24,
+      angle: 60,
+      spread: 58,
+      origin: { x: 0.12, y: 0.62 },
+      colors: burstColors,
+      disableForReducedMotion: true,
+      zIndex: 80,
+    });
+    void confetti({
+      particleCount: 24,
+      angle: 120,
+      spread: 58,
+      origin: { x: 0.88, y: 0.62 },
+      colors: burstColors,
+      disableForReducedMotion: true,
+      zIndex: 80,
+    });
+    playCollectSound(receipt.rarity === "Legendary" ? "legend" : "chime");
+    speak("chest_reward");
+  }, [phase, receipt, quiet]);
+
+  useEffect(() => () => cancelAnimationFrame(holoRaf.current), []);
+
+  function open() {
+    if (!r.chests || phase === "shaking" || phase === "burst") return;
+    dispatch({
+      type: "COLLECTION_OPEN",
+      roll: Math.random(),
+      pick: Math.random(),
+      expected: r.opened,
+    });
+    setPhase("shaking");
+    if (!quiet) playCollectSound("shake");
+  }
+
+  function handleHoloMove(e: PointerEvent<HTMLDivElement>) {
+    if (quiet || !holoStage.current) return;
+    const el = holoStage.current;
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    if (holoRaf.current) return;
+    holoRaf.current = requestAnimationFrame(() => {
+      holoRaf.current = 0;
+      const box = el.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      const px = Math.max(0, Math.min(1, (clientX - box.left) / box.width));
+      const py = Math.max(0, Math.min(1, (clientY - box.top) / box.height));
+      el.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
+      el.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
+      el.style.setProperty("--rx", `${((0.5 - py) * 10).toFixed(2)}deg`);
+      el.style.setProperty("--ry", `${((px - 0.5) * 12).toFixed(2)}deg`);
+    });
+  }
+
+  function resetHolo() {
+    const el = holoStage.current;
+    if (!el) return;
+    el.style.setProperty("--mx", "50%");
+    el.style.setProperty("--my", "35%");
+    el.style.setProperty("--rx", "0deg");
+    el.style.setProperty("--ry", "0deg");
+  }
+
+  async function exportPassport() {
+    if (!passport.current) return;
+    const svg = passport.current.cloneNode(true) as SVGSVGElement;
+    svg.setAttribute("width", "720");
+    svg.setAttribute("height", "784");
+    const url = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(svg)], {
+        type: "image/svg+xml",
+      }),
+    );
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = 720;
+      c.height = 784;
+      c.getContext("2d")!.drawImage(img, 0, 0);
+      const link = document.createElement("a");
+      link.download = "LockIn-Study-Passport.png";
+      link.href = c.toDataURL("image/png");
+      link.click();
+      setExportStatus("ok");
+    } catch {
+      setExportStatus("err");
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  const renderArtwork = (i: Item) => {
+    if (i.group === "frame") {
+      return (
+        <svg viewBox="-8 -8 116 116" aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-${i.id}-disc`} cx="42%" cy="34%" r="75%">
+              <stop offset="0%" stopColor="#3a4766" />
+              <stop offset="100%" stopColor="#161c2b" />
+            </radialGradient>
+          </defs>
+          <circle cx="50" cy="50" r="38" fill={`url(#${uid}-${i.id}-disc)`} />
+          <g transform="translate(19.8 23) scale(0.6)">
+            <Mannequin id={`${uid}-${i.id}`} />
+          </g>
+          <AvatarFrame frame={i.id} />
+        </svg>
+      );
+    }
+    if (i.group === "effect") {
+      return (
+        <svg viewBox="0 0 360 220" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <radialGradient id={`${uid}-${i.id}-sky`} cx="50%" cy="20%" r="90%">
+              <stop offset="0%" stopColor="#24204a" />
+              <stop offset="100%" stopColor="#0c0f1a" />
+            </radialGradient>
+          </defs>
+          <rect width="360" height="220" rx="14" fill={`url(#${uid}-${i.id}-sky)`} />
+          <ProfileEffect effect={i.id} />
+        </svg>
+      );
+    }
+    if (i.group === "pet") {
+      return (
+        <svg viewBox="0 0 104 92" aria-hidden="true">
+          <PetAccessory skin={i.id} layer="back" />
+          <Mannequin id={`${uid}-${i.id}`} />
+          <PetAccessory skin={i.id} layer="front" />
+        </svg>
+      );
+    }
+    return <SupplyIcon id={i.id} />;
+  };
+
+  const frame = equipped.frame;
+  const effect = equipped.effect;
+  const pet = findItem(equipped.pet);
+
+  const renderItem = (i: Item) => {
+    const owned = r.owned.includes(i.id);
+    const wearing = r.equipped[i.group] === i.id;
+    const cost = priceOn(i, today);
+
+    return (
+      <article
+        key={i.id}
+        className="collect-item"
+        data-rarity={i.rarity}
+        data-wearing={wearing}
+        style={{ "--rarity-color": colors[i.rarity] } as Record<string, string>}
+      >
+        {i.rarity === "Legendary" && (
+          <span className="collect-rim" aria-hidden="true">
+            <span />
+          </span>
+        )}
+        {wearing && (
+          <span className="collect-wearing-badge">
+            <Check size={11} strokeWidth={2.6} aria-hidden="true" /> {t("Đang dùng", "Equipped")}
+          </span>
+        )}
+        <button
+          className="collect-sample"
+          onClick={() => setPreview(i.id)}
+          aria-label={t("Xem thử ", "Preview ") + i[en ? "en" : "vi"]}
+        >
+          <span className="collect-art">
+            {renderArtwork(i)}
+            <span className="collect-floor" aria-hidden="true" />
+          </span>
+          <span className="collect-meta">
+            <strong>{i[en ? "en" : "vi"]}</strong>
+            <span className="collect-rarity">
+              <RarityGem color={colors[i.rarity]} />
+              {rarityName(i.rarity)}
+            </span>
+          </span>
+        </button>
+        <button
+          className={`btn collect-action${wearing ? " is-wearing" : owned ? " is-owned" : ""}`}
+          disabled={!owned && r.gems < cost}
+          onClick={() => {
+            dispatch({ type: "COLLECTION_BUY", id: i.id, today });
+            setPreview("");
+            playCollectSound("pop");
+          }}
+        >
+          {owned ? (
+            wearing ? (
+              t("Tháo", "Remove")
+            ) : (
+              t("Trang bị", "Equip")
+            )
+          ) : (
+            <>
+              <Gem size={13} strokeWidth={2.2} aria-hidden="true" className="collect-price-gem" />
+              {cost}
+            </>
+          )}
+        </button>
+      </article>
+    );
+  };
+
+  const renderFeatured = (i: Item) => {
+    const owned = r.owned.includes(i.id);
+    const wearing = r.equipped[i.group] === i.id;
+    const cost = priceOn(i, today);
+
+    return (
+      <article
+        className="collect-featured-card"
+        data-rarity={i.rarity}
+        style={{ "--rarity-color": colors[i.rarity] } as Record<string, string>}
+      >
+        <span className="collect-rim" aria-hidden="true">
+          <span />
+        </span>
+        <button
+          className="collect-featured-stage"
+          onClick={() => setPreview(i.id)}
+          aria-label={t("Xem thử ", "Preview ") + i[en ? "en" : "vi"]}
+        >
+          {renderArtwork(i)}
+          <span className="collect-floor" aria-hidden="true" />
+        </button>
+        <div className="collect-featured-info">
+          <span className="collect-featured-badge">
+            <Sparkles size={12} /> {t("Ưu đãi hôm nay · −25%", "Daily featured · −25%")}
+          </span>
+          <h4>{i[en ? "en" : "vi"]}</h4>
+          <span className="collect-rarity">
+            <RarityGem color={colors[i.rarity]} />
+            {rarityName(i.rarity)}
+          </span>
+        </div>
+        <div className="collect-featured-cta">
+          <button
+            className="btn btn-primary"
+            disabled={!owned && r.gems < cost}
+            onClick={() => {
+              dispatch({ type: "COLLECTION_BUY", id: i.id, today });
+              setPreview("");
+              playCollectSound("pop");
+            }}
+          >
+            {owned ? (
+              wearing ? t("Tháo", "Remove") : t("Trang bị", "Equip")
+            ) : (
+              <>
+                <span className="collect-old-price">{i.price}</span>
+                <Gem size={14} strokeWidth={2.2} aria-hidden="true" className="collect-price-gem" />
+                <span>{cost}</span>
+              </>
+            )}
+          </button>
+        </div>
+      </article>
+    );
+  };
+
+  const thisWeek = weekXP(r, week);
+  const lastWeek = weekXP(r, addDays(week, -7));
+  const rivalMax = Math.max(100, thisWeek, lastWeek);
+  const rivalPct = Math.min(100, Math.round((thisWeek / rivalMax) * 100));
+
+  return (
+    <section className="collect" data-quiet={quiet} aria-label="LockIn Studio">
+      <header>
+        <div>
+          <h2>{t("Bộ sưu tập", "Collection")}</h2>
+        </div>
+        <strong className="collect-wallet">
+          <Gem size={17} /> {r.gems} Gems · <RollingXP value={r.xp} />
+        </strong>
+      </header>
+
+      <div className="collect-layout">
+        <div className="collect-main">
+          <div className="collect-quests">
+            <strong>{t("Nhiệm vụ hôm nay", "Daily quests")}</strong>
+            {(
+              [
+                [Math.min(day.blocks, 2), 2, "Focus"],
+                [Math.min(day.reviews, 10), 10, t("thẻ", "cards")],
+                [Math.min(day.minutes, 30), 30, "min"],
+              ] as const
+            ).map(([val, max, unit]) => {
+              const done = val >= max;
+              const pct = Math.min(100, Math.round((val / max) * 100));
+              return (
+                <span
+                  key={unit}
+                  className="collect-quest-pill"
+                  data-done={done}
+                  style={{ "--q-pct": `${pct}%` } as Record<string, string>}
+                >
+                  {done && <Check size={12} />}
+                  {val}/{max} {unit}
+                </span>
+              );
+            })}
+          </div>
+
+          <div className="collect-chest" data-phase={phase} data-ready={r.chests > 0}>
+            {r.chests > 0 && (
+              <span className="collect-rim" aria-hidden="true">
+                <span />
+              </span>
+            )}
+            <span className="collect-chest-icon" aria-hidden="true">
+              <Gift size={24} strokeWidth={1.9} />
+            </span>
+            <div>
+              <strong>
+                {t("Rương Mochi", "Mochi chest")} × {r.chests}
+              </strong>
+              <small>
+                {r.chests === 0
+                  ? t(
+                      `Xong Focus hoặc 3 nhiệm vụ ngày để nhận Rương · Sử thi+ ≤ ${5 - r.pity} lần mở`,
+                      `Finish Focus or 3 daily quests for a Chest · Epic+ ≤ ${5 - r.pity} opens`,
+                    )
+                  : `${t("Sử thi+", "Epic+")} ≤ ${5 - r.pity} ${t("lần mở", "opens")}`}
+              </small>
+            </div>
+            <button
+              className="btn btn-primary"
+              disabled={!r.chests || phase === "shaking" || phase === "burst"}
+              onClick={open}
+            >
+              {t("Mở rương", "Open chest")}
+            </button>
+          </div>
+
+          {receipt && (phase === "reveal" || phase === "idle") && (
+            <p
+              className="collect-reveal"
+              role="status"
+              style={{ "--rarity-color": colors[receipt.rarity] } as Record<string, string>}
+            >
+              <Sparkles size={15} />{" "}
+              <strong>{receipt[en ? "en" : "vi"]}</strong> ·{" "}
+              <span className="collect-rarity">
+                <RarityGem color={colors[receipt.rarity]} />
+                {rarityName(receipt.rarity)}
+              </span>
+              {r.duplicate ? <span className="collect-dup">+ ◆ {r.duplicate}</span> : null}
+            </p>
+          )}
+
+          {renderFeatured(special)}
+
+          <div className="collect-tabs">
+            {groups.map((g, idx) => (
+              <button
+                className="btn"
+                aria-pressed={g === group}
+                key={g}
+                onClick={() => setGroup(g)}
+              >
+                {names[idx]}
+              </button>
+            ))}
+          </div>
+
+          <div className="collect-grid">
+            {items.filter((i) => i.group === group).map(renderItem)}
+          </div>
+        </div>
+
+        <aside>
+          <div
+            ref={holoStage}
+            className="passport-holo-stage"
+            data-rarity={previewItem?.rarity ?? (effect ? "Epic" : "Rare")}
+            onPointerMove={handleHoloMove}
+            onPointerLeave={resetHolo}
+          >
+            <svg
+              ref={passport}
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 360 392"
+              role="img"
+              aria-label="Study Passport"
+            >
+              <defs>
+                <linearGradient
+                  id={`${uid}-sky`}
+                  x2="1"
+                  y2="1"
+                  gradientUnits="objectBoundingBox"
+                >
+                  <stop stopColor="#132840" />
+                  <stop offset="0.52" stopColor="#2b1d54" />
+                  <stop offset="1" stopColor="#521f4e" />
+                </linearGradient>
+                <radialGradient id={`${uid}-aura`} cx="50%" cy="35%" r="55%">
+                  <stop offset="0%" stopColor="#ff9f6e" stopOpacity="0.24" />
+                  <stop offset="100%" stopColor="#16293a" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <rect width="360" height="392" rx="23" fill={`url(#${uid}-sky)`} />
+              <rect width="360" height="392" rx="23" fill={`url(#${uid}-aura)`} />
+              <g fill="none" stroke="#8ad1dc" opacity=".2">
+                {[78, 108, 140, 174].map((rad) => (
+                  <circle key={rad} cx="180" cy="138" r={rad} />
+                ))}
+              </g>
+              <ProfileEffect effect={effect} />
+              <g textAnchor="middle" fontFamily="sans-serif" fill="#fff3da">
+                <text x="180" y="34" fontSize="11.5" letterSpacing="3.2" opacity="0.86">
+                  LOCKIN · STUDY PASSPORT
+                </text>
+                <circle cx="180" cy="138" r="52" fill="#ffa978" />
+                <g transform="translate(128 92)">
+                  <PetAccessory skin={pet?.id} layer="back" />
+                  <path
+                    d="M22 43 17 13q0-5 5-4c10 2 20 9 24 15l9 1C62 16 69 10 79 8q5-1 5 5l-3 30c9 14 0 28-13 32-10 4-29 4-39-1C16 69 12 56 22 43Z"
+                    fill="#ffe8bc"
+                    stroke="#8b5043"
+                    strokeWidth="2.4"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="m24 17 3 17c3-4 8-6 11-7-4-5-9-8-14-10Zm53-1-4 18-11-7c5-6 10-10 15-11Z"
+                    fill="#f48995"
+                  />
+                  <ellipse cx="29" cy="58" rx="6" ry="3.2" fill="#ef8d9e" opacity=".75" />
+                  <ellipse cx="71" cy="58" rx="6" ry="3.2" fill="#ef8d9e" opacity=".75" />
+                  <g fill="#493346">
+                    <circle cx="36" cy="47" r="4.8" />
+                    <circle cx="64" cy="47" r="4.8" />
+                    <circle cx="34.5" cy="44.8" r="1.8" fill="#fff9ec" />
+                    <circle cx="62.5" cy="44.8" r="1.8" fill="#fff9ec" />
+                    <path d="m47 55 6 0-3 4Z" />
+                    {stage === "red" && (
+                      <path
+                        d="M32 53q-11 16 0 15 8 0 0-15zm36 0q-11 16 0 15 8 0 0-15z"
+                        fill="#7cdbff"
+                      />
+                    )}
+                    {stage === "worried" && (
+                      <path
+                        d="m28 40 12-4m20 0 12 4"
+                        fill="none"
+                        stroke="#a35344"
+                        strokeWidth="2.6"
+                      />
+                    )}
+                    {stage === "watch" && (
+                      <text x="86" y="36" fontSize="18" fill="#ffce82">
+                        ◷
+                      </text>
+                    )}
+                    {stage === "saved" && (
+                      <path
+                        d="M42 63q8 7 16-1"
+                        stroke="#a35757"
+                        fill="none"
+                        strokeWidth="2.6"
+                      />
+                    )}
+                  </g>
+                  <PetAccessory skin={pet?.id} layer="front" />
+                </g>
+                <svg
+                  x="110"
+                  y="68"
+                  width="140"
+                  height="140"
+                  overflow="visible"
+                  pointerEvents="none"
+                  viewBox="0 0 100 100"
+                >
+                  <AvatarFrame frame={frame} />
+                </svg>
+                <text x="180" y="238" fontSize="24" fontWeight="bold">
+                  {rank}
+                </text>
+                <text x="180" y="268" fontSize="14" opacity="0.88">
+                  {status.slice(0, 42)}
+                </text>
+                <text x="180" y="310" fontSize="18">
+                  🔥 {streak} · {r.xp} XP
+                </text>
+                <text x="180" y="352" fontSize="13" opacity="0.82">
+                  Mochi · Lv {1 + Math.floor(r.xp / 250)}
+                </text>
+              </g>
+            </svg>
+            {previewItem && (
+              <span className="passport-preview-pill">
+                <Sparkles size={11} /> {t("Đang xem thử", "Previewing")}: {previewItem[en ? "en" : "vi"]}
+              </span>
+            )}
+            <div className="passport-aurora" aria-hidden="true" />
+            <div className="passport-holo-sheen" aria-hidden="true" />
+            <div className="passport-holo-glare" aria-hidden="true" />
+          </div>
+
+          <div className="passport-actions">
+            <button className="btn" onClick={() => void exportPassport()}>
+              <Download size={15} /> Study Passport PNG
+            </button>
+            {previewItem && (
+              <button className="btn" onClick={() => setPreview("")}>
+                {t("Kết thúc xem thử", "End preview")}
+              </button>
+            )}
+          </div>
+
+          {exportStatus === "ok" && (
+            <p className="collect-export-ok" role="status">
+              <Check size={14} /> {t("Đã lưu Study Passport PNG", "Saved Study Passport PNG")}
+            </p>
+          )}
+          {exportStatus === "err" && (
+            <p role="alert">{t("Xuất ảnh thất bại", "Could not export image")}</p>
+          )}
+
+          <div className="collect-rival-card">
+            <div className="collect-rival-head">
+              <span>
+                <Trophy size={14} /> Ghost Rival
+              </span>
+              <strong>+40 Gems</strong>
+            </div>
+            <div className="collect-rival-bar" aria-hidden="true">
+              <span style={{ width: `${rivalPct}%` }} />
+            </div>
+            <small>
+              {t("Tuần này", "This week")}: {thisWeek} XP · {t("Tuần trước", "Last week")}: {lastWeek} XP
+            </small>
+          </div>
+
+          <div className="collect-stat-chips">
+            <span className="collect-stat-chip">
+              <Shield size={13} /> {t("Khiên Streak", "Streak Freeze")}: <strong>{r.freezes}</strong>
+            </span>
+            <span className="collect-stat-chip">
+              <Zap size={13} /> XP ×2: <strong>{r.boosts}</strong>
+            </span>
+            <span className={r.fever ? "collect-stat-chip is-fever" : "collect-stat-chip"}>
+              <Flame size={13} /> {r.fever ? "Fever · " : ""}Combo ×{comboRate(r.chain)}
+            </span>
+          </div>
+
+          <div className="collect-pref-row">
+            <span className="collect-pref-label">
+              <Volume2 size={14} /> {t("Bộ âm thanh", "Sound pack")}
+            </span>
+            <div className="collect-segmented" role="group" aria-label={t("Bộ âm thanh", "Sound pack")}>
+              {(
+                [
+                  ["playful", "Playful"],
+                  ["wood", "Lo-fi"],
+                  ["off", t("Tắt", "Off")],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className="collect-seg-btn"
+                  aria-pressed={r.pack === val}
+                  onClick={() => dispatch({ type: "COLLECTION_PACK", pack: val })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="collect-toggle-row">
+            <label htmlFor={`${uid}-floating`}>{t("Đồng hồ Mochi nổi", "Floating Mochi pill")}</label>
+            <input
+              id={`${uid}-floating`}
+              type="checkbox"
+              className="win-switch"
+              aria-label={t("Đồng hồ Mochi nổi", "Floating Mochi pill")}
+              checked={r.floating}
+              onChange={(e) =>
+                dispatch({
+                  type: "COLLECTION_PREF",
+                  pref: "floating",
+                  value: e.target.checked,
+                })
+              }
+            />
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}

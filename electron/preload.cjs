@@ -1,0 +1,58 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('desktop', {
+  isDesktop: true,
+  setStreakBrand:(stage,streak)=>ipcRenderer.send('streak-brand',stage,streak),
+  setAppLogoIcon:(dataUrl,tooltip)=>ipcRenderer.send('app-logo-icon',dataUrl,tooltip),
+  streakReminder:(stage,lang,payload)=>ipcRenderer.send('streak-reminder',stage,lang,payload),
+  notify: (payload) =>
+    ipcRenderer.invoke('notify', {
+      title: payload?.title,
+      body: payload?.body,
+      tag: payload?.tag,
+      targetView: payload?.targetView === 'focus' ? 'focus' : 'board',
+      silent: Boolean(payload?.silent),
+      onlyWhenBackground: Boolean(payload?.onlyWhenBackground),
+    }),
+  setLaunchAtStartup: (payload) => ipcRenderer.invoke('set-launch-at-startup', payload),
+  getStartupStatus: () => ipcRenderer.invoke('get-startup-status'),
+  setTitleBarTheme: (payload) => ipcRenderer.invoke('set-titlebar-theme', payload),
+  saveMediaAsset: (payload) => ipcRenderer.invoke('media-save', payload),
+  deleteMediaAsset: (assetKey) => ipcRenderer.invoke('media-delete', assetKey),
+  listMediaAssets: () => ipcRenderer.invoke('media-list'),
+  getMediaBaseUrl: () => ipcRenderer.invoke('media-base-url'),
+  focusWindow: () => ipcRenderer.invoke('focus-window'),
+  setCloseToTray: (enabled) => ipcRenderer.invoke('set-close-to-tray', enabled),
+  setFocusFullscreen: (enabled) => ipcRenderer.invoke('set-focus-fullscreen', Boolean(enabled)),
+  onFullscreenChange: (cb) => {
+    const handler = (_event, on) => cb(Boolean(on));
+    ipcRenderer.on('fullscreen-changed', handler);
+    return () => ipcRenderer.removeListener('fullscreen-changed', handler);
+  },
+  onWindowVisibility: (cb) => {
+    const handler = (_event, hidden) => cb(Boolean(hidden));
+    ipcRenderer.on('window-visibility', handler);
+    return () => ipcRenderer.removeListener('window-visibility', handler);
+  },
+  onNavigate: (cb) => {
+    const handler = (_event, view) => cb(view);
+    ipcRenderer.on('navigate', handler);
+    return () => ipcRenderer.removeListener('navigate', handler);
+  },
+  updateMiniClock: (payload) => ipcRenderer.send('update-mini-clock', payload),
+  enterMiniClock: () => ipcRenderer.invoke('enter-mini-clock'),
+  onMiniClockAction: (cb) => {
+    const handler = (_event, action) => cb(action);
+    ipcRenderer.on('mini-clock-action', handler);
+    return () => ipcRenderer.removeListener('mini-clock-action', handler);
+  },
+  saveAutoBackup: (dateKey, jsonString) =>
+    ipcRenderer.invoke('auto-backup-save', dateKey, jsonString),
+  listAutoBackups: () => ipcRenderer.invoke('auto-backup-list'),
+  readAutoBackup: (fileName) => ipcRenderer.invoke('auto-backup-read', fileName),
+  onGlobalAction: (cb) => {
+    const handler = (_event, action) => cb(action);
+    ipcRenderer.on('global-action', handler);
+    return () => ipcRenderer.removeListener('global-action', handler);
+  },
+});

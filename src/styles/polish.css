@@ -1,0 +1,196 @@
+/* UI polish pass (v1.3). Each block fixes a problem seen in real screenshots of the app. */
+
+/* 1. Board: the summary strip overflowed at 1440 px ("Focus hôm nay 2g 20p / 3…" was cut off).
+      On narrower windows drop the secondary encouragement line so all four cards fit in one row. */
+.summary-card.is-focus-card {
+  min-width: 190px;
+}
+
+@media (max-width: 1560px) {
+  .summary-encouragement-wrap {
+    display: none;
+  }
+}
+
+/* 2. Board: the ecosystem pulse bar ran edge to edge (touching the nav rail and the window edge)
+      while every other board block sits inside a 24 px gutter. */
+.ecosystem-pulse-bar {
+  margin: 4px 24px 0;
+  padding: 8px 10px 8px 12px;
+}
+
+/* 3. Board: the CTA detail text used secondary ink on the solid coral button and was unreadable
+      ("Spaced repetition ready" in dark red on red). */
+.ecosystem-pulse-cta .ecosystem-pulse-detail {
+  color: oklch(99% 0 0 / 0.82);
+  font-weight: 500;
+}
+
+/* 4. Focus room: the right column was taller than the window and the room hides its scrollbar,
+      so "Hôm nay" sat half off-screen with no hint that more was below. The column now scrolls
+      on its own with a slim visible scrollbar while the timer stays centred. */
+.focus-room-right {
+  max-height: calc(100dvh - 150px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  padding: 2px 6px 2px 2px;
+  margin-right: -6px;
+}
+
+html.is-focus-immersive .focus-room-right {
+  max-height: calc(100dvh - 120px);
+}
+
+/* 5. Focus room: ambient category titles scrolled out of view inside the 224 px mixer list,
+      so a half-cut heading floated over the tiles. Keep each heading pinned while its group scrolls. */
+.focus-side-card .ambient-category-group > .ambient-section-label {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 2px 0 4px;
+  background-color: var(--surface-card);
+}
+
+:root[data-has-bg='true'] .focus-side-card .ambient-category-group > .ambient-section-label,
+:root[data-glass-preset]:not([data-glass-preset='original'])
+  .focus-side-card
+  .ambient-category-group
+  > .ambient-section-label {
+  background-color: transparent;
+  backdrop-filter: blur(10px);
+}
+
+/* 6. The idle floating "2g 20p / 3g · Mục tiêu Focus" pill covered board cards, rank cards and
+      settings rows in every view, and repeats the title-bar chip. Idle it shrinks to its ring;
+      the text comes back on hover / keyboard focus. A running timer keeps the full pill. */
+.focus-mini-pill:not(.is-counting) {
+  padding: 5px;
+  gap: 0;
+}
+
+.focus-mini-pill:not(.is-counting) .focus-mini-text {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    margin 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.focus-mini-pill:not(.is-counting):hover,
+.focus-mini-pill:not(.is-counting):focus-visible,
+.focus-mini-pill:not(.is-counting)[aria-expanded='true'] {
+  padding: 5px 14px 5px 5px;
+}
+
+.focus-mini-pill:not(.is-counting):hover .focus-mini-text,
+.focus-mini-pill:not(.is-counting):focus-visible .focus-mini-text,
+.focus-mini-pill:not(.is-counting)[aria-expanded='true'] .focus-mini-text {
+  max-width: 200px;
+  opacity: 1;
+  margin-left: 8px;
+}
+
+/* 7. Settings: icon glued to its label ("🎨Màu đơn & Dải màu"). */
+.appearance-mini-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 8. Settings: the resolution hint pushed its icon far left and its text far right. */
+.appearance-rec-box {
+  justify-content: flex-start;
+}
+
+/* 9. Celebration: the reward line wrapped with a single orphan word ("rương") on its own line. */
+.celebration-dialog p,
+.celebration-backdrop p {
+  text-wrap: balance;
+}
+
+/* 10. Toasts: the flat white pill with a dot read as a system default. Now a lifted glass card
+       with a glowing status dot; Mochi reminders get Mochi's face, a bold title and a one-tap action
+       (the in-app twin of the Windows notification, Duolingo style). */
+.toast-item {
+  max-width: 420px;
+  border-radius: 14px;
+  padding: 10px 10px 10px 14px;
+  box-shadow:
+    inset 0 1px 0 oklch(100% 0 0 / 0.45),
+    0 18px 40px -20px oklch(20% 0.03 260 / 0.5),
+    0 2px 6px -2px oklch(20% 0.03 260 / 0.18);
+}
+
+.toast-dot {
+  box-shadow:
+    0 0 0 3px oklch(59% 0.207 var(--toast-hue, 155) / 0.16),
+    0 0 10px oklch(59% 0.207 var(--toast-hue, 155) / 0.55);
+}
+
+.toast-item.is-mochi {
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 12px;
+}
+
+.toast-mochi {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: radial-gradient(circle at 35% 28%, oklch(95% 0.06 var(--toast-hue, 55) / 0.95), oklch(80% 0.1 var(--toast-hue, 55) / 0.35));
+  box-shadow: inset 0 0 0 1px oklch(70% 0.12 var(--toast-hue, 55) / 0.35);
+}
+
+.toast-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.4;
+}
+
+.toast-copy strong {
+  font-size: 13.5px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.toast-copy > span {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+.toast-item.is-mochi .toast-action {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast-item.is-mochi .toast-mochi img {
+    animation: toast-mochi-hop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.12s both;
+  }
+}
+
+@keyframes toast-mochi-hop {
+  0% { transform: translateY(8px) scale(0.6) rotate(-8deg); opacity: 0; }
+  60% { transform: translateY(-3px) scale(1.06) rotate(3deg); opacity: 1; }
+  100% { transform: none; }
+}
+
+/* 11. Smoothness: the first open of the Rank view stalled ~300 ms painting all 15 bespoke rank
+       emblems, most of them below the fold. Off-screen tiles now skip layout and paint until they
+       scroll near the viewport. */
+.rank-collection-grid > .rank-tile {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
+}
