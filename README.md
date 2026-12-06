@@ -21,7 +21,7 @@
     <img src="https://img.shields.io/badge/Vite-8.3-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 8" />
     <img src="https://img.shields.io/badge/MediaPipe-On--Device_AI-0097A7?style=for-the-badge&logo=google&logoColor=white" alt="MediaPipe" />
     <img src="https://img.shields.io/badge/Tests-32_Suites_Passing-10B981?style=for-the-badge" alt="32 Test Suites" />
-    <img src="https://img.shields.io/badge/License-MIT-8B5CF6?style=for-the-badge" alt="MIT License" />
+    <img src="https://img.shields.io/badge/License-Personal_Use_Only-EF4444?style=for-the-badge" alt="Personal Use Only License" />
   </p>
 </div>
 
@@ -260,5 +260,5 @@ spaced-board/
 ---
 
 <div align="center">
-  <sub>Built by <strong>Thanh Tung Nguyen</strong> · Licensed under <a href="LICENSE">MIT</a></sub>
+  <sub>Built by <strong>Thanh Tung Nguyen</strong> · Licensed for <a href="LICENSE">Personal &amp; Non-Commercial Use Only</a> · Commercial use requires written permission</sub>
 </div>
