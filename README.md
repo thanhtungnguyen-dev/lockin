@@ -3,6 +3,9 @@
   <h1>LockIn — Focus, Plan & Spaced Study</h1>
   <p><strong>An offline-first Windows desktop workspace combining spaced repetition, adaptive study planning, on-device AI Focus Guard, WASAPI music-reactive VFX, and a 9-mood Duolingo-style Mochi companion.</strong></p>
 
+  <p><a href="https://lockin-go.vercel.app"><img src="https://img.shields.io/badge/Launch_LockIn-Web_App-FF7A1A?style=for-the-badge&logo=vercel&logoColor=white" alt="Launch LockIn web app" /></a></p>
+  <p><strong>Live web app:</strong> <a href="https://lockin-go.vercel.app">lockin-go.vercel.app</a></p>
+
   <p>
     <a href="#-visual-tour">Visual Tour</a> •
     <a href="#-core-features">Features</a> •
