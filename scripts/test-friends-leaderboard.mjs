@@ -10,6 +10,14 @@ import {
   standingsWithMe,
   visiblePositions,
   withGaps,
+  RIVALS,
+  climbTier,
+  minutesToPass,
+  nextAbove,
+  rivalDemoChange,
+  rivalMinutesForRank,
+  rivalRankChange,
+  rivalStandings,
 } from '../src/lib/friends-leaderboard.ts';
 import { FEATURES, isFeatureOn } from '../src/lib/features.ts';
 
@@ -20,9 +28,9 @@ const friends = [
   { id: 'd', name: 'Dũng', minutes: 120, hue: 120 },
 ];
 
-// The feature ships hidden.
-assert.equal(FEATURES.friendsLeaderboard, false);
-assert.equal(isFeatureOn('friendsLeaderboard'), false, 'no dev override outside vite dev');
+// The daily leaderboard is on (built-in rivals until accounts exist).
+assert.equal(FEATURES.friendsLeaderboard, true);
+assert.equal(isFeatureOn('friendsLeaderboard'), true);
 
 // Sorting: more minutes first; on a tie the friend stays ahead.
 {
@@ -92,10 +100,10 @@ assert.deepEqual(withGaps([1, 2, 3, 4]), [1, 2, 3, 4]);
 
 // Demo data: deterministic per week, and demoRankChange lands exactly where asked.
 {
-  const a = demoFriendsSource.weeklyFriends('2026-11-30');
-  const b = demoFriendsSource.weeklyFriends('2026-11-30');
+  const a = demoFriendsSource.dailyFriends('2026-11-30');
+  const b = demoFriendsSource.dailyFriends('2026-11-30');
   assert.deepEqual(a, b);
-  assert.notDeepEqual(a.map((f) => f.minutes), demoFriendsSource.weeklyFriends('2026-12-07').map((f) => f.minutes));
+  assert.notDeepEqual(a.map((f) => f.minutes), demoFriendsSource.dailyFriends('2026-12-07').map((f) => f.minutes));
   assert.ok(a.every((f) => f.minutes >= 20 && !f.isMe));
   for (const [from, to] of [[8, 7], [12, 6], [2, 1], [13, 1], [5, 4]]) {
     const ch = demoRankChange(from, to, 'Bạn');
@@ -108,5 +116,73 @@ assert.deepEqual(withGaps([1, 2, 3, 4]), [1, 2, 3, 4]);
   assert.equal(clamped.from, 13);
   assert.equal(clamped.to, 12);
 }
+
+// Built-in rivals: ceilings #10 = 1h, #5 = 1h50, #1 (Final Boss) = 2h30, 10 minutes apart.
+{
+  assert.equal(RIVALS.length, 10);
+  assert.equal(RIVALS[0].cap, 150);
+  assert.equal(RIVALS[4].cap, 110);
+  assert.equal(RIVALS[9].cap, 60);
+  for (let i = 1; i < RIVALS.length; i++) {
+    assert.equal(RIVALS[i - 1].cap - RIVALS[i].cap, 10, 'ceilings step 10 minutes');
+    assert.ok(RIVALS[i - 1].lead > RIVALS[i].lead, 'better rivals run further ahead');
+  }
+  assert.match(RIVALS[0].vi, /Trùm Cuối/);
+  const rankAt = (u) => rankOf(standingsWithMe(rivalStandings(u), u, 'Bạn'));
+  assert.equal(rankAt(0), 11);
+  assert.equal(rankAt(50), 11, 'one 50-minute session passes nobody');
+  assert.equal(rankAt(60), 11, 'a tie with #10 keeps them ahead');
+  assert.equal(rankAt(61), 10);
+  assert.equal(rankAt(100), 7);
+  assert.equal(rankAt(150), 2, 'a tie with the Final Boss keeps the boss ahead');
+  assert.equal(rankAt(151), 1);
+  // Rivals grow with you, never past their ceiling, and keep their order.
+  for (const u of [0, 30, 55, 90, 140, 400]) {
+    const list = rivalStandings(u);
+    list.forEach((r, i) => {
+      assert.ok(r.minutes <= RIVALS[i].cap);
+      assert.ok(r.minutes >= Math.min(RIVALS[i].cap, u));
+      if (i) assert.ok(list[i - 1].minutes > r.minutes, `order at ${u}`);
+    });
+  }
+  assert.equal(rivalStandings(400)[0].minutes, 150);
+  assert.equal(rivalStandings(0, 'en')[0].name, 'Final Boss');
+  assert.ok(rivalStandings(0)[0].boss && !rivalStandings(0)[1].boss);
+
+  // Second 50-minute session: 11 -> 7, passing the four bottom rivals.
+  const ch = rivalRankChange(50, 100, 'Bạn');
+  assert.equal(ch.from, 11);
+  assert.equal(ch.to, 7);
+  assert.deepEqual(ch.passed.map((f) => f.id), ['rival-apprentice', 'rival-napper', 'rival-scroller', 'rival-tomorrow']);
+  assert.equal(rivalRankChange(100, 150, 'Bạn').to, 2);
+  const boss = rivalRankChange(150, 200, 'Bạn');
+  assert.equal(boss.to, 1);
+  assert.deepEqual(boss.passed.map((f) => f.id), ['rival-boss']);
+  assert.equal(rivalRankChange(10, 50, 'Bạn'), null);
+
+  // Honest "minutes to pass": a rival keeps pace until its ceiling.
+  const at100 = standingsWithMe(rivalStandings(100), 100, 'Bạn');
+  const above = nextAbove(at100);
+  assert.equal(above.id, 'rival-owl');
+  assert.equal(minutesToPass(above, 100), 1);
+  assert.equal(minutesToPass(rivalStandings(30)[9], 30), 31);
+  assert.equal(minutesToPass({ id: 'x', name: 'x', minutes: 50, hue: 0 }, 20), 31);
+  assert.equal(nextAbove(standingsWithMe(rivalStandings(300), 300, 'Bạn')), null);
+
+  // Preview helper lands where asked.
+  for (const [from, to] of [[11, 7], [8, 7], [2, 1], [11, 1], [4, 3]]) {
+    const d = rivalDemoChange(from, to, 'Bạn');
+    assert.equal(d.from, from, `${from}->${to}`);
+    assert.equal(d.to, to, `${from}->${to}`);
+  }
+  assert.equal(rivalMinutesForRank(1), 154);
+}
+
+// Celebration tiers.
+assert.equal(climbTier(1), 'boss');
+assert.equal(climbTier(2), 'podium');
+assert.equal(climbTier(3), 'podium');
+assert.equal(climbTier(4), 'climb');
+assert.equal(climbTier(10), 'climb');
 
 console.log('friends leaderboard tests passed');

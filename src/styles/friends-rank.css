@@ -1,4 +1,4 @@
-/* v1.1 (hidden behind FEATURES.friendsLeaderboard): friends leaderboard rank slam.
+/* Weekly leaderboard rank slam (FEATURES.friendsLeaderboard).
    Always a dark "stage" moment, in both themes. Only transform / opacity / filter animate. */
 
 .frk-backdrop {
@@ -178,7 +178,7 @@
 .frk-list {
   position: relative;
   display: grid;
-  gap: 5px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -195,8 +195,8 @@
   grid-template-columns: 34px 32px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
-  padding: 6px 12px 6px 8px;
+  min-height: 40px;
+  padding: 5px 12px 5px 8px;
   border-radius: 12px;
   background: oklch(100% 0 0 / 0.035);
   box-shadow: inset 0 0 0 1px oklch(100% 0 0 / 0.05);
@@ -498,15 +498,125 @@
     0 12px 28px -10px #ffb547cc;
 }
 
-@media (max-height: 760px) {
-  .frk-headline-rank { font-size: 64px; }
-  .frk-headline-slot { min-height: 140px; }
-  .frk-card { min-height: 38px; }
+/* ---------- shockwave along the row on impact ---------- */
+.frk-shock {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  top: 50%;
+  height: 70px;
+  margin-top: -35px;
+  border-radius: 50%;
+  border: 2px solid oklch(85% 0.12 285 / 0.8);
+  box-shadow: 0 0 24px oklch(70% 0.2 285 / 0.6), inset 0 0 18px oklch(80% 0.15 285 / 0.4);
+  pointer-events: none;
+  z-index: -1;
+  animation: frk-shock 0.6s cubic-bezier(0.1, 0.7, 0.3, 1) forwards;
+}
+
+@keyframes frk-shock {
+  from { opacity: 0.95; transform: scale(0.55, 0.3); }
+  to { opacity: 0; transform: scale(1.12, 1.5); }
+}
+
+[data-tier='boss'] .frk-shock {
+  border-color: #ffe08a;
+  box-shadow: 0 0 30px #ffc44dcc, inset 0 0 20px #ffe08a88;
+}
+
+/* ---------- Final Boss row ---------- */
+.frk-row.is-boss:not(.is-me) .frk-card {
+  background:
+    linear-gradient(90deg, oklch(45% 0.17 20 / 0.32), oklch(30% 0.1 20 / 0.12) 60%, transparent),
+    oklch(100% 0 0 / 0.03);
+  box-shadow: inset 0 0 0 1px oklch(62% 0.18 22 / 0.42);
+}
+
+.frk-avatar[data-boss='true'] {
+  color: #ffe1d6;
+  background:
+    radial-gradient(circle at 35% 30%, #ff8a6a, transparent 60%),
+    linear-gradient(160deg, #a3172b, #4b0b18);
+  box-shadow:
+    inset 0 -2px 4px oklch(0% 0 0 / 0.3),
+    0 0 0 2px oklch(14% 0.02 270),
+    0 0 14px #ff4d5e88;
+}
+
+/* beaten boss: the aura goes out */
+[data-tier='boss'][data-phase='done'] .frk-row.is-boss:not(.is-me) .frk-card,
+[data-tier='boss'][data-phase='impact'] .frk-row.is-boss:not(.is-me) .frk-card {
+  opacity: 0.72;
+}
+
+/* ---------- boss win: gold skin ---------- */
+.frk-top10-chip.is-boss {
+  font-size: 13px;
+  padding: 5px 13px 5px 10px;
+  background: linear-gradient(100deg, #fff1bd, #ffd166 45%, #ffad3b);
+  box-shadow:
+    0 0 0 1px oklch(100% 0 0 / 0.5) inset,
+    0 10px 30px -8px #ffc44dcc;
+}
+
+[data-tier='boss'] .frk-headline-rank {
+  background: linear-gradient(180deg, #fff8dc 10%, #ffd166 50%, #e8902a 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 26px #ffc44d77) drop-shadow(0 2px 0 #5a3a0a);
+}
+
+[data-tier='boss'] .frk-hash {
+  color: #ffd166;
+  -webkit-text-fill-color: #ffd166;
+}
+
+[data-tier='boss'] .frk-prism-rim::before {
+  background: conic-gradient(#fff4c2, #ffc44d, #ff9f43, #ffe08a, #fff4c2, #ffc44d, #fff4c2);
+}
+
+[data-tier='boss'] .frk-row.is-me .frk-card {
+  background:
+    linear-gradient(100deg, oklch(62% 0.15 80 / 0.55), oklch(45% 0.12 70 / 0.4) 60%, oklch(35% 0.08 60 / 0.35)),
+    #2a2112;
+  box-shadow:
+    inset 0 0 0 1px #ffe08acc,
+    inset 0 1px 0 oklch(100% 0 0 / 0.35),
+    0 14px 34px -12px #ffc44dbb;
+}
+
+/* ---------- next target ---------- */
+.frk-actions {
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.frk-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--frk-muted);
+}
+
+.frk-next svg { color: var(--frk-iris-ink); }
+.frk-next strong { color: var(--frk-ink); font-weight: 700; }
+
+@media (max-height: 820px) {
+  .frk-headline-rank { font-size: 60px; }
+  .frk-headline-slot { min-height: 124px; }
+  .frk-card { min-height: 36px; padding-block: 3px; }
+  .frk-avatar { width: 28px; height: 28px; }
+  .frk-backdrop { padding: 14px; }
+  .frk-stage { gap: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .frk-prism-rim::before,
-  .frk-me-sheen::before {
+  .frk-me-sheen::before,
+  .frk-shock {
     animation: none;
   }
 }

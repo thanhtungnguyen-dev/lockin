@@ -1,16 +1,17 @@
 # Notes for AI agents working on LockIn
 
-## Hidden features (built, switched off on purpose)
+## Feature flags
 
 Flags live in `src/lib/features.ts`. A flag set to `false` means the feature is finished and waiting
-for something outside the client. Do not remove it as dead code.
+for something outside the client. Do not remove such a flag as dead code.
 
-| Flag | Waiting for | Read first |
+| Flag | State | Read first |
 | --- | --- | --- |
-| `friendsLeaderboard` | Accounts + a backend that returns friends' weekly focus (v1.1, "fullstack") | `docs/v1.1-friends-leaderboard.md` |
+| `friendsLeaderboard` | **On.** A daily leaderboard (today's focus, starts over at midnight) and the rank slam, played against 10 built-in rivals (`RIVALS` in `src/lib/friends-leaderboard.ts`). Real friends wait for accounts and a backend (v1.1). | `docs/v1.1-friends-leaderboard.md` |
 
-Dev-only preview: `localStorage.setItem('lockin:ff:<flag>', '1')` then reload (ignored in packaged builds).
-The friends rank slam also has `window.__lockinPreviewFriendsRankUp({ from: 8, to: 7 })` on the dev server.
+The owner chose the rival ceilings: #10 stops at 1h, #5 at 1h50 and #1 (Final Boss) at 2h30, 10 minutes apart.
+If you change them, update `scripts/test-friends-leaderboard.mjs` to match.
+Dev server preview: `window.__lockinPreviewFriendsRankUp({ from: 11, to: 7 })`, or `({ from: 2, to: 1 })` for the boss.
 
 ## Ground rules
 - Never touch the real user profile at `%APPDATA%\lockin`. To run the app for testing, use a temp

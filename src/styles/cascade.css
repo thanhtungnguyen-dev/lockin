@@ -12,6 +12,7 @@
 @import './leisure.css' layer(lockin);
 @import './polish.css' layer(lockin);
 @import './friends-rank.css' layer(lockin);
+@import './daily-board.css' layer(lockin);
 
 @media (prefers-reduced-motion: no-preference) {
   /* Smooth cross-fade when the theme flips (class is added for ~0.4 s by the app) */

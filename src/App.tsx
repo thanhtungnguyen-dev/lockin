@@ -91,7 +91,6 @@ import { resolveFocusGuardRules } from './lib/study-profiles';
 import { configureVoice, speak, stopVoice } from './lib/voice';
 import { REASON_VOICE } from './lib/voice-scripts';
 import {
-  addDays,
   dateKeyFrom,
   formatCountdown,
   formatHm,
@@ -101,7 +100,7 @@ import { DUE_RETURN_STAGGER_MS, VIEW_TRANSITION } from './motion';
 import { appReducer, loadState, saveState } from './store';
 import { DEFAULT_EFFECT_SETTINGS } from './lib/effect-settings';
 import { isFeatureOn } from './lib/features';
-import { computeRankChange, demoFriendsSource, demoRankChange, type RankChange } from './lib/friends-leaderboard';
+import { rivalDemoChange, rivalRankChange, type RankChange } from './lib/friends-leaderboard';
 import { weekStart as rewardsWeekStart } from './lib/collection';
 import { getVfxEngine } from './lib/vfx-engine';
 import { VfxDebugHud, VfxQualityNotice } from './components/VfxDebugHud';
@@ -148,6 +147,9 @@ const RankUpOverlay = lazy(() =>
 const FriendsRankUp = lazy(() =>
   import('./components/FriendsRankUp').then((m) => ({ default: m.FriendsRankUp }))
 );
+const DailyLeaderboard = lazy(() =>
+  import('./components/DailyLeaderboard').then((m) => ({ default: m.DailyLeaderboard }))
+);
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
@@ -155,7 +157,7 @@ const SettingsView = lazy(() =>
 /**
  * Smoothness: the first visit to a lazy view used to stall 120-250 ms while its chunk downloaded,
  * parsed and compiled. Warm those chunks one by one while the app is idle after start-up, so the
- * first click only pays for rendering. (The friends rank slam stays lazy: it is feature-flagged.)
+ * first click only pays for rendering. The daily leaderboard and its rank slam are warmed too.
  */
 const IDLE_PRELOADS: Array<() => Promise<unknown>> = [
   () => import('./components/RankProfileView'),
@@ -165,6 +167,8 @@ const IDLE_PRELOADS: Array<() => Promise<unknown>> = [
   () => import('./components/RankUpOverlay'),
   () => import('./components/CommandPalette'),
   () => import('./components/QuickReviewModal'),
+  () => import('./components/DailyLeaderboard'),
+  () => import('./components/FriendsRankUp'),
 ];
 
 function preloadViewsWhenIdle(): () => void {
@@ -342,7 +346,7 @@ export function App() {
   useEffect(() => preloadViewsWhenIdle(), []);
   const liveFever=Boolean(state.rewards?.fever || (activeSession?.status==='active' &&
     activeSession.phase==='focus' && !activeSession.manuallyPaused && focusElapsedSeconds(activeSession,now)>=45*60));
-  const [rankSection,setRankSection]=useState<'profile'|'shop'>('profile');
+  const [rankSection,setRankSection]=useState<'profile'|'shop'|'board'>('profile');
   const soundPack=state.rewards?.pack ?? 'playful';
   const floating=state.rewards?.floating ?? true;
   const quietMotion=Boolean(prefersReduced) || state.settings.reducedMotionPref==='reduce' ||
@@ -2383,41 +2387,34 @@ export function App() {
     return () => window.clearTimeout(t);
   }, [activeSession, celebrateOpen, lifetimeFocusSec, friendsRankUp]);
 
-  // v1.1 (hidden behind FEATURES.friendsLeaderboard): friends leaderboard rank slam after a
-  // focus session. Compares this week's focus before/after the credit; queues the overlay when
-  // you climbed, then shows it once the celebration and any rank-up overlay are closed.
-  // docs/v1.1-friends-leaderboard.md
+  // Daily leaderboard (FEATURES.friendsLeaderboard): rank slam after a focus session. Compares
+  // today's focus before/after the credit against the built-in rivals (they grow with you up
+  // to fixed ceilings); queues the overlay when you climbed, then shows it once the celebration
+  // and any rank-up overlay are closed. docs/v1.1-friends-leaderboard.md
   const friendsOn = isFeatureOn('friendsLeaderboard');
   const pendingFriendsRef = useRef<RankChange | null>(null);
   const friendsWeek = rewardsWeekStart(todayKey);
-  const weekFocusMin = useMemo(() => {
-    let sec = 0;
-    for (let i = 0; i < 7; i++) sec += state.focus.daily[addDays(friendsWeek, i)] ?? 0;
-    return Math.floor(sec / 60);
-  }, [state.focus.daily, friendsWeek]);
+  // The board is per day: rivals and your minutes reset at midnight.
+  const boardDay = todayKey;
+  const dayFocusMin = Math.floor((state.focus.daily[boardDay] ?? 0) / 60);
   // The baseline is held for the whole session (focus credit may land minute by minute), so
   // the comparison is "before this session" vs "after this session".
-  const friendsBaseRef = useRef({ week: friendsWeek, min: weekFocusMin });
+  const friendsBaseRef = useRef({ day: boardDay, min: dayFocusMin });
   const focusingNow = Boolean(
     activeSession && activeSession.phase === 'focus' && (activeSession.status === 'active' || activeSession.status === 'paused')
   );
   useEffect(() => {
     const base = friendsBaseRef.current;
-    if (base.week !== friendsWeek) {
-      friendsBaseRef.current = { week: friendsWeek, min: weekFocusMin };
+    if (base.day !== boardDay) {
+      friendsBaseRef.current = { day: boardDay, min: dayFocusMin };
       return;
     }
     if (focusingNow) return;
-    friendsBaseRef.current = { week: friendsWeek, min: weekFocusMin };
-    if (!friendsOn || exam || weekFocusMin <= base.min) return;
-    const change = computeRankChange(
-      demoFriendsSource.weeklyFriends(friendsWeek),
-      base.min,
-      weekFocusMin,
-      language === 'en' ? 'You' : 'Bạn',
-    );
+    friendsBaseRef.current = { day: boardDay, min: dayFocusMin };
+    if (!friendsOn || exam || dayFocusMin <= base.min) return;
+    const change = rivalRankChange(base.min, dayFocusMin, state.settings.profileName?.trim() || (language === 'en' ? 'You' : 'Bạn'), language);
     if (change) pendingFriendsRef.current = change;
-  }, [friendsOn, exam, friendsWeek, weekFocusMin, focusingNow, language]);
+  }, [friendsOn, exam, boardDay, dayFocusMin, focusingNow, language, state.settings.profileName]);
   useEffect(() => {
     if (!pendingFriendsRef.current || friendsRankUp) return;
     if (celebrateOpen || rankOverlay?.open) return;
@@ -2426,8 +2423,12 @@ export function App() {
     pendingFriendsRef.current = null;
     const t = window.setTimeout(() => setFriendsRankUp(change), 350);
     return () => window.clearTimeout(t);
-  }, [celebrateOpen, rankOverlay?.open, activeSession, friendsRankUp, weekFocusMin]);
+  }, [celebrateOpen, rankOverlay?.open, activeSession, friendsRankUp, dayFocusMin]);
   const closeFriendsRankUp = useCallback(() => setFriendsRankUp(null), []);
+  const profileNameRef = useRef(state.settings.profileName?.trim() ?? '');
+  useEffect(() => {
+    profileNameRef.current = state.settings.profileName?.trim() ?? '';
+  }, [state.settings.profileName]);
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const w = window as unknown as { __lockinPreviewFriendsRankUp?: (o?: { from?: number; to?: number }) => void };
@@ -2444,7 +2445,7 @@ export function App() {
       pushToastRef.current(copy.body, st === 'red' ? 25 : 55, { label: language === 'en' ? 'Focus 5 min' : 'Focus 5 phút', run: () => {} }, { title: copy.title, mood: copy.mood });
     };
     w.__lockinPreviewFriendsRankUp = (o) =>
-      setFriendsRankUp(demoRankChange(o?.from ?? 8, o?.to ?? 7, language === 'en' ? 'You' : 'Bạn', friendsWeek));
+      setFriendsRankUp(rivalDemoChange(o?.from ?? 8, o?.to ?? 7, profileNameRef.current || (language === 'en' ? 'You' : 'Bạn'), language));
     return () => {
       delete w.__lockinPreviewFriendsRankUp;
     };
@@ -2724,8 +2725,11 @@ export function App() {
                   <nav className="rank-section-switch" aria-label={language==='en'?'Rank and collection':'Hạng và bộ sưu tập'}>
                     <button className="btn" aria-pressed={rankSection==='profile'} onClick={()=>setRankSection('profile')}>{language==='en'?'Rank profile':'Hồ sơ hạng'}</button>
                     <button className="btn" aria-pressed={rankSection==='shop'} onClick={()=>setRankSection('shop')}>{language==='en'?'Collection & shop':'Bộ sưu tập & cửa hàng'}</button>
+                    <button className="btn" aria-pressed={rankSection==='board'} onClick={()=>setRankSection('board')}>{language==='en'?'Daily leaderboard':'Bảng xếp hạng ngày'}</button>
                   </nav>
-                  {rankSection==='shop'?<div className="collection-scroll"><CollectionStudio state={state} dispatch={dispatch} today={todayKey} streak={streak}
+                  {rankSection==='board'?<div className="wlb-scroll"><DailyLeaderboard language={language} myMinutes={dayFocusMin}
+                    myName={state.settings.profileName} myAvatar={state.settings.profileAvatar} still={quietMotion} /></div>:
+                  rankSection==='shop'?<div className="collection-scroll"><CollectionStudio state={state} dispatch={dispatch} today={todayKey} streak={streak}
                     rank={s.rank.tiers[rankProgress.currentRank.id].title} still={quietMotion}
                     status={richStatus} /></div>:
                   <RankProfileView richStatus={richStatus+' · 🔥 '+streak+(language==='en'?' days':' ngày')}
@@ -2957,6 +2961,7 @@ export function App() {
             language={language}
             tier={effects.tier}
             exam={exam}
+            meAvatar={state.settings.profileAvatar}
             onClose={closeFriendsRankUp}
           />
         </Suspense>

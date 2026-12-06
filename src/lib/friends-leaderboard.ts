@@ -1,29 +1,40 @@
 /**
- * Friends leaderboard (v1.1, hidden behind FEATURES.friendsLeaderboard).
+ * Daily leaderboard (FEATURES.friendsLeaderboard, on).
  *
- * Pure logic only: weekly standings, rank change after a focus session, and which rows the
- * rank-slam overlay shows. The UI lives in components/FriendsRankUp.tsx.
+ * Pure logic only: today's standings, rank change after a focus session, and which rows the
+ * rank-slam overlay shows. The UI lives in components/FriendsRankUp.tsx (overlay) and
+ * components/DailyLeaderboard.tsx (the board in the Rank view).
  *
- * Today the friends come from `demoFriendsSource` (deterministic fake data, dev preview only).
- * v1.1 swaps it for a backend implementation of `FriendsSource`; nothing else needs to change.
- * See docs/v1.1-friends-leaderboard.md.
+ * Until LockIn has accounts, the board is filled by 10 built-in rivals (`rivalStandings`): they
+ * grow with your own focus today but stop at fixed ceilings (#10 at 1h ... Final Boss at 2h30),
+ * so every session past the first hour climbs the board. v1.1 swaps them for real friends through
+ * `FriendsSource`. See docs/v1.1-friends-leaderboard.md.
  */
 
 export interface FriendStanding {
   id: string;
   name: string;
-  /** Focus minutes this week (Monday-based week, the user's own time zone). */
+  /** Focus minutes today (the user's own time zone; the board starts over at midnight). */
   minutes: number;
   /** Avatar tint (0-359) used when there is no picture. */
   hue: number;
   avatarUrl?: string;
   isMe?: boolean;
+  /** Built-in rivals only: icon key for the avatar (see DailyLeaderboard / FriendsRankUp). */
+  badge?: RivalBadge;
+  /** Built-in rivals only: the most minutes this rival reaches in a day. */
+  cap?: number;
+  /** Built-in rivals only: the rank-1 rival gets the boss treatment. */
+  boss?: boolean;
 }
 
-/** Where friends' weekly focus comes from. v1.1: replace the demo with a backend call. */
+/** Where friends' focus for the day comes from. v1.1: replace the demo with a backend call. */
 export interface FriendsSource {
-  /** Friends only (never the current user), for the week that starts on `weekStart` (YYYY-MM-DD). */
-  weeklyFriends(weekStart: string): FriendStanding[];
+  /**
+   * Friends only (never the current user), for the local day `day` (YYYY-MM-DD).
+   * `myMinutes` is your own focus that day: the built-in rivals grow with it; real friends ignore it.
+   */
+  dailyFriends(day: string, myMinutes: number): FriendStanding[];
 }
 
 export const ME_ID = 'me';
@@ -58,27 +69,53 @@ export interface RankChange {
 }
 
 /**
- * Compares your weekly rank before and after a session. Returns null unless you climbed.
- * Rank 1 is the top; "top 10" means `to <= 10`.
+ * Compares your rank for the day before and after a session. Returns null unless you climbed.
+ * Rank 1 is the top. `friendsAfter` is the board after the session (the built-in rivals grow
+ * with your focus, so it differs from `friendsBefore`); it defaults to the same list.
  */
 export function computeRankChange(
-  friends: readonly FriendStanding[],
+  friendsBefore: readonly FriendStanding[],
   minutesBefore: number,
   minutesAfter: number,
   myName: string,
+  friendsAfter: readonly FriendStanding[] = friendsBefore,
 ): RankChange | null {
-  if (!(minutesAfter > minutesBefore) || friends.length === 0) return null;
-  const before = standingsWithMe(friends, minutesBefore, myName);
-  const after = standingsWithMe(friends, minutesAfter, myName);
+  if (!(minutesAfter > minutesBefore) || friendsBefore.length === 0) return null;
+  const before = standingsWithMe(friendsBefore, minutesBefore, myName);
+  const after = standingsWithMe(friendsAfter, minutesAfter, myName);
   const from = rankOf(before);
   const to = rankOf(after);
   if (!(to < from)) return null;
-  const passedIds = new Set(before.slice(to - 1, from - 1).map((f) => f.id));
-  const passed = after.filter((f) => passedIds.has(f.id));
+  // Passed = ahead of you before, behind you after.
+  const aheadBefore = new Set(before.slice(0, from - 1).map((f) => f.id));
+  const passed = after.slice(to).filter((f) => aheadBefore.has(f.id));
   return { from, to, before, after, passed, total: after.length };
 }
 
 export const isTopTen = (rank: number) => rank >= 1 && rank <= 10;
+
+/** How big the moment is: beating the #1 (the Final Boss), reaching the podium, or a climb. */
+export type ClimbTier = 'boss' | 'podium' | 'climb';
+export function climbTier(to: number): ClimbTier {
+  if (to === 1) return 'boss';
+  if (to >= 2 && to <= 3) return 'podium';
+  return 'climb';
+}
+
+/**
+ * Focus minutes still needed to pass `target`, given your minutes today.
+ * A rival with a ceiling keeps growing with you until it, so the honest answer is cap + 1 - you.
+ */
+export function minutesToPass(target: FriendStanding, myMinutes: number): number {
+  const line = target.cap ?? target.minutes;
+  return Math.max(1, Math.floor(line) + 1 - Math.floor(myMinutes));
+}
+
+/** The standing right above you, or null when you are #1. */
+export function nextAbove(list: readonly FriendStanding[]): FriendStanding | null {
+  const r = rankOf(list);
+  return r > 1 ? list[r - 2] : null;
+}
 
 /**
  * Board positions (1-based) the overlay shows. The same positions are used before and after the
@@ -111,6 +148,95 @@ export function withGaps(positions: readonly number[]): Array<number | null> {
 }
 
 /* ---------------------------------------------------------------------------------------------- */
+/* Built-in rivals (until accounts exist)                                                          */
+/* ---------------------------------------------------------------------------------------------- */
+
+export type RivalBadge =
+  | 'boss' | 'swords' | 'timer' | 'flame' | 'hourglass'
+  | 'moon' | 'cap' | 'bed' | 'phone' | 'calendar';
+
+interface RivalSpec {
+  id: string;
+  vi: string;
+  en: string;
+  /** Ceiling for the day, in minutes. */
+  cap: number;
+  /** How far ahead of you the rival runs until it reaches its ceiling. */
+  lead: number;
+  hue: number;
+  badge: RivalBadge;
+}
+
+/**
+ * Best first. Ceilings: #10 stops at 1h, #5 at 1h50, the Final Boss at 2h30; the places in
+ * between step 10 minutes apart, so each extra 10 minutes past the first hour passes one rival.
+ * A 50-minute session never passes anyone (#10 is already at 1h); the second one lands around #6-#7.
+ */
+export const RIVALS: readonly RivalSpec[] = [
+  { id: 'rival-boss', vi: 'Final Boss - Trùm Cuối', en: 'Final Boss', cap: 150, lead: 46, hue: 8, badge: 'boss' },
+  { id: 'rival-right-hand', vi: 'Cánh Tay Phải Của Trùm', en: "The Boss's Right Hand", cap: 140, lead: 42, hue: 330, badge: 'swords' },
+  { id: 'rival-deadline', vi: 'Thánh Chạy Deadline', en: 'Deadline Speedrunner', cap: 130, lead: 38, hue: 28, badge: 'timer' },
+  { id: 'rival-bookworm', vi: 'Mọt Sách Hệ Lửa', en: 'Fire-Type Bookworm', cap: 120, lead: 34, hue: 48, badge: 'flame' },
+  { id: 'rival-pomodoro', vi: 'Chiến Thần Pomodoro', en: 'Pomodoro Warlord', cap: 110, lead: 30, hue: 150, badge: 'hourglass' },
+  { id: 'rival-owl', vi: 'Cú Đêm Thức Trắng', en: 'All-Nighter Owl', cap: 100, lead: 26, hue: 232, badge: 'moon' },
+  { id: 'rival-apprentice', vi: 'Học Bá Tập Sự', en: 'Apprentice Nerd', cap: 90, lead: 22, hue: 196, badge: 'cap' },
+  { id: 'rival-napper', vi: 'Thần Ngủ Gật Bàn Đầu', en: 'Front-Row Napper', cap: 80, lead: 18, hue: 270, badge: 'bed' },
+  { id: 'rival-scroller', vi: 'Vua Lướt TikTok Hoàn Lương', en: 'Reformed Scroll King', cap: 70, lead: 14, hue: 300, badge: 'phone' },
+  { id: 'rival-tomorrow', vi: 'Chuyên Gia Để Mai Tính', en: 'Do-It-Tomorrow Expert', cap: 60, lead: 10, hue: 90, badge: 'calendar' },
+];
+
+/** The rivals' standings for today, given your own focus minutes today. */
+export function rivalStandings(myMinutes: number, language: 'vi' | 'en' = 'vi'): FriendStanding[] {
+  const me = Math.max(0, Math.floor(myMinutes));
+  return RIVALS.map((r, i) => ({
+    id: r.id,
+    name: language === 'en' ? r.en : r.vi,
+    minutes: Math.min(r.cap, r.lead + me),
+    hue: r.hue,
+    badge: r.badge,
+    cap: r.cap,
+    boss: i === 0,
+  }));
+}
+
+export function rivalsSource(language: 'vi' | 'en' = 'vi'): FriendsSource {
+  return { dailyFriends: (_day, myMinutes) => rivalStandings(myMinutes, language) };
+}
+
+/** Rank change for the built-in rivals between two totals for the day. */
+export function rivalRankChange(
+  minutesBefore: number,
+  minutesAfter: number,
+  myName: string,
+  language: 'vi' | 'en' = 'vi',
+): RankChange | null {
+  return computeRankChange(
+    rivalStandings(minutesBefore, language),
+    minutesBefore,
+    minutesAfter,
+    myName,
+    rivalStandings(minutesAfter, language),
+  );
+}
+
+/** Minutes that put you at `rank` on the rivals board (preview helper). */
+export function rivalMinutesForRank(rank: number): number {
+  const total = RIVALS.length + 1;
+  const r = Math.min(Math.max(1, Math.round(rank)), total);
+  if (r === total) return 30;
+  // Rank r means you passed rivals r..10 (by board position), i.e. beat the ceiling of position r.
+  return RIVALS[r - 1].cap + 4;
+}
+
+/** Preview: a rivals climb from `from` to `to`. */
+export function rivalDemoChange(from: number, to: number, myName: string, language: 'vi' | 'en' = 'vi'): RankChange | null {
+  const total = RIVALS.length + 1;
+  const f = Math.min(Math.max(2, from), total);
+  const t = Math.min(Math.max(1, to), f - 1);
+  return rivalRankChange(rivalMinutesForRank(f), rivalMinutesForRank(t), myName, language);
+}
+
+/* ---------------------------------------------------------------------------------------------- */
 /* Demo data (dev preview only)                                                                    */
 /* ---------------------------------------------------------------------------------------------- */
 
@@ -128,9 +254,9 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-/** Deterministic fake friends: same week -> same board, so reloads don't reshuffle ranks. */
+/** Deterministic fake friends: same day -> same board, so reloads don't reshuffle ranks. */
 export const demoFriendsSource: FriendsSource = {
-  weeklyFriends(weekStart: string) {
+  dailyFriends(weekStart: string, _myMinutes = 0) {
     const seed = hash(weekStart);
     return DEMO_NAMES.map((name, i) => {
       const h = hash(`${weekStart}:${name}`);
@@ -143,7 +269,7 @@ export const demoFriendsSource: FriendsSource = {
 
 /** Builds a demo board where you sit exactly at `from` and a session moves you to `to`. */
 export function demoRankChange(from: number, to: number, myName: string, weekStart = '2026-11-30'): RankChange | null {
-  const friends = demoFriendsSource.weeklyFriends(weekStart);
+  const friends = demoFriendsSource.dailyFriends(weekStart, 0);
   const sorted = sortStandings(friends);
   const total = sorted.length + 1;
   const f = Math.min(Math.max(2, from), total);
@@ -152,4 +278,21 @@ export function demoRankChange(from: number, to: number, myName: string, weekSta
   const before = sorted[f - 2].minutes - 3;
   const after = sorted[t - 1].minutes + 4;
   return computeRankChange(friends, before, after, myName);
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/* Display helpers                                                                                 */
+/* ---------------------------------------------------------------------------------------------- */
+
+export function initials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+
+export function formatFocusMinutes(min: number, en: boolean) {
+  const v = Math.max(0, Math.round(min));
+  const h = Math.floor(v / 60);
+  const m = v % 60;
+  if (!h) return en ? `${m}m` : `${m}p`;
+  return en ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}g ${String(m).padStart(2, '0')}p`;
 }

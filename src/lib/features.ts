@@ -7,14 +7,14 @@
  * Developer preview (dev server only, never in a packaged build):
  *   localStorage.setItem('lockin:ff:<flag>', '1')   then reload
  */
-export const FEATURES = {
+export const FEATURES: Record<'friendsLeaderboard', boolean> = {
   /**
-   * v1.1 — Friends leaderboard + "rank slam" animation after a focus session.
-   * Hidden until LockIn has accounts and a backend that returns real friends' weekly focus.
-   * Spec, hand-off notes and the switch-on checklist: docs/v1.1-friends-leaderboard.md
+   * Weekly leaderboard + "rank slam" animation after a focus session.
+   * On: the board is filled by 10 built-in rivals until accounts exist (v1.1 swaps in real
+   * friends). Spec and hand-off notes: docs/v1.1-friends-leaderboard.md
    */
-  friendsLeaderboard: false,
-} as const;
+  friendsLeaderboard: true,
+};
 
 export type FeatureName = keyof typeof FEATURES;
 
