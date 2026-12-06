@@ -29,7 +29,6 @@ import {
   Shield,
   ShieldCheck,
   Shrink,
-  Sparkles,
   Square,
   Target,
   Timer,
@@ -54,7 +53,6 @@ import {
   getActiveFocusSession,
   resolvePresetDurations,
 } from '../lib/focus';
-import { computeDailyAverageQuality } from '../lib/focus-quality';
 import { getDistractionCopy, type FocusGuardAlert } from '../lib/focus-guard';
 import { formatDuration, formatGoal, getStrings } from '../lib/i18n';
 import { getPostureCopy, type PostureAlert } from '../lib/posture';
@@ -434,9 +432,6 @@ function FocusRoomImpl({
       ? state.plan.items.find((i) => i.id === selectedTaskId)
       : undefined;
 
-  const completedTodaySessions = state.focus.sessions.filter(
-    (sess) => sess.completedFocusDay === todayKey
-  );
   const completedSessionsToday = countTodayCompletedSessions(
     state.focus.sessions,
     todayKey
@@ -444,7 +439,6 @@ function FocusRoomImpl({
 
   const goalSec = Math.max(60, state.focus.goalMinutes * 60);
   const goalPct = Math.min(100, Math.round((liveFocusSec / goalSec) * 100));
-  const avgQualityToday = computeDailyAverageQuality(state.focus.dailyQuality?.[todayKey]);
 
   const etaStr =
     isRunning && activeSession
@@ -711,12 +705,6 @@ function FocusRoomImpl({
       ? `${resolved.focusMinutes}m focus · ${resolved.breakMinutes}m break`
       : `${resolved.focusMinutes} phút tập trung · ${resolved.breakMinutes} phút nghỉ`;
 
-  const phaseCueText = isBreak
-    ? s.focus.breakCue
-    : isRunning
-      ? s.focus.focusCueActive
-      : s.focus.focusCueIdle;
-
   // Deep-focus scene: a calm night look while a session is live (running / paused / break).
   const scene: 'running' | 'paused' | 'break' | 'off' = !activeSession
     ? 'off'
@@ -844,7 +832,8 @@ function FocusRoomImpl({
         </div>
 
         <div className="focus-room-topbar-actions">
-          <ExamToggle on={Boolean(state.rewards?.exam)} onToggle={onToggleExam} language={lang} />
+          {/* The title bar already has the Exam switch; fullscreen hides the title bar. */}
+          {immersive && <ExamToggle on={Boolean(state.rewards?.exam)} onToggle={onToggleExam} language={lang} />}
           {immersive && onExitImmersive && (
             <button
               type="button"
@@ -1007,35 +996,36 @@ function FocusRoomImpl({
             </div>
           </div>
 
-          <div className="focus-presets-row" role="group" aria-label={s.focus.presetLabel}>
-            {(['25/5', '50/10', '90/15', 'custom'] as FocusPresetKey[]).map((key) => {
-              const isSelected = preset === key;
-              const label =
-                key === 'custom'
-                  ? s.focus.presetCustom
-                  : lang === 'en'
-                    ? `${FOCUS_PRESETS[key].focusMinutes} / ${FOCUS_PRESETS[key].breakMinutes}m`
-                    : FOCUS_PRESETS[key].label;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  disabled={Boolean(activeSession)}
-                  className={`preset-chip${isSelected ? ' is-active' : ''}`}
-                  onClick={() => onUpdateSettings({ focusPreset: key })}
-                >
-                  {isSelected && (
-                    <motion.span
-                      layoutId="focus-preset-active"
-                      className="preset-chip-bg"
-                      transition={prefersReduced ? { duration: 0.01 } : LAYOUT_SPRING}
-                    />
-                  )}
-                  <span className="preset-chip-label">{label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {!activeSession && (
+            <div className="focus-presets-row" role="group" aria-label={s.focus.presetLabel}>
+              {(['25/5', '50/10', '90/15', 'custom'] as FocusPresetKey[]).map((key) => {
+                const isSelected = preset === key;
+                const label =
+                  key === 'custom'
+                    ? s.focus.presetCustom
+                    : lang === 'en'
+                      ? `${FOCUS_PRESETS[key].focusMinutes} / ${FOCUS_PRESETS[key].breakMinutes}m`
+                      : FOCUS_PRESETS[key].label;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`preset-chip${isSelected ? ' is-active' : ''}`}
+                    onClick={() => onUpdateSettings({ focusPreset: key })}
+                  >
+                    {isSelected && (
+                      <motion.span
+                        layoutId="focus-preset-active"
+                        className="preset-chip-bg"
+                        transition={prefersReduced ? { duration: 0.01 } : LAYOUT_SPRING}
+                      />
+                    )}
+                    <span className="preset-chip-label">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <AnimatePresence initial={false}>
             {preset === 'custom' && !activeSession && (
@@ -1198,6 +1188,7 @@ function FocusRoomImpl({
                   type="button"
                   className="btn btn-primary focus-main-btn"
                   data-testid="focus-start-btn"
+                  title={s.focus.shortcutHint}
                   onClick={() => {
                     ensureAudio();
                     onStart(preset, selectedTaskId || undefined);
@@ -1287,7 +1278,6 @@ function FocusRoomImpl({
             </motion.div>
           </AnimatePresence>
 
-          <p className="focus-shortcut-hint">{s.focus.shortcutHint}</p>
         </div>
 
         <div className="focus-room-right">
@@ -1329,42 +1319,6 @@ function FocusRoomImpl({
               </div>
             </div>
 
-            <div className="focus-blocks-strip" aria-label={s.focus.sessionsToday(completedSessionsToday)}>
-              {completedTodaySessions.length === 0 && !isRunning && !isPaused ? (
-                <span className="focus-blocks-empty">{s.focus.todaySessionsEmpty}</span>
-              ) : (
-                <>
-                  {completedTodaySessions.map((sess) => (
-                    <span
-                      key={sess.id}
-                      className="focus-block-pill tabular-nums"
-                      title={
-                        sess.quality
-                          ? `${formatGoal(sess.focusMinutes, lang)} · ${sess.quality.score}%`
-                          : formatGoal(sess.focusMinutes, lang)
-                      }
-                    >
-                      {sess.focusMinutes}{lang === 'en' ? 'm' : 'p'}
-                    </span>
-                  ))}
-                  {(isRunning || isPaused) && !isBreak && (
-                    <span className="focus-block-pill is-live tabular-nums">
-                      {activeSession?.focusMinutes ?? resolved.focusMinutes}{lang === 'en' ? 'm' : 'p'}…
-                    </span>
-                  )}
-                  {avgQualityToday !== null && (
-                    <span className="focus-rhythm-quality tabular-nums">
-                      {s.focus.todayAvgQuality(avgQualityToday)}
-                    </span>
-                  )}
-                </>
-              )}
-            </div>
-
-            <div className={`focus-phase-cue${isBreak ? ' is-break' : ''}`}>
-              <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
-              <span>{phaseCueText}</span>
-            </div>
           </div>
 
           <LeisureFundCard

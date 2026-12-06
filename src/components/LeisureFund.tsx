@@ -17,7 +17,6 @@ import {
   LEISURE_MIN_DAY_FOCUS_SEC,
   leisureRemainingMs,
   nextGoalBonus,
-  summarizeLeisureDay,
   type LeisureEntry,
   type LeisureState,
 } from '../lib/leisure';
@@ -32,25 +31,12 @@ function copy(lang: AppLanguage) {
   const en = lang === 'en';
   return {
     title: en ? 'Leisure bank' : 'Quỹ giải trí',
-    available: en ? 'ready to spend' : 'sẵn sàng để dùng',
-    empty: en ? 'Finish a focus session to earn its break here.' : 'Xong một phiên Focus là phút nghỉ của phiên vào đây.',
-    today: (earned: string, spent: string | null) =>
-      en
-        ? `Today +${earned} earned${spent ? ` · −${spent} used` : ''}`
-        : `Hôm nay +${earned} nhận${spent ? ` · −${spent} đã dùng` : ''}`,
-    goalTitle: en ? 'Daily goal bonus' : 'Thưởng mục tiêu ngày',
-    goalRule: en ? 'From 2h of focus a day' : 'Áp dụng khi focus từ 2 giờ/ngày',
-    goalX1: en ? 'Goal' : 'Mục tiêu',
-    goalX2: en ? '2× goal' : 'x2 mục tiêu',
-    totalReward: (v: string) => (en ? `${v} total` : `tổng ${v}`),
     need: (need: string, reward: string) => (en ? `${need} more focus for +${reward}` : `Focus thêm ${need} để nhận +${reward}`),
     allBonus: en ? 'All bonuses collected today' : 'Đã nhận đủ thưởng hôm nay',
     withdraw: en ? 'Take out' : 'Rút ra',
     all: en ? 'All' : 'Tất cả',
     start: (v: string) => (en ? `Start ${v} of fun` : `Giải trí ${v}`),
     blocked: en ? 'Available after the current session.' : 'Dùng được sau khi xong phiên hiện tại.',
-    running: en ? 'Leisure time' : 'Đang giải trí',
-    endsAt: (t: string) => (en ? `ends ${t}` : `hết lúc ${t}`),
     extend: (v: string) => (en ? `+${v}` : `+${v}`),
     stop: en ? 'Stop & bank the rest' : 'Dừng, cất lại phần còn',
     history: en ? 'History' : 'Lịch sử',
@@ -112,6 +98,20 @@ function LeisureFundCardImpl({
   // Under a minute (an early stop, a refund) show seconds instead of a misleading "0p".
   const fmt = (sec: number) =>
     sec > 0 && sec < 60 ? (language === 'en' ? `${Math.round(sec)}s` : `${Math.round(sec)} giây`) : formatDuration(sec, language);
+  // Plain words for the big numbers ("0 min", "1 h 30 min"): "0m" read like "Om".
+  const clock = (sec: number, short = false) => {
+    const en = language === 'en';
+    if (sec > 0 && sec < 60) return en ? `${Math.round(sec)} sec` : `${Math.round(sec)} giây`;
+    const total = Math.floor(sec / 60);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    if (short) {
+      if (!h) return en ? `${m} min` : `${m} phút`;
+      return en ? `${h}h${m ? ` ${m}` : ''}` : `${h}g${m ? String(m).padStart(2, '0') : ''}`;
+    }
+    if (!h) return en ? `${m} min` : `${m} phút`;
+    return en ? `${h} h${m ? ` ${m} min` : ''}` : `${h} giờ${m ? ` ${m} phút` : ''}`;
+  };
   const balance = leisure?.balanceSec ?? 0;
   const run = leisure?.run ?? null;
   const remainingMs = leisureRemainingMs(leisure, now);
@@ -124,7 +124,6 @@ function LeisureFundCardImpl({
   // A chip larger than the balance falls back to "all" so the label always matches what is taken out.
   const pick = pickMin !== 'all' && pickMin * 60 > balance ? 'all' : pickMin;
   const pickSec = pick === 'all' ? balance : pick * 60;
-  const day = leisure ? summarizeLeisureDay(leisure, todayKey) : { earnedSec: 0, spentSec: 0 };
   const next = leisure
     ? nextGoalBonus(leisure, todayKey, daySec, goalMinutes)
     : nextGoalBonus({ balanceSec: 0, history: [], goalTier: {}, run: null }, todayKey, daySec, goalMinutes);
@@ -141,7 +140,6 @@ function LeisureFundCardImpl({
 
   const runTotalMs = run ? Math.max(1, run.sec * 1000) : 1;
   const runPct = run ? Math.max(0, Math.min(100, (remainingMs / runTotalMs) * 100)) : 0;
-  const endsAtText = run ? formatHm(getZonedParts(run.endsAt, tz)) : '';
 
   const history = leisure?.history ?? [];
   const shown = history.slice(0, historyLimit);
@@ -168,20 +166,14 @@ function LeisureFundCardImpl({
           {isRunning ? <Gamepad2 size={16} strokeWidth={2} /> : <PiggyBank size={16} strokeWidth={2} />}
         </span>
         <h3 className="focus-today-heading">{c.title}</h3>
-        {(day.earnedSec > 0 || day.spentSec > 0) && (
-          <span className="leisure-today tabular-nums">
-            {c.today(fmt(day.earnedSec), day.spentSec >= 60 ? fmt(day.spentSec) : null)}
-          </span>
-        )}
+        <strong className="leisure-balance-val tabular-nums" data-testid="leisure-balance">
+          {clock(balance)}
+        </strong>
       </header>
 
       <AnimatePresence mode="wait" initial={false}>
         {isRunning && run ? (
           <motion.div key="run" className="leisure-run" {...fade}>
-            <div className="leisure-run-top">
-              <span className="leisure-run-label">{c.running}</span>
-              <span className="leisure-run-ends tabular-nums">{c.endsAt(endsAtText)}</span>
-            </div>
             <time className="leisure-run-clock tabular-nums" data-testid="leisure-countdown">
               {formatCountdown(remainingMs)}
             </time>
@@ -197,7 +189,7 @@ function LeisureFundCardImpl({
                   onClick={() => onExtend(m * 60)}
                 >
                   <Plus size={13} strokeWidth={2.2} aria-hidden="true" />
-                  <span>{fmt(Math.max(60, Math.min(balance, m * 60)))}</span>
+                  <span>{clock(Math.max(60, Math.min(balance, m * 60)), true)}</span>
                 </button>
               ))}
               <button type="button" className="btn btn-ghost btn-sm leisure-stop" onClick={onStop} data-testid="leisure-stop">
@@ -205,19 +197,9 @@ function LeisureFundCardImpl({
                 <span>{c.stop}</span>
               </button>
             </div>
-            <p className="leisure-balance-line tabular-nums">
-              {c.title}: <strong>{fmt(balance)}</strong>
-            </p>
           </motion.div>
         ) : (
           <motion.div key="idle" className="leisure-idle" {...fade}>
-            <div className="leisure-balance">
-              <strong className="leisure-balance-val tabular-nums" data-testid="leisure-balance">
-                {fmt(balance)}
-              </strong>
-              <span className="leisure-balance-sub">{balance > 0 ? c.available : c.empty}</span>
-            </div>
-
             {balance > 0 && (
               <div className="leisure-withdraw">
                 <div className="leisure-chips" role="radiogroup" aria-label={c.withdraw}>
@@ -250,46 +232,41 @@ function LeisureFundCardImpl({
                   className="btn btn-primary btn-sm leisure-start"
                   data-testid="leisure-start"
                   disabled={blocked || pickSec <= 0}
+                  title={blocked ? c.blocked : undefined}
                   onClick={() => onStart(pickSec)}
                 >
                   <Play size={13} strokeWidth={2.3} aria-hidden="true" />
-                  <span>{c.start(fmt(pickSec))}</span>
+                  <span>{c.start(clock(pickSec))}</span>
                 </button>
-                {blocked && <p className="leisure-hint">{c.blocked}</p>}
               </div>
             )}
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="leisure-goal" data-testid="leisure-goal">
-        <div className="leisure-goal-head">
-          <span className="leisure-goal-title">{c.goalTitle}</span>
-          <span className="leisure-goal-rule">{c.goalRule}</span>
+      <div
+        className="leisure-goal"
+        data-testid="leisure-goal"
+        data-tier={tier}
+        role="img"
+        aria-label={next ? c.need(clock(next.needSec), clock(next.rewardSec)) : c.allBonus}
+      >
+        <div className="leisure-goal-track">
+          <motion.span
+            className="leisure-goal-fill"
+            initial={false}
+            animate={{ scaleX: fillPct / 100 }}
+            transition={prefersReduced ? { duration: 0.01 } : { duration: 0.6, ease: MOTION_EASE }}
+          />
         </div>
-        <div className="leisure-goal-track" aria-hidden="true">
-          <span className="leisure-goal-fill" style={{ width: `${fillPct}%` }} />
-          {!x1Merged && (
-            <span className={`leisure-goal-mark${tier >= 1 ? ' is-got' : ''}`} style={{ left: `${x1Pct}%` }} />
-          )}
-          <span className={`leisure-goal-mark is-end${tier >= 2 ? ' is-got' : ''}`} style={{ left: '100%' }} />
-        </div>
-        <div className="leisure-goal-legend tabular-nums">
-          {!x1Merged && (
-            <span className={tier >= 1 ? 'is-got' : undefined}>
-              {c.goalX1} {formatGoal(Math.round(x1At / 60), language)} · +{fmt(GOAL_BONUS_TOTAL_SEC[1])}
-            </span>
-          )}
-          <span className={tier >= 2 ? 'is-got' : undefined}>
-            {c.goalX2} {formatGoal(Math.round(x2At / 60), language)} · +
-            {x1Merged
-              ? fmt(GOAL_BONUS_TOTAL_SEC[2])
-              : `${fmt(GOAL_BONUS_TOTAL_SEC[2] - GOAL_BONUS_TOTAL_SEC[1])} (${c.totalReward(fmt(GOAL_BONUS_TOTAL_SEC[2]))})`}
+        {!x1Merged && (
+          <span className={`leisure-goal-mark${tier >= 1 ? ' is-got' : ''}`} style={{ left: `${x1Pct}%` }}>
+            +{clock(GOAL_BONUS_TOTAL_SEC[1], true)}
           </span>
-        </div>
-        <p className="leisure-goal-next tabular-nums">
-          {next ? c.need(fmt(next.needSec), fmt(next.rewardSec)) : c.allBonus}
-        </p>
+        )}
+        <span className={`leisure-goal-mark is-end${tier >= 2 ? ' is-got' : ''}`} style={{ left: '100%' }}>
+          +{clock(x1Merged ? GOAL_BONUS_TOTAL_SEC[2] : GOAL_BONUS_TOTAL_SEC[2] - GOAL_BONUS_TOTAL_SEC[1], true)}
+        </span>
       </div>
 
       <div className="leisure-history">
