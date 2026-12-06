@@ -2575,6 +2575,8 @@ export function App() {
         onOpenRank={openRankView}
         logoMood={appLogoState.mood}
         logoTooltip={appLogoState.tooltip}
+        profileAvatar={state.settings.profileAvatar}
+        profileName={state.settings.profileName}
         leisureRemainingMs={leisureRun ? Math.max(0, leisureRun.endsAt - now) : 0}
       />
 

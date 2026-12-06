@@ -40,6 +40,8 @@ interface TitleBarProps {
   onOpenRank?: () => void;
   logoMood?: AppLogoMood;
   logoTooltip?: string;
+  profileAvatar?: string | null;
+  profileName?: string;
 }
 
 const DEFAULT_TZ: TzSetting = { mode: 'auto' };
@@ -100,6 +102,8 @@ function TitleBarImpl({
   onOpenRank,
   logoMood = 'neutral',
   logoTooltip,
+  profileAvatar,
+  profileName,
   leisureRemainingMs = 0,
 }: TitleBarProps) {
   const prefersReduced = useReducedMotion();
@@ -230,12 +234,17 @@ function TitleBarImpl({
             data-rank-intensity={rankEffectIntensity}
             onClick={onOpenRank}
             aria-label={`${s.nav.rank}: ${rankLabel ?? rankId}`}
-            title={
-              lifetimeHours !== undefined
-                ? `${rankLabel ?? rankId} · ${lifetimeHours}h`
-                : rankLabel ?? rankId
-            }
+            title={[
+              profileName?.trim(),
+              rankLabel ?? rankId,
+              lifetimeHours !== undefined ? `${lifetimeHours}h` : undefined,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           >
+            {profileAvatar && (
+              <img src={profileAvatar} alt="" className="titlebar-user-avatar" aria-hidden="true" />
+            )}
             <RankBadge rankId={rankId} size={18} compact intensity={rankEffectIntensity} />
             <span className="titlebar-rank-label">{rankLabel ?? rankId}</span>
           </button>

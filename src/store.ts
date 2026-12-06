@@ -5,6 +5,7 @@ import {
   isRepetitionColumn,
 } from './columns';
 import { focusElapsedSeconds, resolvePresetDurations } from './lib/focus';
+import { sanitizeAvatarDataUrl, sanitizeProfileName } from './lib/avatar';
 import {
   creditSession,
   extendLeisure,
@@ -270,6 +271,14 @@ export function mergeSettingsWithDefaults(
       partial.previousSceneSnapshot !== undefined
         ? partial.previousSceneSnapshot
         : base.previousSceneSnapshot,
+    profileName:
+      partial.profileName !== undefined
+        ? sanitizeProfileName(partial.profileName)
+        : sanitizeProfileName(base.profileName),
+    profileAvatar:
+      partial.profileAvatar !== undefined
+        ? sanitizeAvatarDataUrl(partial.profileAvatar)
+        : sanitizeAvatarDataUrl(base.profileAvatar),
   };
 
   if (options?.migrateLegacyFocusGuard && partial.focusGuardVersion !== 2) {
@@ -343,6 +352,8 @@ export function createDefaultSettings(language: AppLanguage = 'en'): Settings {
     postureGuardEnabled: false,
     postureThresholdSec: 45,
     sessionKickoffVoice: true,
+    profileName: '',
+    profileAvatar: null,
   };
 }
 

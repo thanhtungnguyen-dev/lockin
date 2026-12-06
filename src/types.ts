@@ -263,6 +263,10 @@ export interface Settings {
   postureThresholdSec: number;
   /** Phát giọng nói khởi động ngắn khi bắt đầu phiên Focus. */
   sessionKickoffVoice: boolean;
+  /** Optional custom display name for the user's account profile. */
+  profileName?: string;
+  /** Optional compact base64 data URL (<= 220 KB) for the user's custom account avatar. */
+  profileAvatar?: string | null;
 }
 
 export interface FocusSessionQuality {

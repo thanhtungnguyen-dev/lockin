@@ -1,0 +1,243 @@
+/* LockIn v1.2 — Categorized Settings Studio & Custom Account Avatar */
+
+.settings-studio {
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.settings-sidebar {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radius-card);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  contain: layout style;
+}
+
+.settings-tab-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 13.5px/1.3 inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.settings-tab-btn:hover {
+  color: var(--text-primary);
+  background: var(--surface-sunken);
+}
+
+.settings-tab-btn.is-active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.settings-tab-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-tab-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklch, var(--accent-primary) 14%, transparent);
+  border: 1px solid color-mix(in oklch, var(--accent-primary) 28%, transparent);
+  z-index: 0;
+}
+
+.settings-tab-icon,
+.settings-tab-label {
+  position: relative;
+  z-index: 1;
+}
+
+.settings-panel-stage {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overscroll-behavior: contain;
+}
+
+.settings-panel-group {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* ---------- Account Profile & Avatar Card ---------- */
+.settings-profile-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  padding: 6px 0 4px;
+}
+
+.settings-avatar-trigger {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  padding: 0;
+  border: 2px solid color-mix(in oklch, var(--accent-primary) 35%, var(--border-subtle));
+  border-radius: 50%;
+  background: var(--surface-sunken);
+  overflow: hidden;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+}
+
+.settings-avatar-trigger:hover {
+  transform: scale(1.03);
+  border-color: var(--accent-primary);
+}
+
+.settings-avatar-trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.settings-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.settings-avatar-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: oklch(14% 0.02 260 / 0.56);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.settings-avatar-trigger:hover .settings-avatar-overlay,
+.settings-avatar-trigger:focus-visible .settings-avatar-overlay {
+  opacity: 1;
+}
+
+.settings-profile-fields {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-name-input {
+  width: 100%;
+  max-width: 320px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-sunken);
+  color: var(--text-primary);
+  font: 500 14px/1.4 inherit;
+}
+
+.settings-name-input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- TitleBar User Avatar & Focus Guard Toggle ---------- */
+.titlebar-user-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid color-mix(in oklch, currentColor 25%, transparent);
+  flex-shrink: 0;
+}
+
+button.focus-guard-pill {
+  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+  font: inherit;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+}
+
+button.focus-guard-pill:hover {
+  transform: translateY(-1px);
+}
+
+button.focus-guard-pill:active {
+  transform: scale(0.97);
+}
+
+button.focus-guard-pill:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+:root[data-has-bg='true'] .settings-sidebar,
+:root[data-glass-preset]:not([data-glass-preset='original']) .settings-sidebar {
+  background-color: var(--glass-surface);
+  background-image: var(--glass-sheen, none);
+  backdrop-filter: blur(var(--glass-blur, 14px)) saturate(var(--glass-saturate, 1.45));
+  border-color: var(--glass-border);
+}
+
+@media (max-width: 860px) {
+  .settings-studio {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .settings-sidebar {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .settings-sidebar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .settings-tab-btn {
+    width: auto;
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-tab-btn,
+  .settings-avatar-trigger,
+  .settings-avatar-overlay,
+  button.focus-guard-pill {
+    transition: none;
+    transform: none;
+  }
+}

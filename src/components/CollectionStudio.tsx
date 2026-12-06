@@ -575,6 +575,9 @@ export function CollectionStudio({
                   <stop offset="0%" stopColor="#ff9f6e" stopOpacity="0.24" />
                   <stop offset="100%" stopColor="#16293a" stopOpacity="0" />
                 </radialGradient>
+                <clipPath id={`${uid}-avatar-clip`}>
+                  <circle cx="180" cy="138" r="52" />
+                </clipPath>
               </defs>
               <rect width="360" height="392" rx="23" fill={`url(#${uid}-sky)`} />
               <rect width="360" height="392" rx="23" fill={`url(#${uid}-aura)`} />
@@ -589,7 +592,18 @@ export function CollectionStudio({
                   LOCKIN · STUDY PASSPORT
                 </text>
                 <circle cx="180" cy="138" r="52" fill="#ffa978" />
-                <g transform="translate(128 92)">
+                {state.settings.profileAvatar ? (
+                  <image
+                    href={state.settings.profileAvatar}
+                    x="128"
+                    y="86"
+                    width="104"
+                    height="104"
+                    preserveAspectRatio="xMidYMid slice"
+                    clipPath={`url(#${uid}-avatar-clip)`}
+                  />
+                ) : (
+                  <g transform="translate(128 92)">
                   <PetAccessory skin={pet?.id} layer="back" />
                   <path
                     d="M22 43 17 13q0-5 5-4c10 2 20 9 24 15l9 1C62 16 69 10 79 8q5-1 5 5l-3 30c9 14 0 28-13 32-10 4-29 4-39-1C16 69 12 56 22 43Z"
@@ -640,6 +654,7 @@ export function CollectionStudio({
                   </g>
                   <PetAccessory skin={pet?.id} layer="front" />
                 </g>
+                )}
                 <svg
                   x="110"
                   y="68"
@@ -661,7 +676,7 @@ export function CollectionStudio({
                   🔥 {streak} · {r.xp} XP
                 </text>
                 <text x="180" y="352" fontSize="13" opacity="0.82">
-                  Mochi · Lv {1 + Math.floor(r.xp / 250)}
+                  {state.settings.profileName?.trim() || 'Mochi'} · Lv {1 + Math.floor(r.xp / 250)}
                 </text>
               </g>
             </svg>

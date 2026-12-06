@@ -1,8 +1,8 @@
 import { REVIEW_CAP_OPTIONS } from '../lib/review-cap';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import {
-  Award,
   Bell,
+  Camera,
   ChevronDown,
   Clock,
   Database,
@@ -14,10 +14,12 @@ import {
   Monitor,
   Palette,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Timer,
   Upload,
+  User,
   Volume2,
   Waves,
   Zap,
@@ -60,15 +62,18 @@ import { StudyScenesPanel } from './StudyScenesPanel';
 import { MOTION_EASE, MOTION_SPRING } from '../motion';
 import { ToggleSwitch } from './ToggleSwitch';
 import { VisualEffectsSettings } from './VisualEffectsSettings';
+import { processAvatarFile, sanitizeProfileName } from '../lib/avatar';
+import { getAppLogoAssetUrl } from '../lib/app-logo-mood';
 import type {
   AppState,
   FocusPresetKey,
   ImportableState,
   PerformanceProfile,
-  RankEffectIntensity,
   Settings,
   StudyProfileId,
 } from '../types';
+
+type SettingsCategory = 'account' | 'background' | 'effects' | 'focus' | 'notifications' | 'data';
 
 interface SettingsViewProps {
   state: AppState;
@@ -123,7 +128,7 @@ export const SettingsView = memo(function SettingsView({
   onImportState,
   onExportBackup,
   onBulkAddCards,
-  onOpenRank,
+  onOpenRank: _onOpenRank,
 }: SettingsViewProps) {
   const prefersReduced = useReducedMotion();
   const [confirmReset, setConfirmReset] = useState(false);
@@ -136,8 +141,12 @@ export const SettingsView = memo(function SettingsView({
   const [startupStatus, setStartupStatus] = useState<StartupStatusResult | null>(null);
   const [bulkText, setBulkText] = useState('');
   const [bulkImportedCount, setBulkImportedCount] = useState<number | null>(null);
+  const [activeCategory, setActiveCategory] = useState<SettingsCategory>('account');
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bulkFileInputRef = useRef<HTMLInputElement>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const { settings } = state;
   const lang: AppLanguage = settings.language ?? 'vi';
@@ -292,6 +301,49 @@ export const SettingsView = memo(function SettingsView({
         ? s.settings.notifyPermDenied
         : s.settings.notifyPermPrompt;
 
+  const handleAvatarUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarError(null);
+    setAvatarBusy(true);
+    try {
+      const dataUrl = await processAvatarFile(file, 256);
+      onUpdateSettings({ profileAvatar: dataUrl });
+    } catch {
+      setAvatarError(
+        lang === 'en'
+          ? 'Please pick a valid PNG, JPG, WebP, or GIF image.'
+          : 'Vui lòng chọn ảnh PNG, JPG, WebP hoặc GIF hợp lệ.'
+      );
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const categories = useMemo(
+    () => [
+      { id: 'account' as const, label: lang === 'en' ? 'Account' : 'Tài khoản', Icon: User },
+      { id: 'background' as const, label: lang === 'en' ? 'Background' : 'Nền & Kính', Icon: Palette },
+      { id: 'effects' as const, label: lang === 'en' ? 'Effects' : 'Hiệu ứng', Icon: Sparkles },
+      { id: 'focus' as const, label: lang === 'en' ? 'Focus & Audio' : 'Tập trung & Âm thanh', Icon: Timer },
+      { id: 'notifications' as const, label: lang === 'en' ? 'Notifications' : 'Thông báo & Giờ', Icon: Bell },
+      { id: 'data' as const, label: lang === 'en' ? 'Data' : 'Dữ liệu', Icon: Database },
+    ],
+    [lang]
+  );
+
+  const panelMotion = prefersReduced
+    ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.12 } }
+    : {
+        initial: { opacity: 0, y: 8 },
+        animate: { opacity: 1, y: 0 },
+        exit: { opacity: 0, y: -6 },
+        transition: { duration: 0.18, ease: MOTION_EASE },
+      };
+
+  const defaultAvatarUrl = getAppLogoAssetUrl('neutral');
+
   return (
     <div className="settings-page">
       <div className="settings-container">
@@ -300,29 +352,66 @@ export const SettingsView = memo(function SettingsView({
           <p>{s.settings.subtitle}</p>
         </header>
 
-        {/* Appearance Studio (Theme, Background & Glass) */}
-        <section
-          className="settings-card"
-          aria-labelledby="sec-appearance"
-          data-testid="settings-appearance-card"
-        >
-          <div className="settings-card-head">
-            <Palette size={17} strokeWidth={2} aria-hidden="true" />
-            <h3 id="sec-appearance">{s.appearance.themeLabel}</h3>
-          </div>
-          <AppearanceStudio
-            themeMode={settings.themeMode}
-            background={settings.background}
-            glass={settings.glass}
-            resolvedTheme={resolvedTheme}
-            language={lang}
-            onUpdateSettings={onUpdateSettings}
-          />
-        </section>
+        <div className="settings-studio">
+          <nav
+            className="settings-sidebar"
+            role="tablist"
+            aria-label={s.settings.title}
+          >
+            {categories.map(({ id, label, Icon }) => {
+              const active = activeCategory === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`settings-tab-${id}`}
+                  className={`settings-tab-btn${active ? ' is-active' : ''}`}
+                  onClick={() => setActiveCategory(id)}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="settings-active-pill"
+                      className="settings-tab-pill"
+                      transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <Icon size={16} strokeWidth={2} className="settings-tab-icon" aria-hidden="true" />
+                  <span className="settings-tab-label">{label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-        {/* Study Scenes */}
-        <section
-          className="settings-card"
+          <div className="settings-panel-stage">
+            <AnimatePresence mode="wait" initial={false}>
+              {activeCategory === 'background' && (
+                <motion.div key="background" className="settings-panel-group" {...panelMotion}>
+                  {/* Appearance Studio (Theme, Background & Glass) */}
+                  <section
+                    className="settings-card"
+                    aria-labelledby="sec-appearance"
+                    data-testid="settings-appearance-card"
+                  >
+                    <div className="settings-card-head">
+                      <Palette size={17} strokeWidth={2} aria-hidden="true" />
+                      <h3 id="sec-appearance">{s.appearance.themeLabel}</h3>
+                    </div>
+                    <AppearanceStudio
+                      themeMode={settings.themeMode}
+                      background={settings.background}
+                      glass={settings.glass}
+                      resolvedTheme={resolvedTheme}
+                      language={lang}
+                      onUpdateSettings={onUpdateSettings}
+                    />
+                  </section>
+
+                  {/* Study Scenes */}
+                  <section
+                    className="settings-card"
           aria-labelledby="sec-study-scenes"
           data-testid="settings-study-scenes-card"
         >
@@ -361,9 +450,15 @@ export const SettingsView = memo(function SettingsView({
             }
           />
         </section>
+                </motion.div>
+              )}
 
-        {/* Performance Profiles */}
-        <section
+              {activeCategory === 'effects' && (
+                <motion.div key="effects" className="settings-panel-group" {...panelMotion}>
+                  <VisualEffectsSettings settings={settings} lang={lang} onUpdateSettings={onUpdateSettings} />
+
+                  {/* Performance Profiles */}
+                  <section
           className="settings-card"
           aria-labelledby="sec-performance"
           data-testid="settings-performance-card"
@@ -397,10 +492,90 @@ export const SettingsView = memo(function SettingsView({
             })}
           </div>
         </section>
+                </motion.div>
+              )}
 
+              {activeCategory === 'account' && (
+                <motion.div key="account" className="settings-panel-group" {...panelMotion}>
+                  <section className="settings-card" aria-labelledby="sec-profile">
+                    <div className="settings-card-head">
+                      <User size={17} strokeWidth={2} aria-hidden="true" />
+                      <h3 id="sec-profile">{lang === 'en' ? 'Account profile' : 'Hồ sơ tài khoản'}</h3>
+                    </div>
+                    <div className="settings-profile-card">
+                      <button
+                        type="button"
+                        className="settings-avatar-trigger"
+                        data-testid="avatar-upload-trigger"
+                        onClick={() => avatarInputRef.current?.click()}
+                        aria-label={lang === 'en' ? 'Upload account avatar' : 'Đổi ảnh đại diện'}
+                      >
+                        <img
+                          src={settings.profileAvatar || defaultAvatarUrl}
+                          alt={settings.profileName || 'LockIn'}
+                          className="settings-avatar-img"
+                        />
+                        <span className="settings-avatar-overlay" aria-hidden="true">
+                          <Camera size={20} strokeWidth={2} />
+                        </span>
+                      </button>
+                      <input
+                        ref={avatarInputRef}
+                        type="file"
+                        className="sr-only"
+                        data-testid="avatar-upload-input"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        onChange={handleAvatarUpload}
+                      />
+                      <div className="settings-profile-fields">
+                        <label htmlFor="profile-name-input" className="settings-label">
+                          {lang === 'en' ? 'Display name' : 'Tên hiển thị'}
+                        </label>
+                        <input
+                          id="profile-name-input"
+                          type="text"
+                          className="settings-name-input"
+                          maxLength={40}
+                          placeholder={lang === 'en' ? 'Your name (optional)' : 'Tên của bạn (tùy chọn)'}
+                          value={settings.profileName ?? ''}
+                          onChange={(e) => onUpdateSettings({ profileName: sanitizeProfileName(e.target.value) })}
+                        />
+                        <div className="settings-profile-actions">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            disabled={avatarBusy}
+                            onClick={() => avatarInputRef.current?.click()}
+                          >
+                            <Upload size={14} strokeWidth={2} aria-hidden="true" />
+                            <span>
+                              {avatarBusy
+                                ? lang === 'en'
+                                  ? 'Processing…'
+                                  : 'Đang xử lý…'
+                                : lang === 'en'
+                                  ? 'Change avatar'
+                                  : 'Đổi ảnh đại diện'}
+                            </span>
+                          </button>
+                          {settings.profileAvatar && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => onUpdateSettings({ profileAvatar: null })}
+                            >
+                              <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
+                              <span>{lang === 'en' ? 'Reset' : 'Mặc định'}</span>
+                            </button>
+                          )}
+                        </div>
+                        {avatarError && <p className="settings-error-text">{avatarError}</p>}
+                      </div>
+                    </div>
+                  </section>
 
-        {/* 0. Language */}
-        <section className="settings-card" aria-labelledby="sec-lang">
+                  {/* 0. Language */}
+                  <section className="settings-card" aria-labelledby="sec-lang">
           <div className="settings-card-head">
             <Globe size={17} strokeWidth={2} aria-hidden="true" />
             <h3 id="sec-lang">{s.settings.secLanguage}</h3>
@@ -444,29 +619,14 @@ export const SettingsView = memo(function SettingsView({
               })}
             </div>
           </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <label htmlFor="theme-select" className="settings-label">
-                {s.settings.themeLabel}
-              </label>
-              <p className="settings-hint">{s.settings.themeDesc}</p>
-            </div>
-            <select
-              id="theme-select"
-              className="field-select settings-select"
-              value={settings.theme}
-              onChange={(e) => onUpdateSettings({ theme: e.target.value as Settings['theme'] })}
-            >
-              <option value="light">{s.settings.themeLight}</option>
-              <option value="dark">{s.settings.themeDark}</option>
-              <option value="auto">{s.settings.themeAuto}</option>
-            </select>
-          </div>
         </section>
+                </motion.div>
+              )}
 
-
-        {/* 1. Time & Timezone */}
-        <section className="settings-card" aria-labelledby="sec-time">
+              {activeCategory === 'notifications' && (
+                <motion.div key="notifications" className="settings-panel-group" {...panelMotion}>
+                  {/* 1. Time & Timezone */}
+                  <section className="settings-card" aria-labelledby="sec-time">
           <div className="settings-card-head">
             <Clock size={17} strokeWidth={2} aria-hidden="true" />
             <h3 id="sec-time">{s.settings.secTimezone}</h3>
@@ -658,10 +818,13 @@ export const SettingsView = memo(function SettingsView({
             </ul>
           </div>
         </section>
+                </motion.div>
+              )}
 
-
-        {/* 3. Audio & Voice */}
-        <section className="settings-card" aria-labelledby="sec-sound">
+              {activeCategory === 'focus' && (
+                <motion.div key="focus" className="settings-panel-group" {...panelMotion}>
+                  {/* 3. Audio & Voice */}
+                  <section className="settings-card" aria-labelledby="sec-sound">
           <div className="settings-card-head">
             <Volume2 size={17} strokeWidth={2} aria-hidden="true" />
             <h3 id="sec-sound">{s.settings.secAudio}</h3>
@@ -1307,67 +1470,12 @@ export const SettingsView = memo(function SettingsView({
             />
           </div>
         </section>
-
-
-        {/* 4a. Visual Effects (v1.2) */}
-        <VisualEffectsSettings settings={settings} lang={lang} onUpdateSettings={onUpdateSettings} />
-
-        {/* 4b. LockIn Rank */}
-        <section className="settings-card" aria-labelledby="sec-rank">
-          <div className="settings-card-head">
-            <Award size={17} strokeWidth={2} aria-hidden="true" />
-            <h3 id="sec-rank">{s.rank.pageTitle}</h3>
-          </div>
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-label">{s.rank.intensityLabel}</span>
-              <p className="settings-hint">{s.rank.honestDisclaimer}</p>
-            </div>
-            <div className="settings-inline-pair">
-              <div className="segmented-track" role="radiogroup" aria-label={s.rank.intensityLabel}>
-                {(['off', 'minimal', 'balanced', 'enhanced'] as RankEffectIntensity[]).map((mode) => {
-                  const active = (settings.rankEffectIntensity ?? 'balanced') === mode;
-                  const label =
-                    mode === 'off'
-                      ? s.rank.intensityOff
-                      : mode === 'minimal'
-                        ? s.rank.intensityMinimal
-                        : mode === 'balanced'
-                          ? s.rank.intensityBalanced
-                          : s.rank.intensityEnhanced;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      className={`segmented-btn${active ? ' is-active' : ''}`}
-                      onClick={() => onUpdateSettings({ rankEffectIntensity: mode })}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="settings-rank-intensity-pill"
-                          className="segmented-pill"
-                          transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="segmented-label">{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {onOpenRank && (
-                <button type="button" className="btn btn-sm" onClick={onOpenRank}>
-                  {s.nav.rank}
-                </button>
+                </motion.div>
               )}
-            </div>
-          </div>
-        </section>
 
-
-        {/* 5. Windows App (Electron only) */}
+              {activeCategory === 'data' && (
+                <motion.div key="data" className="settings-panel-group" {...panelMotion}>
+                  {/* 5. Windows App (Electron only) */}
         {isDesktop && (
           <section className="settings-card" aria-labelledby="sec-app">
             <div className="settings-card-head">
@@ -1712,7 +1820,11 @@ export const SettingsView = memo(function SettingsView({
             </AnimatePresence>
           </div>
         </section>
-
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
       </div>
     </div>
   );

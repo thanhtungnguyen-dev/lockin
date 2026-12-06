@@ -772,15 +772,22 @@ function FocusRoomImpl({
           </div>
 
           <AnimatePresence mode="wait" initial={false}>
-            <motion.div
+            <motion.button
+              type="button"
               key={`${lang}-${guardPill.key}`}
               className={`focus-guard-pill ${guardPill.modifierClass}`}
+              data-testid="focus-guard-toggle"
+              aria-pressed={guardEnabled}
               data-guard-status={guardEnabled ? effectiveGuard.status : 'off'}
               data-guard-reason={effectiveGuard.reason ?? ''}
               data-posture-issue={effectiveGuard.postureIssue ?? ''}
               data-camera-active={effectiveGuard.cameraActive ? 'true' : 'false'}
-              title={guardPill.tooltip}
-              role={guardPill.isAlertStatus ? 'status' : undefined}
+              title={
+                lang === 'en'
+                  ? `${guardPill.tooltip} — Click to turn camera ${guardEnabled ? 'OFF' : 'ON'}`
+                  : `${guardPill.tooltip} — Bấm để ${guardEnabled ? 'tắt' : 'bật'} camera`
+              }
+              onClick={() => onUpdateSettings({ focusGuardEnabled: !guardEnabled })}
               initial={prefersReduced ? false : { opacity: 0, x: 8 }}
               animate={{ opacity: 1, x: 0 }}
               exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -8 }}
@@ -791,7 +798,7 @@ function FocusRoomImpl({
               )}
               {guardPill.icon}
               <span>{guardPill.label}</span>
-            </motion.div>
+            </motion.button>
           </AnimatePresence>
 
           <AnimatePresence initial={false}>
