@@ -85,6 +85,11 @@ interface SettingsViewProps {
   onOpenRank?: () => void;
 }
 
+const SettingsClockDigits = memo(function SettingsClockDigits({ tz }: { tz: TzSetting }) {
+  const now = useNow(1000);
+  return <>{formatClock(getZonedParts(now, tz))}</>;
+});
+
 const SettingsClockPreview = memo(function SettingsClockPreview({
   tz,
   lang,
@@ -94,24 +99,19 @@ const SettingsClockPreview = memo(function SettingsClockPreview({
   lang: AppLanguage;
   todayKey: string;
 }) {
-  const now = useNow(1000);
-  const s = getStrings(lang);
-  const parts = getZonedParts(now, tz);
+  const dateLabel = useMemo(() => formatDateLabel(todayKey, lang), [todayKey, lang]);
+  const gmtLabel = useMemo(() => formatGmt(getZonedParts(Date.now(), tz).offsetMinutes), [tz, todayKey]);
   return (
     <div className="settings-preview-box">
       <span>{lang === 'en' ? 'Clock preview:' : 'Xem trước đồng hồ:'}</span>
       <strong className="tabular-nums">
-        {s.settings.tzCurrent(
-          formatClock(parts),
-          formatDateLabel(todayKey, lang),
-          formatGmt(parts.offsetMinutes)
-        )}
+        <SettingsClockDigits tz={tz} /> · {dateLabel} ({gmtLabel})
       </strong>
     </div>
   );
 });
 
-export function SettingsView({
+export const SettingsView = memo(function SettingsView({
   state,
   todayKey,
   isDesktop,
@@ -1716,4 +1716,4 @@ export function SettingsView({
       </div>
     </div>
   );
-}
+});

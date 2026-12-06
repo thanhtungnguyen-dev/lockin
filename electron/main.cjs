@@ -17,6 +17,8 @@ const http = require('node:http');
 const path = require('node:path');
 
 app.setAppUserModelId(app.isPackaged ? 'com.ntung.ontap' : 'com.ntung.ontap.dev');
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',

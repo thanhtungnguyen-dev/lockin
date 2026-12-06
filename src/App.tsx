@@ -2488,9 +2488,41 @@ export function App() {
     currentNavViewRef.current = currentNavView;
   }, [currentNavView]);
 
+  const liveFocusMinutesSec = Math.floor(liveFocusSec / 60) * 60;
+  const petEnding = Boolean(
+    activeSession?.phase === 'focus' &&
+      activeSession.status === 'active' &&
+      activeSession.endsAt - now <= 10000
+  );
+  const petLevel = 1 + Math.floor((state.rewards?.xp ?? 0) / 250);
+  const petSkin = state.rewards?.equipped.pet ?? '';
+  const petStyleValue = useMemo(
+    () => ({
+      skin: petSkin,
+      level: petLevel,
+      exam,
+      still: quietMotion,
+      beatSync: effects.petBeatSync,
+      ending: petEnding,
+      stage,
+    }),
+    [petSkin, petLevel, exam, quietMotion, effects.petBeatSync, petEnding, stage]
+  );
+  const handleToggleExam = useCallback(
+    () => dispatch({ type: 'COLLECTION_PREF', pref: 'exam', value: !exam }),
+    [exam]
+  );
+  const handleKeepHighQuality = useCallback(
+    () => handleUpdateSettings({ effects: { ...effects, autoQuality: false } }),
+    [handleUpdateSettings, effects]
+  );
+  const activeSessionId = activeSession?.id ?? null;
+  const handleHideCameraPreview = useCallback(() => {
+    if (activeSessionId) setPreviewDismissedFor(activeSessionId);
+  }, [activeSessionId]);
+
   return (
-    <PetStyleContext.Provider value={{skin:state.rewards?.equipped.pet ?? '',level:1+Math.floor((state.rewards?.xp??0)/250),exam,still:quietMotion,beatSync:effects.petBeatSync,
-      ending:Boolean(activeSession?.phase==='focus' && activeSession.status==='active' && activeSession.endsAt-now<=10000),stage}}>
+    <PetStyleContext.Provider value={petStyleValue}>
     <div
       className="win-app-shell"
       data-area={focusRoomOpen ? 'focus' : activeView === 'board' ? boardKind : activeView}
@@ -2519,16 +2551,16 @@ export function App() {
       {effects.autoQuality && !exam && (
         <VfxQualityNotice
           language={language}
-          onKeepHigh={() => handleUpdateSettings({ effects: { ...effects, autoQuality: false } })}
+          onKeepHigh={handleKeepHighQuality}
         />
       )}
       <TitleBar
-        exam={exam} onExam={()=>dispatch({type:'COLLECTION_PREF',pref:'exam',value:!exam})}
+        exam={exam} onExam={handleToggleExam}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         tz={state.settings.tz}
         todayKey={todayKey}
-        liveFocusSec={liveFocusSec}
+        liveFocusSec={liveFocusMinutesSec}
         goalMinutes={state.focus.goalMinutes}
         isFocusRunning={isFocusRunning}
         onOpenFocus={openFocusRoom}
@@ -2574,7 +2606,7 @@ export function App() {
                   reviewedToday={reviewedToday}
                   remainingToday={todayCards.length}
                   streak={streak}
-                  liveFocusSec={liveFocusSec}
+                  liveFocusSec={liveFocusMinutesSec}
                   goalMinutes={state.focus.goalMinutes}
                   prioritySummary={prioritySummary}
                   retentionRate={retention.rate}
@@ -2744,7 +2776,7 @@ export function App() {
             streak={streak}
             isDesktop={isDesktop}
             guardState={focusGuardState}
-            onToggleExam={()=>dispatch({type:'COLLECTION_PREF',pref:'exam',value:!exam})}
+            onToggleExam={handleToggleExam}
             onMinimize={closeFocusRoom}
             onPopOutMiniClock={popOutMiniClock}
             onStart={handleFocusStart}
@@ -2857,7 +2889,7 @@ export function App() {
             guardRunning={isFocusActive && state.settings.focusGuardEnabled}
             language={language}
             placement={focusRoomOpen ? 'room' : 'board'}
-            onHide={() => setPreviewDismissedFor(activeSession.id)}
+            onHide={handleHideCameraPreview}
           />
         )}
 

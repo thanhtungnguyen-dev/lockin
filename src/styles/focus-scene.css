@@ -113,6 +113,7 @@
   background: linear-gradient(165deg, var(--scene-bg-1), var(--scene-bg-2));
   transition: opacity 0.5s ease;
   contain: strict;
+  transform: translateZ(0);
 }
 
 :root:not([data-has-bg='true']):is([data-glass-preset='original'], :not([data-glass-preset]))

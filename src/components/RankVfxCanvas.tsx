@@ -160,7 +160,8 @@ export function RankVfxCanvas({
     if (!ctx) return;
 
     const engine = getVfxEngine();
-    const dpr = capDpr(window.devicePixelRatio || 1, engine.quality.dprCap);
+    const isTinyBadge = size <= 40;
+    const dpr = capDpr(window.devicePixelRatio || 1, isTinyBadge ? Math.min(1.5, engine.quality.dprCap) : engine.quality.dprCap);
     const pxWidth = Math.max(1, Math.round(size * dpr));
     const pxHeight = Math.max(1, Math.round(size * dpr));
     if (canvas.width !== pxWidth || canvas.height !== pxHeight) {
@@ -181,7 +182,8 @@ export function RankVfxCanvas({
 
     let lastDraw = 0;
     let elapsed = 0;
-    const minFrameMs = budget.fpsCap > 0 ? 1000 / budget.fpsCap : 33;
+    const baseMinFrameMs = budget.fpsCap > 0 ? 1000 / budget.fpsCap : 33;
+    const minFrameMs = isTinyBadge ? Math.max(baseMinFrameMs, 50) : baseMinFrameMs;
     let visibleCount = count;
 
     const drawFrame = (now: number) => {

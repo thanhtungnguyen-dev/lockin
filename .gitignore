@@ -31,3 +31,5 @@ vfx-check
 *.njsproj
 *.sln
 *.sw?
+lockin-promo/assets/live-en/
+lockin-promo-en/audio/

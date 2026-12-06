@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { Clock, Gamepad2, Search, Timer, X } from 'lucide-react';
 import { ExamToggle } from './ExamToggle';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -44,6 +44,15 @@ interface TitleBarProps {
 
 const DEFAULT_TZ: TzSetting = { mode: 'auto' };
 
+const LiveClockDigits = memo(function LiveClockDigits({ tz }: { tz: TzSetting }) {
+  const now = useNow(1000);
+  const zonedParts = getZonedParts(now, tz);
+  const hh = String(zonedParts.hour).padStart(2, '0');
+  const mm = String(zonedParts.minute).padStart(2, '0');
+  const ss = String(zonedParts.second).padStart(2, '0');
+  return <span className="clock-time tabular-nums">{hh}:{mm}:{ss}</span>;
+});
+
 const TitleBarClock = memo(function TitleBarClock({
   tz,
   todayKey,
@@ -53,21 +62,17 @@ const TitleBarClock = memo(function TitleBarClock({
   todayKey: string;
   language: AppLanguage;
 }) {
-  const now = useNow(1000);
   const s = getStrings(language);
-  const zonedParts = getZonedParts(now, tz);
-  const hh = String(zonedParts.hour).padStart(2, '0');
-  const mm = String(zonedParts.minute).padStart(2, '0');
-  const ss = String(zonedParts.second).padStart(2, '0');
-  const dateLabel = formatDateLabel(todayKey, language);
-  const gmtLabel = formatGmt(zonedParts.offsetMinutes);
+  const dateLabel = useMemo(() => formatDateLabel(todayKey, language), [todayKey, language]);
+  const gmtLabel = useMemo(
+    () => formatGmt(getZonedParts(Date.now(), tz).offsetMinutes),
+    [tz, todayKey]
+  );
 
   return (
     <div className="titlebar-clock" aria-label={s.titlebar.clockAria}>
       <Clock size={14} strokeWidth={1.8} className="titlebar-clock-icon" aria-hidden="true" />
-      <span className="clock-time tabular-nums">
-        <span>{hh}:{mm}:{ss}</span>
-      </span>
+      <LiveClockDigits tz={tz} />
       <span className="clock-sep" aria-hidden="true">/</span>
       <span className="clock-date">{dateLabel}</span>
       <span className="clock-gmt tabular-nums">{gmtLabel}</span>
