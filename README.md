@@ -35,7 +35,10 @@
 
 ## 📸 Visual Tour
 
-| 🎯 Focus Room & Living Ring | 📋 Spaced Board & Streak Aura |
+| 🎨 Custom Wallpaper + Luminous Glass (Board) | ✨ Custom Wallpaper + Luminous Glass (Focus Room) |
+| :---: | :---: |
+| <img src="docs/screenshots/custom-theme-board.png" alt="Custom Wallpaper Board" width="100%" /> | <img src="docs/screenshots/custom-theme-focus.png" alt="Custom Wallpaper Focus Room" width="100%" /> |
+| **🎯 Focus Room & Living Ring** | **📋 Spaced Board & Streak Aura** |
 | :---: | :---: |
 | <img src="docs/screenshots/focus-room.png" alt="Focus Room" width="100%" /> | <img src="docs/screenshots/board-dashboard.png" alt="Board Dashboard" width="100%" /> |
 | **🧠 Learning Tab (StatQuest V5) + Luminous Glass** | **🏆 15-Tier Holo Rank & Progression** |
