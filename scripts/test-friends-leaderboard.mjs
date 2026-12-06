@@ -165,7 +165,7 @@ assert.deepEqual(withGaps([1, 2, 3, 4]), [1, 2, 3, 4]);
   const above = nextAbove(at100);
   assert.equal(above.id, 'rival-owl');
   assert.equal(minutesToPass(above, 100), 1);
-  assert.equal(minutesToPass(rivalStandings(30)[9], 30), 31);
+  assert.equal(minutesToPass(rivalStandings(30)[9], 30), 11);
   assert.equal(minutesToPass({ id: 'x', name: 'x', minutes: 50, hue: 0 }, 20), 31);
   assert.equal(nextAbove(standingsWithMe(rivalStandings(300), 300, 'Bạn')), null);
 

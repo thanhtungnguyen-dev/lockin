@@ -41,7 +41,7 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
   const myRank = rankOf(board);
   const target = nextAbove(board);
   const need = target ? minutesToPass(target, myMinutes) : 0;
-  const line = target ? (target.cap ?? target.minutes) + 1 : 1;
+  const line = target ? target.minutes + 1 : 1;
   const progress = target ? Math.min(1, Math.max(0, myMinutes / line)) : 1;
   const top = board[0]?.minutes || 1;
   const podium = [board[1], board[0], board[2]].filter(Boolean) as FriendStanding[];

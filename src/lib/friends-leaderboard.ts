@@ -102,13 +102,9 @@ export function climbTier(to: number): ClimbTier {
   return 'climb';
 }
 
-/**
- * Focus minutes still needed to pass `target`, given your minutes today.
- * A rival with a ceiling keeps growing with you until it, so the honest answer is cap + 1 - you.
- */
+/** Focus minutes between you and `target` on the board right now (enough to pass at today's numbers). */
 export function minutesToPass(target: FriendStanding, myMinutes: number): number {
-  const line = target.cap ?? target.minutes;
-  return Math.max(1, Math.floor(line) + 1 - Math.floor(myMinutes));
+  return Math.max(1, Math.floor(target.minutes) + 1 - Math.floor(myMinutes));
 }
 
 /** The standing right above you, or null when you are #1. */
