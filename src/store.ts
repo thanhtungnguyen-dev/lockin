@@ -290,7 +290,7 @@ export function mergeSettingsWithDefaults(
   return merged;
 }
 
-export function createDefaultSettings(language: AppLanguage = 'vi'): Settings {
+export function createDefaultSettings(language: AppLanguage = 'en'): Settings {
   return {
     language,
     tz: { mode: 'auto' },
@@ -346,7 +346,7 @@ export function createDefaultSettings(language: AppLanguage = 'vi'): Settings {
   };
 }
 
-export function createSeedCards(today: string, lang: AppLanguage = 'vi'): Card[] {
+export function createSeedCards(today: string, lang: AppLanguage = 'en'): Card[] {
   if (lang === 'en') {
     return [
       {
@@ -635,7 +635,7 @@ export function createSeedCards(today: string, lang: AppLanguage = 'vi'): Card[]
   ];
 }
 
-export function createEmptyState(lang: AppLanguage = 'vi'): AppState {
+export function createEmptyState(lang: AppLanguage = 'en'): AppState {
   return {
     cards: [],
     plan: { items: [], nextNumber: 1 },
@@ -653,7 +653,7 @@ export function createEmptyState(lang: AppLanguage = 'vi'): AppState {
   };
 }
 
-export function createSeedState(today: string, lang: AppLanguage = 'vi'): AppState {
+export function createSeedState(today: string, lang: AppLanguage = 'en'): AppState {
   const y1 = addDays(today, -1);
   const y2 = addDays(today, -2);
   const seedPlan = createSeedPlan(today, lang);

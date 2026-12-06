@@ -85,7 +85,7 @@ function TitleBarImpl({
   isFocusRunning,
   exam,onExam,onOpenFocus,
   isDesktop,
-  language = 'vi',
+  language = 'en',
   onLanguageChange,
   rankId,
   rankLabel,
