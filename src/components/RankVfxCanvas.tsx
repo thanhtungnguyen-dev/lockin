@@ -357,14 +357,30 @@ export function RankVfxCanvas({
       ctx.globalAlpha = 1;
     };
 
-    // Shared loop: no own rAF; pauses with the engine (hidden window, Exam mode).
+    let isInView = true;
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              isInView = entries[0]?.isIntersecting ?? true;
+            },
+            { rootMargin: '60px' }
+          )
+        : null;
+    io?.observe(canvas);
+
+    // Shared loop: no own rAF; pauses with the engine (hidden window, Exam mode) or when off-screen.
     const unsubscribe = engine.subscribe('overlay', (f) => {
+      if (!isInView) return;
       visibleCount = Math.max(4, Math.round(count * f.quality.particleScale));
       drawFrame(f.now);
       engine.reportParticles(visibleCount);
     });
 
-    return unsubscribe;
+    return () => {
+      io?.disconnect();
+      unsubscribe();
+    };
   }, [budget.allowCanvas, budget.enabled, budget.fpsCap, budget.particleCount, mode, rankId, size]);
 
   if (!budget.enabled || !budget.allowCanvas) {

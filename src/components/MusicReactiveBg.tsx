@@ -181,6 +181,7 @@ export const MusicReactiveBg = memo(function MusicReactiveBg({
     vars.refresh();
     const batterySaver = performanceProfile === 'battery_saver';
 
+    const softAmbientMode = mode === 'aurora' || mode === 'bokeh' || mode === 'raindrop';
     let width = 0;
     let height = 0;
     let dprCap = engine.quality.dprCap;
@@ -188,7 +189,8 @@ export const MusicReactiveBg = memo(function MusicReactiveBg({
       const rect = canvas.getBoundingClientRect();
       width = rect.width;
       height = rect.height;
-      const dpr = capDpr(window.devicePixelRatio || 1, batterySaver ? 1 : dprCap);
+      const modeCap = softAmbientMode ? 0.75 : 1;
+      const dpr = Math.min(modeCap, capDpr(window.devicePixelRatio || 1, batterySaver ? 1 : dprCap));
       canvas.width = Math.max(1, Math.ceil(width * dpr));
       canvas.height = Math.max(1, Math.ceil(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

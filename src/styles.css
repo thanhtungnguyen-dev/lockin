@@ -2007,6 +2007,7 @@ html.is-desktop .win-app-shell {
 
 .focus-room-overlay.is-hidden {
   visibility: hidden;
+  content-visibility: hidden;
   opacity: 0;
   pointer-events: none;
   transition:
@@ -7339,11 +7340,20 @@ html.is-focus-immersive .camera-preview.is-room {
   background-color: var(--glass-surface);
   background-image: var(--glass-sheen, none);
   backdrop-filter: blur(var(--glass-blur, 14px)) saturate(var(--glass-saturate, 1.45));
+  contain: layout style;
   border-color: var(--glass-border);
   box-shadow:
     inset 0 1px 0 var(--glass-highlight),
     inset 1px 0 0 var(--glass-highlight-soft, rgba(255, 255, 255, 0.16)),
     var(--shadow-card);
+}
+
+:root[data-has-bg='true'] .calendar-cell,
+:root[data-has-bg='true'] .rank-tile,
+:root[data-glass-preset]:not([data-glass-preset='original']) .calendar-cell,
+:root[data-glass-preset]:not([data-glass-preset='original']) .rank-tile {
+  backdrop-filter: blur(min(var(--glass-blur, 14px), 8px)) saturate(var(--glass-saturate, 1.35));
+  contain: layout style paint;
 }
 
 :root[data-has-bg='true'] .focus-room-badge,
