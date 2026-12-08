@@ -458,6 +458,25 @@ function WeeklyReportModalImpl({ open, state, todayKey, language, initialWeek, o
                 </section>
               </div>
 
+              {report.reflections.length > 0 && (
+                <section className="wr-section" aria-labelledby="wr-reflections-h" data-testid="wr-reflections">
+                  <h3 id="wr-reflections-h" className="wr-h">
+                    {lang === 'en' ? 'Session Reflections' : 'Nhật ký phiên học'}
+                  </h3>
+                  <ul className="wr-reflections-list">
+                    {report.reflections.map((refItem) => (
+                      <li key={refItem.id} className="wr-reflection-row">
+                        <span className="wr-reflection-text">{refItem.text}</span>
+                        <span className="wr-reflection-meta tabular-nums">
+                          {shortDate(refItem.day)} · {refItem.focusMinutes}{t.mUnit}
+                          {refItem.quality !== null ? ` · ${refItem.quality}%` : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
               {heatmap && (
                 <section className="wr-section" aria-labelledby="wr-heatmap-h">
                   <div className="wr-heatmap-head">

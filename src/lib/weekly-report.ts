@@ -81,6 +81,14 @@ export interface WeeklyReport {
     retentionPct: number | null;
     masteredCards: number;
   };
+  reflections: {
+    id: string;
+    day: string;
+    focusMinutes: number;
+    quality: number | null;
+    text: string;
+    taskTitle?: string;
+  }[];
   /** True when the week has no focus, review or Plan activity at all. */
   isEmpty: boolean;
   insights: Insight[];
@@ -356,6 +364,28 @@ export function buildWeeklyReport(
   const plan = planWeek(state, range, tz);
   const memory = memoryWeek(state, range);
   const distractions = distractionCounts(state, range, tz);
+  const planTitleById = new Map<string, string>();
+  for (const item of state.plan.items) {
+    planTitleById.set(item.id, item.title);
+  }
+  const reflections = state.focus.sessions
+    .filter((s) => {
+      if (s.phase !== 'focus' || s.status !== 'done') return false;
+      const text = s.reflection?.trim();
+      if (!text) return false;
+      const day = s.completedFocusDay || dateKeyFrom(s.startedAt, tz);
+      return inRange(day, range);
+    })
+    .map((s) => ({
+      id: s.id,
+      day: s.completedFocusDay || dateKeyFrom(s.startedAt, tz),
+      focusMinutes: s.focusMinutes,
+      quality: s.quality ? Math.round(s.quality.score) : null,
+      text: s.reflection!.trim(),
+      ...(s.taskId && planTitleById.has(s.taskId) ? { taskTitle: planTitleById.get(s.taskId) } : {}),
+    }))
+    .slice(-12)
+    .reverse();
 
   const base: Omit<WeeklyReport, 'insights'> = {
     range,
@@ -372,6 +402,7 @@ export function buildWeeklyReport(
     prevDistractions: distractionCounts(state, prevRange, tz),
     plan,
     memory,
+    reflections,
     isEmpty:
       focus.totalSec === 0 &&
       buckets.every((b) => b.sessions === 0) &&

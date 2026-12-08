@@ -49,7 +49,16 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => ipcRenderer.removeListener('mini-clock-action', handler);
   },
   onMiniClockQuickNote: (cb) => {
-    const handler = (_event, text) => cb(typeof text === 'string' ? text : '');
+    const handler = (_event, payload) => {
+      if (typeof payload === 'string') {
+        cb({ text: payload, target: 'plan' });
+      } else if (payload && typeof payload === 'object') {
+        cb({
+          text: typeof payload.text === 'string' ? payload.text : '',
+          target: payload.target === 'memory' ? 'memory' : 'plan',
+        });
+      }
+    };
     ipcRenderer.on('mini-clock-quick-note-text', handler);
     return () => ipcRenderer.removeListener('mini-clock-quick-note-text', handler);
   },

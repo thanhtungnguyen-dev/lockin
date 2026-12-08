@@ -31,5 +31,16 @@ contextBridge.exposeInMainWorld('miniClock', {
   snapCenter: () => ipcRenderer.send('mini-clock-snap-center'),
   musicAction: (action) => ipcRenderer.send('mini-clock-music-action', action),
   focusWindow: () => ipcRenderer.send('mini-clock-focus-window'),
-  submitQuickNote: (text) => ipcRenderer.send('mini-clock-quick-note', typeof text === 'string' ? text : ''),
+  submitQuickNote: (payload) => {
+    if (typeof payload === 'string') {
+      ipcRenderer.send('mini-clock-quick-note', { text: payload, target: 'plan' });
+      return;
+    }
+    if (payload && typeof payload === 'object') {
+      ipcRenderer.send('mini-clock-quick-note', {
+        text: typeof payload.text === 'string' ? payload.text : '',
+        target: payload.target === 'memory' ? 'memory' : 'plan',
+      });
+    }
+  },
 });

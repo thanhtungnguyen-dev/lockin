@@ -145,7 +145,9 @@ export interface DesktopBridge {
         | 'music-prev'
     ) => void
   ) => () => void;
-  onMiniClockQuickNote?: (cb: (text: string) => void) => () => void;
+  onMiniClockQuickNote?: (
+    cb: (payload: string | { text: string; target?: 'plan' | 'memory' }) => void
+  ) => () => void;
   updateGlobalShortcuts?: (cfg: {
     enabled: boolean;
     toggleFocus: string;

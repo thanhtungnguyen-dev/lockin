@@ -1,26 +1,17 @@
 import { REVIEW_CAP_OPTIONS } from '../lib/review-cap';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import {
   Bell,
-  Camera,
   ChevronDown,
   Clock,
   Database,
-  Download,
-  FileText,
-  Globe,
   Hand,
-  History,
   Keyboard,
-  Monitor,
   Palette,
   PictureInPicture2,
-  RefreshCw,
-  RotateCcw,
   ShieldCheck,
   Sparkles,
   Timer,
-  Upload,
   User,
   Volume2,
   Waves,
@@ -68,8 +59,9 @@ import { ToggleSwitch } from './ToggleSwitch';
 import { GlassSelect, type GlassSelectItem } from './GlassSelect';
 import { MiniClockSettings } from './MiniClockSettings';
 import { VisualEffectsSettings } from './VisualEffectsSettings';
-import { processAvatarFile, sanitizeProfileName } from '../lib/avatar';
+import { processAvatarFile } from '../lib/avatar';
 import { getAppLogoAssetUrl } from '../lib/app-logo-mood';
+import { DEFAULT_GLOBAL_SHORTCUTS } from '../lib/shortcuts';
 import type {
   AppState,
   FocusPresetKey,
@@ -78,6 +70,16 @@ import type {
   Settings,
   StudyProfileId,
 } from '../types';
+
+const SettingsAccountTab = lazy(() =>
+  import('./settings/SettingsAccountTab').then((m) => ({ default: m.SettingsAccountTab }))
+);
+const SettingsShortcutsTab = lazy(() =>
+  import('./settings/SettingsShortcutsTab').then((m) => ({ default: m.SettingsShortcutsTab }))
+);
+const SettingsDataTab = lazy(() =>
+  import('./settings/SettingsDataTab').then((m) => ({ default: m.SettingsDataTab }))
+);
 
 type SettingsCategory =
   | 'account'
@@ -675,132 +677,19 @@ export const SettingsView = memo(function SettingsView({
 
               {activeCategory === 'account' && (
                 <motion.div key="account" className="settings-panel-group" {...panelMotion}>
-                  <section className="settings-card" aria-labelledby="sec-profile">
-                    <div className="settings-card-head">
-                      <User size={17} strokeWidth={2} aria-hidden="true" />
-                      <h3 id="sec-profile">{lang === 'en' ? 'Account profile' : 'Hồ sơ tài khoản'}</h3>
-                    </div>
-                    <div className="settings-profile-card">
-                      <button
-                        type="button"
-                        className="settings-avatar-trigger"
-                        data-testid="avatar-upload-trigger"
-                        onClick={() => avatarInputRef.current?.click()}
-                        aria-label={lang === 'en' ? 'Upload account avatar' : 'Đổi ảnh đại diện'}
-                      >
-                        <img
-                          src={settings.profileAvatar || defaultAvatarUrl}
-                          alt={settings.profileName || 'LockIn'}
-                          width={96}
-                          height={96}
-                          className="settings-avatar-img"
-                        />
-                        <span className="settings-avatar-overlay" aria-hidden="true">
-                          <Camera size={20} strokeWidth={2} />
-                        </span>
-                      </button>
-                      <input
-                        ref={avatarInputRef}
-                        type="file"
-                        className="sr-only"
-                        data-testid="avatar-upload-input"
-                        aria-label={lang === 'en' ? 'Upload account avatar' : 'Chọn ảnh đại diện'}
-                        accept="image/png,image/jpeg,image/webp,image/gif"
-                        onChange={handleAvatarUpload}
-                      />
-                      <div className="settings-profile-fields">
-                        <label htmlFor="profile-name-input" className="settings-label">
-                          {lang === 'en' ? 'Display name' : 'Tên hiển thị'}
-                        </label>
-                        <input
-                          id="profile-name-input"
-                          type="text"
-                          className="settings-name-input"
-                          maxLength={40}
-                          placeholder={lang === 'en' ? 'Your name (optional)' : 'Tên của bạn (tùy chọn)'}
-                          value={settings.profileName ?? ''}
-                          onChange={(e) => onUpdateSettings({ profileName: sanitizeProfileName(e.target.value) })}
-                        />
-                        <div className="settings-profile-actions">
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-primary"
-                            disabled={avatarBusy}
-                            onClick={() => avatarInputRef.current?.click()}
-                          >
-                            <Upload size={14} strokeWidth={2} aria-hidden="true" />
-                            <span>
-                              {avatarBusy
-                                ? lang === 'en'
-                                  ? 'Processing…'
-                                  : 'Đang xử lý…'
-                                : lang === 'en'
-                                  ? 'Change avatar'
-                                  : 'Đổi ảnh đại diện'}
-                            </span>
-                          </button>
-                          {settings.profileAvatar && (
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => onUpdateSettings({ profileAvatar: null })}
-                            >
-                              <RotateCcw size={14} strokeWidth={2} aria-hidden="true" />
-                              <span>{lang === 'en' ? 'Reset' : 'Mặc định'}</span>
-                            </button>
-                          )}
-                        </div>
-                        {avatarError && <p className="settings-error-text">{avatarError}</p>}
-                      </div>
-                    </div>
-                  </section>
-
-                  {/* 0. Language */}
-                  <section className="settings-card" aria-labelledby="sec-lang">
-          <div className="settings-card-head">
-            <Globe size={17} strokeWidth={2} aria-hidden="true" />
-            <h3 id="sec-lang">{s.settings.secLanguage}</h3>
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-label">{s.settings.langLabel}</span>
-              <p className="settings-hint">{s.settings.langDesc}</p>
-            </div>
-            <div
-              className="segmented-track"
-              role="group"
-              aria-label={s.settings.langLabel}
-              data-testid="settings-lang-track"
-            >
-              {(['vi', 'en'] as const).map((code) => {
-                const isActive = lang === code;
-                return (
-                  <button
-                    key={code}
-                    type="button"
-                    className={`segmented-btn${isActive ? ' is-active' : ''}`}
-                    aria-pressed={isActive}
-                    data-testid={`settings-lang-${code}`}
-                    onClick={() => onUpdateSettings({ language: code })}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="lang-slide-pill"
-                        className="segmented-pill"
-                        transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="segmented-label">
-                      {code === 'vi' ? s.settings.langVi : s.settings.langEn}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+                  <Suspense fallback={null}>
+                    <SettingsAccountTab
+                      lang={lang}
+                      s={s}
+                      settings={settings}
+                      defaultAvatarUrl={defaultAvatarUrl}
+                      avatarBusy={avatarBusy}
+                      avatarError={avatarError}
+                      avatarInputRef={avatarInputRef}
+                      onAvatarUpload={handleAvatarUpload}
+                      onUpdateSettings={onUpdateSettings}
+                    />
+                  </Suspense>
                 </motion.div>
               )}
 
@@ -1740,567 +1629,64 @@ export const SettingsView = memo(function SettingsView({
 
               {activeCategory === 'shortcuts' && (
                 <motion.div key="shortcuts" className="settings-panel-group" {...panelMotion}>
-                  <section className="settings-card" aria-labelledby="sec-shortcuts-global">
-                    <div className="settings-card-head">
-                      <Keyboard size={17} strokeWidth={2} aria-hidden="true" />
-                      <h3 id="sec-shortcuts-global">
-                        {lang === 'en' ? 'Global Windows Hotkeys' : 'Phím tắt toàn Windows (Raycast style)'}
-                      </h3>
-                    </div>
-
-                    <div className="settings-row">
-                      <div className="settings-row-info">
-                        <label htmlFor="toggle-global-shortcuts" className="settings-label">
-                          {lang === 'en' ? 'Enable system-wide hotkeys' : 'Bật phím tắt toàn hệ thống'}
-                        </label>
-                        <p className="settings-hint">
-                          {lang === 'en'
-                            ? 'Works even while LockIn is minimized behind Chrome, PDFs, or VS Code.'
-                            : 'Hoạt động ngay cả khi LockIn đang thu nhỏ phía sau Chrome, PDF hoặc VS Code.'}
-                        </p>
-                      </div>
-                      <ToggleSwitch
-                        id="toggle-global-shortcuts"
-                        checked={globalShortcutCfg.enabled}
-                        label={lang === 'en' ? 'Enable system-wide hotkeys' : 'Bật phím tắt toàn hệ thống'}
-                        onChange={(next) => void updateGlobalHotkeyCfg({ enabled: next })}
-                      />
-                    </div>
-
-                    <div className={`settings-row${!globalShortcutCfg.enabled ? ' is-disabled' : ''}`}>
-                      <div className="settings-row-info">
-                        <label htmlFor="hk-toggle-focus" className="settings-label">
-                          {lang === 'en' ? 'Pause / Resume Focus' : 'Tạm dừng / Tiếp tục Focus'}
-                        </label>
-                        <p className="settings-hint">
-                          {shortcutStatus && !shortcutStatus.toggleFocus && globalShortcutCfg.enabled
-                            ? lang === 'en'
-                              ? 'Conflict detected — try another combo'
-                              : 'Trùng phím với app khác — hãy đổi tổ hợp'
-                            : 'Electron accelerator (e.g. CommandOrControl+Alt+P)'}
-                        </p>
-                      </div>
-                      <input
-                        id="hk-toggle-focus"
-                        type="text"
-                        className="field-input mcp-input"
-                        disabled={!globalShortcutCfg.enabled}
-                        value={globalShortcutCfg.toggleFocus}
-                        onChange={(e) => void updateGlobalHotkeyCfg({ toggleFocus: e.target.value })}
-                      />
-                    </div>
-
-                    <div className={`settings-row${!globalShortcutCfg.enabled ? ' is-disabled' : ''}`}>
-                      <div className="settings-row-info">
-                        <label htmlFor="hk-toggle-island" className="settings-label">
-                          {lang === 'en' ? 'Show / Hide Dynamic Island' : 'Hiện / Ẩn Dynamic Island'}
-                        </label>
-                      </div>
-                      <input
-                        id="hk-toggle-island"
-                        type="text"
-                        className="field-input mcp-input"
-                        disabled={!globalShortcutCfg.enabled}
-                        value={globalShortcutCfg.toggleIsland}
-                        onChange={(e) => void updateGlobalHotkeyCfg({ toggleIsland: e.target.value })}
-                      />
-                    </div>
-
-                    <div className={`settings-row${!globalShortcutCfg.enabled ? ' is-disabled' : ''}`}>
-                      <div className="settings-row-info">
-                        <label htmlFor="hk-quick-note" className="settings-label">
-                          {lang === 'en' ? 'Dynamic Island Quick Note' : 'Ghi chú nhanh trên Dynamic Island'}
-                        </label>
-                      </div>
-                      <input
-                        id="hk-quick-note"
-                        type="text"
-                        className="field-input mcp-input"
-                        disabled={!globalShortcutCfg.enabled}
-                        value={globalShortcutCfg.quickNote}
-                        onChange={(e) => void updateGlobalHotkeyCfg({ quickNote: e.target.value })}
-                      />
-                    </div>
-                  </section>
-
-                  <section className="settings-card" aria-labelledby="sec-shortcuts-app">
-                    <div className="settings-card-head">
-                      <Zap size={17} strokeWidth={2} aria-hidden="true" />
-                      <h3 id="sec-shortcuts-app">
-                        {lang === 'en' ? 'In-App Keyboard Shortcuts' : 'Phím tắt trong ứng dụng'}
-                      </h3>
-                    </div>
-                    <div className="settings-row">
-                      <span className="settings-label">{lang === 'en' ? 'Command Palette' : 'Bảng lệnh nhanh'}</span>
-                      <kbd className="focus-kbd">Ctrl + K</kbd>
-                    </div>
-                    <div className="settings-row">
-                      <span className="settings-label">{lang === 'en' ? 'Focus Room / Exit Fullscreen' : 'Phòng Focus / Thoát toàn màn hình'}</span>
-                      <kbd className="focus-kbd">Ctrl+Shift+F / Esc</kbd>
-                    </div>
-                    <div className="settings-row">
-                      <span className="settings-label">{lang === 'en' ? 'Flip Active Recall Flashcard' : 'Lật thẻ nhớ Active Recall'}</span>
-                      <kbd className="focus-kbd">Space</kbd>
-                    </div>
-                    <div className="settings-row">
-                      <span className="settings-label">{lang === 'en' ? 'Quick Add Plan Card' : 'Thêm nhanh thẻ Plan'}</span>
-                      <kbd className="focus-kbd">Ctrl + Shift + N</kbd>
-                    </div>
-                  </section>
+                  <Suspense fallback={null}>
+                    <SettingsShortcutsTab
+                      lang={lang}
+                      globalShortcutCfg={globalShortcutCfg ?? DEFAULT_GLOBAL_SHORTCUTS}
+                      shortcutStatus={shortcutStatus}
+                      onUpdateGlobalHotkeyCfg={updateGlobalHotkeyCfg}
+                    />
+                  </Suspense>
                 </motion.div>
               )}
 
               {activeCategory === 'data' && (
                 <motion.div key="data" className="settings-panel-group" {...panelMotion}>
-                  {/* 5. Windows App (Electron only) */}
-        {isDesktop && (
-          <section className="settings-card" aria-labelledby="sec-app">
-            <div className="settings-card-head">
-              <Monitor size={17} strokeWidth={2} aria-hidden="true" />
-              <h3 id="sec-app">{s.settings.secDesktop}</h3>
-            </div>
-            <p className="settings-banner-note">{s.settings.trayDesc}</p>
-
-            <div className="settings-row">
-              <div className="settings-row-info">
-                <div className="startup-label-row">
-                  <label htmlFor="toggle-startup" className="settings-label">
-                    {s.settings.startupLabel}
-                  </label>
-                  {startupStatus && (
-                    <span
-                      className={`startup-status-pill${startupStatus.openAtLogin ? ' is-on' : ''}`}
-                      data-testid="startup-status-pill"
-                    >
-                      {startupStatus.openAtLogin
-                        ? startupStatus.minimized
-                          ? s.settings.startupStatusMinimized
-                          : s.settings.startupStatusOn
-                        : s.settings.startupStatusOff}
-                    </span>
-                  )}
-                </div>
-                <p className="settings-hint">{s.settings.startupDesc}</p>
-                {startupStatus && !startupStatus.isPackaged && (
-                  <p className="settings-hint">{s.settings.startupDevNote}</p>
-                )}
-              </div>
-              <ToggleSwitch
-                id="toggle-startup"
-                checked={settings.launchAtStartup}
-                label={s.settings.startupLabel}
-                onChange={async (next) => {
-                  onUpdateSettings({ launchAtStartup: next });
-                  const res = await window.desktop?.setLaunchAtStartup?.({
-                    enabled: next,
-                    minimized: settings.launchMinimizedToTray,
-                  });
-                  if (res) {
-                    setStartupStatus({
-                      openAtLogin: res.openAtLogin,
-                      minimized: res.minimized,
-                      isPackaged: res.isPackaged,
-                    });
-                  }
-                }}
-              />
-            </div>
-
-            <div className={`settings-row${!settings.launchAtStartup ? ' is-disabled' : ''}`}>
-              <div className="settings-row-info">
-                <label htmlFor="toggle-startup-minimized" className="settings-label">
-                  {s.settings.startupMinimizedLabel}
-                </label>
-                <p className="settings-hint">{s.settings.startupMinimizedDesc}</p>
-              </div>
-              <ToggleSwitch
-                id="toggle-startup-minimized"
-                checked={settings.launchMinimizedToTray}
-                disabled={!settings.launchAtStartup}
-                label={s.settings.startupMinimizedLabel}
-                onChange={async (next) => {
-                  onUpdateSettings({ launchMinimizedToTray: next });
-                  if (settings.launchAtStartup) {
-                    const res = await window.desktop?.setLaunchAtStartup?.({
-                      enabled: true,
-                      minimized: next,
-                    });
-                    if (res) {
-                      setStartupStatus({
-                        openAtLogin: res.openAtLogin,
-                        minimized: res.minimized,
-                        isPackaged: res.isPackaged,
-                      });
-                    }
-                  }
-                }}
-              />
-            </div>
-
-            <div className="settings-row">
-              <div className="settings-row-info">
-                <label htmlFor="toggle-tray" className="settings-label">
-                  {s.settings.trayLabel}
-                </label>
-              </div>
-              <ToggleSwitch
-                id="toggle-tray"
-                checked={settings.closeToTray}
-                label={s.settings.trayLabel}
-                onChange={(next) => {
-                  onUpdateSettings({ closeToTray: next });
-                  window.desktop?.setCloseToTray(next);
-                }}
-              />
-            </div>
-          </section>
-        )}
-
-        {/* 6. Cloud Folder Sync & Software Update */}
-        <section className="settings-card" aria-labelledby="sec-cloud-sync">
-          <div className="settings-card-head">
-            <RefreshCw size={17} strokeWidth={2} aria-hidden="true" />
-            <h3 id="sec-cloud-sync">
-              {lang === 'en'
-                ? '1-Click Sync (Web <-> Desktop) & Updates'
-                : 'Đồng bộ 1 chạm (Web <-> Desktop) & Cập nhật'}
-            </h3>
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-label">
-                {lang === 'en'
-                  ? 'OneDrive / Google Drive Sync Folder'
-                  : 'Thư mục đồng bộ OneDrive / Google Drive'}
-              </span>
-              <p className="settings-hint">
-                {syncFolderPath
-                  ? syncFolderPath
-                  : lang === 'en'
-                    ? 'Push or pull lockin-sync.json to keep Web & Windows in sync.'
-                    : 'Đẩy hoặc kéo tệp lockin-sync.json để đồng bộ dữ liệu giữa Web và Windows.'}
-              </p>
-            </div>
-            <div className="backup-actions-row">
-              {isDesktop && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  aria-label={lang === 'en' ? 'Choose sync folder' : 'Chọn thư mục đồng bộ'}
-                  onClick={handlePickSyncFolder}
-                >
-                  <span>{lang === 'en' ? 'Choose folder' : 'Chọn thư mục'}</span>
-                </button>
-              )}
-              <button type="button" className="btn btn-sm" disabled={syncBusy} onClick={handlePushSync}>
-                <Upload size={13} strokeWidth={2} aria-hidden="true" />
-                <span>{lang === 'en' ? 'Push Sync' : 'Đẩy đồng bộ'}</span>
-              </button>
-              <button type="button" className="btn btn-sm" disabled={syncBusy} onClick={handlePullSync}>
-                <Download size={13} strokeWidth={2} aria-hidden="true" />
-                <span>{lang === 'en' ? 'Pull Sync' : 'Kéo về'}</span>
-              </button>
-              <input
-                ref={syncWebInputRef}
-                type="file"
-                accept=".json,application/json"
-                aria-label={lang === 'en' ? 'Import sync JSON file' : 'Chọn tệp đồng bộ JSON'}
-                className="sr-only"
-                onChange={handleWebSyncFile}
-              />
-            </div>
-          </div>
-          {syncStatus && <p className="settings-banner-note">{syncStatus}</p>}
-
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-label">
-                {lang === 'en' ? 'Software Updates (GitHub Releases)' : 'Kiểm tra bản cập nhật'}
-              </span>
-              <p className="settings-hint">
-                {updateInfo
-                  ? updateInfo.ok
-                    ? updateInfo.hasUpdate
-                      ? lang === 'en'
-                        ? `New version v${updateInfo.latestVersion} available (current v${updateInfo.currentVersion}).`
-                        : `Đã có bản mới v${updateInfo.latestVersion} (hiện tại v${updateInfo.currentVersion}).`
-                      : lang === 'en'
-                        ? `You are up to date (v${updateInfo.currentVersion}).`
-                        : `Bạn đang dùng bản mới nhất (v${updateInfo.currentVersion}).`
-                    : lang === 'en'
-                      ? 'Could not reach GitHub Releases right now.'
-                      : 'Không thể kết nối GitHub Releases lúc này.'
-                  : lang === 'en'
-                    ? 'Current version: v1.2.1'
-                    : 'Phiên bản hiện tại: v1.2.1'}
-              </p>
-            </div>
-            <div className="backup-actions-row">
-              <button type="button" className="btn btn-sm" disabled={updateChecking} onClick={handleCheckUpdate}>
-                <RefreshCw size={13} strokeWidth={2} aria-hidden="true" />
-                <span>{updateChecking ? (lang === 'en' ? 'Checking...' : 'Đang kiểm tra...') : (lang === 'en' ? 'Check now' : 'Kiểm tra ngay')}</span>
-              </button>
-              {updateInfo?.hasUpdate && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => {
-                    if (isDesktop && window.desktop?.openExternalUrl) {
-                      void window.desktop.openExternalUrl(updateInfo.releaseUrl);
-                    } else {
-                      window.open(updateInfo.releaseUrl, '_blank', 'noopener,noreferrer');
-                    }
-                  }}
-                >
-                  <span>{lang === 'en' ? 'Download' : 'Tải bản mới'}</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* 7. Local Data */}
-        <section className="settings-card" aria-labelledby="sec-data">
-          <div className="settings-card-head">
-            <Database size={17} strokeWidth={2} aria-hidden="true" />
-            <h3 id="sec-data">{s.settings.secData}</h3>
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-label">{s.settings.backupExportLabel}</span>
-              <p className="settings-hint">{s.settings.backupExportDesc}</p>
-            </div>
-            <div className="backup-actions-row">
-              <button
-                type="button"
-                className="btn btn-sm"
-                data-testid="backup-export-btn"
-                onClick={handleExportClick}
-              >
-                <Download size={13} strokeWidth={2} aria-hidden="true" />
-                <span>{s.settings.backupExportBtn}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-label">{s.settings.backupImportLabel}</span>
-              <p className="settings-hint">{s.settings.backupImportDesc}</p>
-              {importError && (
-                <p className="settings-import-error" role="alert" data-testid="backup-import-error">
-                  {importError}
-                </p>
-              )}
-              {pendingImport && (
-                <p className="settings-hint" role="status" data-testid="backup-import-confirm">
-                  {s.settings.backupImportConfirm(pendingImport.cards.length)}
-                </p>
-              )}
-            </div>
-            <div className="backup-actions-row">
-              {pendingImport && (
-                <div className="settings-inline-pair">
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPendingImport(null)}>
-                    {s.card.cancel}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    data-testid="backup-import-apply"
-                    onClick={() => {
-                      onImportState?.(pendingImport);
-                      setPendingImport(null);
-                    }}
-                  >
-                    {lang === 'en' ? 'Replace data' : 'Ghi đè dữ liệu'}
-                  </button>
-                </div>
-              )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".json,application/json"
-                className="sr-only"
-                tabIndex={-1}
-                aria-hidden="true"
-                aria-label={s.settings.backupImportBtn}
-                data-testid="backup-import-input"
-                onChange={handleImportFileChange}
-              />
-              <button
-                type="button"
-                className="btn btn-sm"
-                hidden={Boolean(pendingImport)}
-                data-testid="backup-import-btn"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload size={13} strokeWidth={2} aria-hidden="true" />
-                <span>{s.settings.backupImportBtn}</span>
-              </button>
-            </div>
-          </div>
-
-          {isDesktop && Boolean(window.desktop?.listAutoBackups) && (
-            <div className="settings-row auto-backup-section" data-testid="auto-backup-section">
-              <div className="settings-row-info auto-backup-info">
-                <div className="auto-backup-head">
-                  <span className="settings-label">
-                    <History size={14} strokeWidth={2} aria-hidden="true" />{' '}
-                    {s.settings.autoBackupLabel}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    disabled={autoBackupsLoading}
-                    onClick={() => void loadAutoBackups()}
-                  >
-                    <RefreshCw size={12} strokeWidth={2} aria-hidden="true" />
-                    <span>{s.settings.autoBackupRefreshBtn}</span>
-                  </button>
-                </div>
-                <p className="settings-hint">{s.settings.autoBackupDesc}</p>
-                {autoBackups.length === 0 ? (
-                  <p className="settings-hint auto-backup-empty">{s.settings.autoBackupEmpty}</p>
-                ) : (
-                  <ul className="auto-backup-list" data-testid="auto-backup-list">
-                    {autoBackups.map((entry) => {
-                      const kb = Math.max(1, Math.round(entry.sizeBytes / 1024));
-                      return (
-                        <li key={entry.fileName} className="auto-backup-row">
-                          <span className="auto-backup-date tabular-nums">{entry.dateKey}</span>
-                          <span className="auto-backup-size tabular-nums">{kb} KB</span>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            data-testid={`auto-backup-restore-${entry.dateKey}`}
-                            onClick={() => void handleRestoreAutoBackup(entry.fileName)}
-                          >
-                            {s.settings.autoBackupRestoreBtn}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="settings-row bulk-import-section" data-testid="bulk-import-section">
-            <div className="settings-row-info bulk-import-info">
-              <div className="bulk-import-head">
-                <span className="settings-label">
-                  <FileText size={14} strokeWidth={2} aria-hidden="true" />{' '}
-                  {s.settings.bulkImportLabel}
-                </span>
-                <input
-                  ref={bulkFileInputRef}
-                  type="file"
-                  accept=".csv,.tsv,.md,.txt,text/csv,text/plain,text/markdown"
-                  className="sr-only"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  aria-label={s.settings.bulkImportFileBtn}
-                  data-testid="bulk-import-file-input"
-                  onChange={handleBulkFileChange}
-                />
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  data-testid="bulk-import-file-btn"
-                  onClick={() => bulkFileInputRef.current?.click()}
-                >
-                  <Upload size={13} strokeWidth={2} aria-hidden="true" />
-                  <span>{s.settings.bulkImportFileBtn}</span>
-                </button>
-              </div>
-              <p className="settings-hint">{s.settings.bulkImportDesc}</p>
-              <textarea
-                className="field-input bulk-import-textarea"
-                rows={4}
-                value={bulkText}
-                placeholder={s.settings.bulkImportPlaceholder}
-                aria-label={s.settings.bulkImportLabel}
-                data-testid="bulk-import-textarea"
-                onChange={(e) => {
-                  setBulkText(e.target.value);
-                  setBulkImportedCount(null);
-                }}
-              />
-              <div className="bulk-import-footer">
-                <span className="settings-hint tabular-nums" data-testid="bulk-import-status">
-                  {bulkImportedCount !== null
-                    ? s.settings.bulkImportSuccess(bulkImportedCount)
-                    : parsedBulkCards.length > 0
-                      ? s.settings.bulkImportPreview(parsedBulkCards.length)
-                      : ''}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={!onBulkAddCards || parsedBulkCards.length === 0}
-                  data-testid="bulk-import-submit"
-                  onClick={handleBulkImportSubmit}
-                >
-                  {s.settings.bulkImportBtn(parsedBulkCards.length)}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-label">{s.settings.resetLabel}</span>
-              <p className="settings-hint">{s.settings.resetDesc}</p>
-            </div>
-            <AnimatePresence mode="wait" initial={false}>
-              {!confirmReset ? (
-                <motion.button
-                  key="reset-trigger"
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => setConfirmReset(true)}
-                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -10 }}
-                  transition={{ duration: 0.16, ease: MOTION_EASE }}
-                >
-                  {s.settings.resetBtn}
-                </motion.button>
-              ) : (
-                <motion.div
-                  key="reset-confirm"
-                  className="settings-inline-pair"
-                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -10 }}
-                  transition={{ duration: 0.18, ease: MOTION_EASE }}
-                >
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setConfirmReset(false)}
-                  >
-                    {s.card.cancel}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => {
-                      onResetAll();
-                      setConfirmReset(false);
-                    }}
-                  >
-                    {lang === 'en' ? 'Confirm reset' : 'Xác nhận đặt lại'}
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </section>
+                  <Suspense fallback={null}>
+                    <SettingsDataTab
+                      lang={lang}
+                      s={s}
+                      isDesktop={isDesktop}
+                      settings={settings}
+                      startupStatus={startupStatus}
+                      setStartupStatus={setStartupStatus}
+                      onUpdateSettings={onUpdateSettings}
+                      syncFolderPath={syncFolderPath}
+                      syncStatus={syncStatus}
+                      syncBusy={syncBusy}
+                      syncWebInputRef={syncWebInputRef}
+                      onPickSyncFolder={handlePickSyncFolder}
+                      onPushSync={handlePushSync}
+                      onPullSync={handlePullSync}
+                      onWebSyncFile={handleWebSyncFile}
+                      updateInfo={updateInfo}
+                      updateChecking={updateChecking}
+                      onCheckUpdate={handleCheckUpdate}
+                      onExportClick={handleExportClick}
+                      importError={importError}
+                      pendingImport={pendingImport}
+                      setPendingImport={setPendingImport}
+                      onImportState={onImportState}
+                      fileInputRef={fileInputRef}
+                      onImportFileChange={handleImportFileChange}
+                      autoBackups={autoBackups}
+                      autoBackupsLoading={autoBackupsLoading}
+                      onLoadAutoBackups={loadAutoBackups}
+                      onRestoreAutoBackup={handleRestoreAutoBackup}
+                      bulkFileInputRef={bulkFileInputRef}
+                      onBulkFileChange={handleBulkFileChange}
+                      bulkText={bulkText}
+                      setBulkText={setBulkText}
+                      setBulkImportedCount={setBulkImportedCount}
+                      bulkImportedCount={bulkImportedCount}
+                      parsedBulkCards={parsedBulkCards}
+                      onBulkAddCards={onBulkAddCards}
+                      onBulkImportSubmit={handleBulkImportSubmit}
+                      confirmReset={confirmReset}
+                      setConfirmReset={setConfirmReset}
+                      onResetAll={onResetAll}
+                    />
+                  </Suspense>
                 </motion.div>
               )}
             </AnimatePresence>

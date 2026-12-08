@@ -29,11 +29,14 @@ import { getPriorityLabel, priorityNoneLabel, PRIORITY_ORDER } from '../lib/prio
 import { DND_DROP_ANIMATION, MOTION_EASE } from '../motion';
 import type {
   AppLanguage,
+  AppState,
   CardPriority,
+  ExamCountdown,
   PlanChecklistItem,
   PlanItem,
   PlanStatus,
 } from '../types';
+import { ExamCountdownStrip } from './ExamCountdownStrip';
 
 export interface PlanItemPatch {
   title?: string;
@@ -59,6 +62,9 @@ interface PlanBoardProps {
   learningLinks?: Record<string, PlanLearningLinkInfo>;
   onOpenLearningGoal?: (goalId: string) => void;
   onCreateLearningGoal?: (planItemId: string) => void;
+  exams?: ExamCountdown[];
+  todayKey?: string;
+  examState?: Pick<AppState, 'cards' | 'focus' | 'plan'>;
 }
 
 const T = {
@@ -140,6 +146,9 @@ function PlanCardBody({
   learningLink?: PlanLearningLinkInfo;
   onOpenLearningGoal?: (goalId: string) => void;
   onCreateLearningGoal?: (planItemId: string) => void;
+  exams?: ExamCountdown[];
+  todayKey?: string;
+  examState?: Pick<AppState, 'cards' | 'focus' | 'plan'>;
 }) {
   const t = T[language] ?? T.vi;
   const [showSteps, setShowSteps] = useState(false);
@@ -551,6 +560,9 @@ interface SortablePlanCardProps {
   learningLink?: PlanLearningLinkInfo;
   onOpenLearningGoal?: (goalId: string) => void;
   onCreateLearningGoal?: (planItemId: string) => void;
+  exams?: ExamCountdown[];
+  todayKey?: string;
+  examState?: Pick<AppState, 'cards' | 'focus' | 'plan'>;
 }
 
 /** Visual subtree of a plan card; memoised so dnd-kit pointer-move re-renders skip it. */
@@ -665,6 +677,9 @@ function PlanColumnViewImpl({
   learningLinks?: Record<string, PlanLearningLinkInfo>;
   onOpenLearningGoal?: (goalId: string) => void;
   onCreateLearningGoal?: (planItemId: string) => void;
+  exams?: ExamCountdown[];
+  todayKey?: string;
+  examState?: Pick<AppState, 'cards' | 'focus' | 'plan'>;
 }) {
   const prefersReduced = useReducedMotion();
   const t = T[language] ?? T.vi;
@@ -833,6 +848,9 @@ function PlanBoardImpl({
   learningLinks,
   onOpenLearningGoal,
   onCreateLearningGoal,
+  exams,
+  todayKey,
+  examState,
 }: PlanBoardProps) {
   const prefersReduced = useReducedMotion();
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -861,6 +879,15 @@ function PlanBoardImpl({
 
   return (
     <div className="board-viewport plan-viewport">
+      {exams && exams.length > 0 && todayKey && examState && (
+        <ExamCountdownStrip
+          exams={exams}
+          todayKey={todayKey}
+          language={language}
+          state={examState}
+          compact
+        />
+      )}
       <DndContext
         sensors={sensors}
         collisionDetection={closestCorners}

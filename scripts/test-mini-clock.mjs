@@ -196,6 +196,8 @@ test('Screenshot z-order, Quick Capture, Low Battery, and Global Hotkeys invaria
 
   const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
   assert.ok(html.includes('btn-quick-note') && html.includes('quick-note-input'), 'expected Quick Capture UI inside Dynamic Island');
+  assert.ok(html.includes('qn-target-plan') && html.includes('qn-target-memory'), 'expected Plan | Memory target pills inside Quick Capture');
+  assert.ok(!html.includes('width: fit-content') && !html.includes('width:fit-content'), 'never use width: fit-content inside Dynamic Island');
   assert.ok(html.includes('battery-pill') && html.includes('navigator.getBattery'), 'expected low-battery subtle alert');
 
   assert.equal(resolveMiniClockPrefs(undefined).hideInScreenshots, false);

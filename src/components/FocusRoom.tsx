@@ -20,7 +20,6 @@ import {
   Coffee,
   EyeOff,
   Gauge,
-  Link2,
   Minimize2,
   Moon,
   PiggyBank,
@@ -29,14 +28,11 @@ import {
   Play,
   RotateCcw,
   Shield,
-  ShieldCheck,
   Shrink,
   Square,
   Target,
   Timer,
   TriangleAlert,
-  Waves,
-  X,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -44,7 +40,8 @@ import {
   type FocusGuardAutoPauseEvent,
   type FocusGuardState,
 } from '../hooks/useFocusGuard';
-import { AmbientStudio } from './AmbientStudio';
+import { FocusAudioPanel } from './focus/FocusAudioPanel';
+import { FocusSessionReceipt } from './focus/FocusSessionReceipt';
 import { ExamToggle } from './ExamToggle';
 import { GlassSelect, type GlassSelectItem } from './GlassSelect';
 import { LeisurePopoverPill } from './LeisureFund';
@@ -77,7 +74,6 @@ import {
   parseSpotifyMessage,
   parseYouTubeMessage,
   sendYouTubeCommand,
-  subscribeYouTubeIframe,
   type DynamicIslandMusicState,
 } from '../lib/youtube-bridge';
 import { LAYOUT_SPRING, MOTION_EASE } from '../motion';
@@ -174,6 +170,7 @@ interface FocusRoomProps {
   activeLearningMission?: DailyMission | null;
   onToggleLearningStep?: (missionId: string, stepId: string, completed: boolean) => void;
   onOpenLearning?: () => void;
+  onSaveReflection?: (sessionId: string, reflection: string) => void;
   rankVfxStyle?: string;
 }
 
@@ -211,6 +208,7 @@ function FocusRoomImpl({
   activeLearningMission = null,
   onToggleLearningStep,
   onOpenLearning,
+  onSaveReflection,
   rankVfxStyle = 'metallic-spark',
 }: FocusRoomProps) {
   const prefersReduced = useReducedMotion();
@@ -239,6 +237,8 @@ function FocusRoomImpl({
   const [soundTab, setSoundTab] = useState<'ambient' | 'youtube'>(() =>
     state.settings.youtubeUrl?.trim() ? 'youtube' : 'ambient'
   );
+  const [ytSlept, setYtSlept] = useState(false);
+  const [dismissedReceiptId, setDismissedReceiptId] = useState<string | null>(null);
 
   const [youtubeInput, setYoutubeInput] = useState(state.settings.youtubeUrl || '');
   const [activeEmbedUrl, setActiveEmbedUrl] = useState<string | null>(null);
@@ -262,8 +262,8 @@ function FocusRoomImpl({
   const lastTelemetrySyncRef = useRef(0);
 
   useEffect(() => {
-    onYoutubeActiveChange(Boolean(activeEmbedUrl));
-  }, [activeEmbedUrl, onYoutubeActiveChange]);
+    onYoutubeActiveChange(Boolean(activeEmbedUrl && !ytSlept));
+  }, [activeEmbedUrl, ytSlept, onYoutubeActiveChange]);
 
   // Listen to YouTube & Spotify iframe telemetry messages
   useEffect(() => {
@@ -459,11 +459,29 @@ function FocusRoomImpl({
     lyricsResult?.mode,
   ]);
 
+  // Auto-unload YouTube/Spotify iframe after 60s when paused & switched to Ambient tab to free ~180–250 MB RAM
+  useEffect(() => {
+    if (!activeEmbedUrl || ytSlept) return;
+    if (soundTab !== 'ambient' || musicPlaying) return;
+    const timer = window.setTimeout(() => {
+      setMusicPlaying(false);
+      setYtSlept(true);
+    }, 60_000);
+    return () => window.clearTimeout(timer);
+  }, [activeEmbedUrl, soundTab, musicPlaying, ytSlept]);
+
   // Remote play/pause/next/prev commands from Dynamic Island
   useEffect(() => {
     if (!musicActionRef) return;
     musicActionRef.current = (action) => {
       if (!activeEmbedUrl || activeMusicEmbed?.provider !== 'youtube') return;
+      if (ytSlept) {
+        if (action === 'music-toggle') {
+          setYtSlept(false);
+          setSoundTab('youtube');
+        }
+        return;
+      }
       const iframe = musicIframeRef.current;
       if (action === 'music-toggle') {
         sendYouTubeCommand(iframe, musicPlaying ? 'pauseVideo' : 'playVideo');
@@ -477,7 +495,7 @@ function FocusRoomImpl({
     return () => {
       musicActionRef.current = null;
     };
-  }, [musicActionRef, activeEmbedUrl, activeMusicEmbed, musicPlaying]);
+  }, [musicActionRef, activeEmbedUrl, activeMusicEmbed, musicPlaying, ytSlept]);
 
   // Persist intention from draft into active session, and reset cleanly after session finishes
   const activeSessionId = activeSession?.id ?? null;
@@ -517,6 +535,7 @@ function FocusRoomImpl({
 
     ensureAudio();
     setYoutubeInvalid(false);
+    setYtSlept(false);
     setActiveMusicEmbed(parsed);
     setActiveEmbedUrl((prev) => (prev === parsed.embedUrl ? prev : parsed.embedUrl));
     lastActivatedRawRef.current = trimmed;
@@ -1691,6 +1710,41 @@ function FocusRoomImpl({
         </div>
 
         <div className="focus-room-right">
+          {(() => {
+            if (state.rewards?.exam || !onSaveReflection) return null;
+            const latestDone = [...state.focus.sessions]
+              .reverse()
+              .find((sess) => sess.phase === 'focus' && sess.status === 'done');
+            if (!latestDone || latestDone.id === dismissedReceiptId || latestDone.reflection) {
+              return null;
+            }
+            const isRecent = now - (latestDone.endsAt || latestDone.startedAt) < 15 * 60_000;
+            if (!isRecent && activeSession?.phase !== 'break' && activeSession?.status !== 'break-offer') {
+              return null;
+            }
+            return (
+              <AnimatePresence initial={false}>
+                <FocusSessionReceipt
+                  key={latestDone.id}
+                  session={latestDone}
+                  language={lang}
+                  lastXP={state.rewards?.lastXP ?? 0}
+                  lastLeisureMin={
+                    latestDone.focusMinutes >= 25
+                      ? state.settings.focusPreset === '90/15'
+                        ? 15
+                        : state.settings.focusPreset === '50/10'
+                          ? 10
+                          : 5
+                      : 0
+                  }
+                  onSaveReflection={onSaveReflection}
+                  onDismiss={() => setDismissedReceiptId(latestDone.id)}
+                />
+              </AnimatePresence>
+            );
+          })()}
+
           <div className="focus-side-card focus-rhythm-card">
             <div className="focus-rhythm-head">
               <h3 className="focus-today-heading">
@@ -1731,250 +1785,45 @@ function FocusRoomImpl({
 
           </div>
 
-          <div className="focus-side-card focus-sound-card">
-            <div className="focus-sound-header">
-              <div className="focus-sound-tabs" role="tablist" aria-label={s.focus.youtubeTitle}>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={soundTab === 'ambient'}
-                  className={`focus-sound-tab${soundTab === 'ambient' ? ' is-active' : ''}`}
-                  data-testid="focus-tab-ambient"
-                  onClick={() => setSoundTab('ambient')}
-                >
-                  {soundTab === 'ambient' && (
-                    <motion.span
-                      layoutId="focus-sound-tab-bg"
-                      className="focus-sound-tab-bg"
-                      transition={prefersReduced ? { duration: 0.01 } : LAYOUT_SPRING}
-                    />
-                  )}
-                  <Waves size={14} strokeWidth={2} aria-hidden="true" />
-                  <span>{s.focus.tabAmbient}</span>
-                  {state.settings.ambient.playing &&
-                    Object.values(state.settings.ambient.layers).some((v) => (v ?? 0) > 0) && (
-                      <span className="focus-sound-live-dot" aria-hidden="true" />
-                    )}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={soundTab === 'youtube'}
-                  className={`focus-sound-tab${soundTab === 'youtube' ? ' is-active' : ''}`}
-                  data-testid="focus-tab-youtube"
-                  onClick={() => setSoundTab('youtube')}
-                >
-                  {soundTab === 'youtube' && (
-                    <motion.span
-                      layoutId="focus-sound-tab-bg"
-                      className="focus-sound-tab-bg"
-                      transition={prefersReduced ? { duration: 0.01 } : LAYOUT_SPRING}
-                    />
-                  )}
-                  <Music size={14} strokeWidth={2} aria-hidden="true" />
-                  <span>YouTube / Spotify</span>
-                  {activeEmbedUrl && (
-                    <span className="focus-sound-live-dot" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-
-              {soundTab === 'youtube' && (
-                <span
-                  className="focus-yt-adblock-badge"
-                  title={
-                    lang === 'en'
-                      ? 'YouTube ad filtering enabled'
-                      : 'Đã bật lọc quảng cáo YouTube'
-                  }
-                >
-                  <ShieldCheck size={13} strokeWidth={2} aria-hidden="true" />
-                  <span>{lang === 'en' ? 'Ad-free' : 'Lọc QC'}</span>
-                </span>
-              )}
-            </div>
-
-            {soundTab === 'ambient' && (
-              <div className="focus-ambient-panel" data-testid="focus-ambient-panel">
-                <AmbientStudio
-                  compact
-                  ambient={state.settings.ambient}
-                  language={lang}
-                  onUpdateAmbient={(next) => onUpdateSettings({ ambient: next })}
-                />
-              </div>
-            )}
-
-            <div className={soundTab === 'youtube' ? 'focus-yt-panel' : 'focus-yt-panel is-hidden-tab'}>
-              <p className="focus-side-hint">{s.focus.youtubeHint}</p>
-
-              <form className="focus-yt-form" onSubmit={handleLoadYoutube}>
-                <label htmlFor="focus-youtube-url" className="sr-only">
-                  {s.focus.youtubeTitle}
-                </label>
-                <input
-                  ref={youtubeInputRef}
-                  id="focus-youtube-url"
-                  type="url"
-                  className="field-input"
-                  aria-label={s.focus.youtubeTitle}
-                  placeholder={
-                    lang === 'en'
-                      ? 'Paste a YouTube or Spotify link...'
-                      : 'Dán link YouTube hoặc Spotify...'
-                  }
-                  value={youtubeInput}
-                  onPaste={handleYoutubePaste}
-                  onChange={(e) => {
-                    hasEditedYoutubeRef.current = true;
-                    setYoutubeInput(e.target.value);
-                    if (youtubeInvalid) setYoutubeInvalid(false);
-                  }}
-                />
-                {activeEmbedUrl && (
-                  <div className="focus-yt-controls">
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={handleChangeYoutubeLink}
-                    >
-                      <Link2 size={14} strokeWidth={2} aria-hidden="true" />
-                      <span>{s.focus.youtubeChange}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={handleStopYoutube}
-                    >
-                      <X size={14} strokeWidth={2} aria-hidden="true" />
-                      <span>{s.focus.youtubeClear}</span>
-                    </button>
-                  </div>
-                )}
-              </form>
-
-              <AnimatePresence initial={false}>
-                {youtubeInvalid && (
-                  <motion.p
-                    key="yt-error"
-                    className="form-error-msg"
-                    role="alert"
-                    initial={prefersReduced ? false : { opacity: 0, x: 8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -8 }}
-                    transition={quickTransition}
-                  >
-                    {s.focus.youtubeInvalid}
-                  </motion.p>
-                )}
-              </AnimatePresence>
-
-              <AnimatePresence initial={false}>
-                {activeEmbedUrl && (
-                  <motion.div
-                    key={activeEmbedUrl}
-                    className="focus-yt-frame-wrap"
-                    initial={prefersReduced ? false : { opacity: 0, scale: 0.97, y: 8 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 6 }}
-                    transition={prefersReduced ? { duration: 0.01 } : { duration: 0.34, ease: MOTION_EASE }}
-                  >
-                    <iframe
-                      ref={musicIframeRef}
-                      src={activeEmbedUrl}
-                      title={
-                        activeMusicEmbed?.provider === 'spotify'
-                          ? lang === 'en'
-                            ? 'Spotify music player'
-                            : 'Trình phát nhạc Spotify'
-                          : lang === 'en'
-                            ? 'YouTube music player'
-                            : 'Trình phát nhạc YouTube'
-                      }
-                      allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                      referrerPolicy="strict-origin-when-cross-origin"
-                      allowFullScreen
-                      onLoad={() => {
-                        if (activeMusicEmbed?.provider === 'youtube') {
-                          subscribeYouTubeIframe(musicIframeRef.current);
-                        }
-                      }}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <div className="focus-yt-vfx-bar">
-                <span className="focus-yt-vfx-label">
-                  {lang === 'en' ? 'Music VFX' : 'Hiệu ứng nhạc nền'}
-                </span>
-                <div
-                  className="collect-segmented focus-yt-vfx-pills"
-                  role="group"
-                  aria-label={lang === 'en' ? 'Music VFX mode' : 'Chế độ hiệu ứng nhạc nền'}
-                >
-                  {(
-                    [
-                      ['off', lang === 'en' ? 'Off' : 'Tắt'],
-                      ['aurora', 'Aurora'],
-                      ['wave', lang === 'en' ? 'Silk Wave' : 'Sóng lụa'],
-                      ['bokeh', 'Bokeh'],
-                      ['raindrop', lang === 'en' ? 'Raindrop' : 'Mưa kính'],
-                      ['crt', lang === 'en' ? 'Lo-fi CRT' : 'CRT nhẹ'],
-                      ['cinema', 'Ultra Mix'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <button
-                      key={val}
-                      type="button"
-                      className="collect-seg-btn"
-                      aria-pressed={state.settings.musicVfxMode === val}
-                      onClick={() => onUpdateSettings({ musicVfxMode: val })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {state.settings.musicVfxMode !== 'off' && (
-                  <div className="focus-yt-vfx-sub">
-                    <div
-                      className="collect-segmented"
-                      role="group"
-                      aria-label={lang === 'en' ? 'Music VFX intensity' : 'Cường độ hiệu ứng nhạc'}
-                    >
-                      {(
-                        [
-                          ['subtle', lang === 'en' ? 'Subtle' : 'Dịu'],
-                          ['normal', lang === 'en' ? 'Normal' : 'Vừa'],
-                          ['vivid', lang === 'en' ? 'Vivid' : 'Rực rỡ'],
-                        ] as const
-                      ).map(([val, label]) => (
-                        <button
-                          key={val}
-                          type="button"
-                          className="collect-seg-btn"
-                          aria-pressed={state.settings.musicVfxIntensity === val}
-                          onClick={() => onUpdateSettings({ musicVfxIntensity: val })}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      className="collect-seg-btn focus-yt-shake-btn"
-                      aria-pressed={state.settings.musicVfxShake}
-                      onClick={() =>
-                        onUpdateSettings({ musicVfxShake: !state.settings.musicVfxShake })
-                      }
-                    >
-                      {lang === 'en' ? 'Bass pulse' : 'Rung theo Bass'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <FocusAudioPanel
+            lang={lang}
+            soundTab={soundTab}
+            setSoundTab={setSoundTab}
+            ambient={state.settings.ambient}
+            onUpdateAmbient={(next) => onUpdateSettings({ ambient: next })}
+            isDesktop={isDesktop}
+            youtubeInput={youtubeInput}
+            youtubeInputRef={youtubeInputRef}
+            youtubeInvalid={youtubeInvalid}
+            activeEmbedUrl={activeEmbedUrl}
+            activeMusicEmbed={activeMusicEmbed}
+            musicIframeRef={musicIframeRef}
+            musicTitle={musicTitle}
+            ytSlept={ytSlept}
+            onSleepYoutube={() => {
+              setMusicPlaying(false);
+              setYtSlept(true);
+            }}
+            onWakeYoutube={() => {
+              setYtSlept(false);
+            }}
+            onSubmitYoutube={handleLoadYoutube}
+            onPasteYoutube={handleYoutubePaste}
+            onYoutubeInputChange={(val) => {
+              hasEditedYoutubeRef.current = true;
+              setYoutubeInput(val);
+              if (youtubeInvalid) setYoutubeInvalid(false);
+            }}
+            onChangeYoutubeLink={handleChangeYoutubeLink}
+            onStopYoutube={() => {
+              setYtSlept(false);
+              handleStopYoutube();
+            }}
+            musicVfxMode={state.settings.musicVfxMode}
+            musicVfxIntensity={state.settings.musicVfxIntensity}
+            musicVfxShake={state.settings.musicVfxShake}
+            onUpdateMusicVfx={(partial) => onUpdateSettings(partial)}
+          />
 
           {activeLearningMission && (
             <div className="focus-side-card focus-learning-card" data-testid="focus-learning-card">

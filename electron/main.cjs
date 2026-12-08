@@ -1582,12 +1582,14 @@ app.whenReady().then(async () => {
     }
   });
 
-  ipcMain.on('mini-clock-quick-note', (_event, rawText) => {
+  ipcMain.on('mini-clock-quick-note', (_event, rawPayload) => {
+    const rawText = typeof rawPayload === 'string' ? rawPayload : rawPayload?.text;
+    const target = rawPayload && typeof rawPayload === 'object' && rawPayload.target === 'memory' ? 'memory' : 'plan';
     const clean =
       typeof rawText === 'string' ? rawText.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120) : '';
     if (!clean) return;
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('mini-clock-quick-note-text', clean);
+      mainWindow.webContents.send('mini-clock-quick-note-text', { text: clean, target });
     }
   });
 

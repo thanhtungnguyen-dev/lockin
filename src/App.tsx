@@ -6,6 +6,7 @@ import { getDropToastLabel } from './lib/drop-labels';
 import { FocusMini } from './components/FocusMini';
 import { GlobalBackground } from './components/GlobalBackground';
 import { BoardSwitcher, type BoardKind } from './components/BoardSwitcher';
+import { BulkImportModal } from './components/BulkImportModal';
 import { PlanBoard, type PlanItemPatch } from './components/PlanBoard';
 import { PlanDoneAsk, type PlanDoneAskData } from './components/PlanDoneAsk';
 import { buildWeeklyReport, previousWeekStart, weekStartKey } from './lib/weekly-report';
@@ -265,6 +266,7 @@ export function App() {
   const [rankOverlayEver, setRankOverlayEver] = useState(false);
   if (rankOverlay?.open && !rankOverlayEver) setRankOverlayEver(true);
   const [quickReviewOpen, setQuickReviewOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [pendingLearningPrefillPlanId, setPendingLearningPrefillPlanId] = useState('');
   if (cmdOpen && !cmdEver) setCmdEver(true);
@@ -1478,9 +1480,29 @@ export function App() {
   useEffect(() => {
     const onQuickNote = window.desktop?.onMiniClockQuickNote;
     if (!onQuickNote) return;
-    return onQuickNote((text) => {
-      const clean = text.trim();
+    return onQuickNote((payload) => {
+      const rawText = typeof payload === 'string' ? payload : payload?.text ?? '';
+      const target = typeof payload === 'object' && payload?.target === 'memory' ? 'memory' : 'plan';
+      const clean = rawText.trim();
       if (!clean) return;
+      if (target === 'memory') {
+        const sepMatch = clean.match(/^(.+?)\s+(?:—|–|-|:|\|)\s+(.+)$/u);
+        const title = sepMatch ? sepMatch[1].trim() : clean;
+        const note = sepMatch ? sepMatch[2].trim() : undefined;
+        dispatch({
+          type: 'ADD_CARD',
+          title,
+          note,
+          tag: 'Quick Note',
+          column: 'today',
+          today: todayKey,
+        });
+        pushToast(
+          language === 'en' ? `Saved to Memory: "${title}"` : `Đã lưu vào Ghi nhớ: "${title}"`,
+          150
+        );
+        return;
+      }
       dispatch({
         type: 'PLAN_ADD',
         title: clean,
@@ -1489,8 +1511,12 @@ export function App() {
         status: 'ready',
         today: todayKey,
       });
+      pushToast(
+        language === 'en' ? `Saved to Plan: "${clean}"` : `Đã lưu vào Plan: "${clean}"`,
+        150
+      );
     });
-  }, [todayKey]);
+  }, [todayKey, language, pushToast]);
 
   useEffect(() => {
     const updateShortcuts = window.desktop?.updateGlobalShortcuts;
@@ -2009,6 +2035,48 @@ export function App() {
   );
 
   // Handlers
+  const existingCardTitles = useMemo(
+    () => new Set(state.cards.map((c) => c.title.trim().toLowerCase()).filter(Boolean)),
+    [state.cards]
+  );
+
+  const handleOpenBulkImport = useCallback(() => setBulkImportOpen(true), []);
+  const handleCloseBulkImport = useCallback(() => setBulkImportOpen(false), []);
+
+  const handleBulkImportCards = useCallback(
+    (cards: { title: string; note?: string; tag?: string }[]) => {
+      if (cards.length === 0) return;
+      dispatch({
+        type: 'ADD_CARDS_BULK',
+        cards,
+        column: 'today',
+        today: todayKey,
+      });
+      pushToast(
+        language === 'en'
+          ? `Imported ${cards.length} cards to Today.`
+          : `Đã nhập ${cards.length} thẻ vào mục Hôm nay.`,
+        150
+      );
+    },
+    [todayKey, language, pushToast]
+  );
+
+  const handleAddExam = useCallback(
+    (exam: Omit<import('./types').ExamCountdown, 'id' | 'createdAt'>) => {
+      dispatch({ type: 'EXAM_ADD', exam, today: todayKey });
+    },
+    [todayKey]
+  );
+
+  const handleDeleteExam = useCallback((id: string) => {
+    dispatch({ type: 'EXAM_DELETE', id });
+  }, []);
+
+  const handleSaveFocusReflection = useCallback((sessionId: string, reflection: string) => {
+    dispatch({ type: 'FOCUS_SET_REFLECTION', sessionId, reflection });
+  }, []);
+
   const handleAddCard = useCallback(
     (title: string, tag?: string) => {
       ensureAudio();
@@ -2872,6 +2940,7 @@ export function App() {
                   language={language}
                   planCount={planActiveCount}
                   memoryCount={todayCards.length}
+                  onOpenBulkImport={handleOpenBulkImport}
                 >
                   {boardKind === 'plan' ? (
                     <PlanBoard
@@ -2881,6 +2950,9 @@ export function App() {
                       learningLinks={ecosystemPulse.planLinkByPlanId}
                       onOpenLearningGoal={handleOpenLearningGoal}
                       onCreateLearningGoal={handleCreateLearningGoalFromPlan}
+                      exams={state.exams}
+                      todayKey={todayKey}
+                      examState={state}
                       onAdd={handlePlanAdd}
                       onUpdate={handlePlanUpdate}
                       onMove={handlePlanMove}
@@ -2951,6 +3023,8 @@ export function App() {
                     todayKey={todayKey}
                     onOpenWeeklyReport={openWeeklyReport}
                     onOpenLearning={handleOpenLearningDefault}
+                    onAddExam={handleAddExam}
+                    onDeleteExam={handleDeleteExam}
                   />
                 </Suspense>
               </motion.div>
@@ -3048,6 +3122,7 @@ export function App() {
                 activeLearningMission={ecosystemPulse.activeMission}
                 onToggleLearningStep={handleToggleLearningStep}
                 onOpenLearning={handleOpenLearningDefault}
+                onSaveReflection={handleSaveFocusReflection}
                 rankVfxStyle={rankVfxSpec.style}
                 preselect={focusPreselect}
               />
@@ -3055,6 +3130,14 @@ export function App() {
           )}
         </main>
       </div>
+
+      <BulkImportModal
+        open={bulkImportOpen}
+        language={language}
+        existingTitles={existingCardTitles}
+        onClose={handleCloseBulkImport}
+        onImport={handleBulkImportCards}
+      />
 
       <FocusMini
         visible={!focusRoomOpen}

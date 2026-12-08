@@ -1335,6 +1335,51 @@
       color: #0f172a;
     }
 
+    .quick-note-targets {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      flex: 0 0 auto;
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .quick-note-targets {
+      background: rgba(15, 23, 42, 0.06);
+      border-color: rgba(15, 23, 42, 0.14);
+    }
+
+    .quick-note-target-pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: rgba(226, 232, 240, 0.72);
+      font-family: inherit;
+      font-size: 9.5px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .quick-note-target-pill.is-active {
+      background: color-mix(in srgb, var(--di-accent) 40%, rgba(255, 255, 255, 0.18));
+      color: #ffffff;
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .quick-note-target-pill {
+      color: rgba(15, 23, 42, 0.65);
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .quick-note-target-pill.is-active {
+      background: color-mix(in srgb, var(--di-accent) 26%, rgba(15, 23, 42, 0.08));
+      color: #0f172a;
+    }
+
     /* Subtle Low-Battery Alert */
     .battery-pill {
       display: none;
@@ -1481,6 +1526,10 @@
         </div>
 
         <div class="quick-note-bar" id="quick-note-bar">
+          <div class="quick-note-targets" role="group" aria-label="Lưu vào">
+            <button type="button" class="quick-note-target-pill is-active" id="qn-target-plan" data-target="plan">Plan</button>
+            <button type="button" class="quick-note-target-pill" id="qn-target-memory" data-target="memory">Memory</button>
+          </div>
           <input id="quick-note-input" type="text" maxlength="120" placeholder="Ghi chú nhanh vào Plan... (Enter)" aria-label="Ghi chú nhanh" />
           <button type="button" class="quick-note-save" id="btn-quick-note-save">Lưu</button>
         </div>
@@ -2286,15 +2335,47 @@
       });
       const quickNoteInput = document.getElementById('quick-note-input');
       const quickNoteSaveBtn = document.getElementById('btn-quick-note-save');
+      const qnTargetPlanBtn = document.getElementById('qn-target-plan');
+      const qnTargetMemoryBtn = document.getElementById('qn-target-memory');
       const batteryPill = document.getElementById('battery-pill');
       let quickNoteOpen = false;
+      let quickNoteTarget = 'plan';
       let quickNoteFeedbackTimer = null;
+
+      function syncQuickNoteLabels() {
+        const en = currentState.lang === 'en';
+        qnTargetPlanBtn.textContent = 'Plan';
+        qnTargetMemoryBtn.textContent = en ? 'Memory' : 'Ghi nhớ';
+        qnTargetPlanBtn.classList.toggle('is-active', quickNoteTarget === 'plan');
+        qnTargetMemoryBtn.classList.toggle('is-active', quickNoteTarget === 'memory');
+        if (quickNoteTarget === 'memory') {
+          quickNoteInput.placeholder = en
+            ? 'Term - Definition (Memory)...'
+            : 'Từ vựng - Nghĩa (Ghi nhớ)...';
+        } else {
+          quickNoteInput.placeholder = en
+            ? 'Quick note to Plan... (Enter)'
+            : 'Ghi chú nhanh vào Plan... (Enter)';
+        }
+      }
+
+      qnTargetPlanBtn.addEventListener('click', () => {
+        quickNoteTarget = 'plan';
+        syncQuickNoteLabels();
+        quickNoteInput.focus();
+      });
+
+      qnTargetMemoryBtn.addEventListener('click', () => {
+        quickNoteTarget = 'memory';
+        syncQuickNoteLabels();
+        quickNoteInput.focus();
+      });
 
       function openQuickNote() {
         const en = currentState.lang === 'en';
         quickNoteOpen = true;
         island.classList.add('has-quick-note');
-        quickNoteInput.placeholder = en ? 'Quick note to Plan... (Enter)' : 'Ghi chú nhanh vào Plan... (Enter)';
+        syncQuickNoteLabels();
         quickNoteSaveBtn.textContent = en ? 'Save' : 'Lưu';
         setExpanded(true, false);
         lastLayoutKey = '';
@@ -2315,7 +2396,7 @@
       function submitQuickNote() {
         const text = quickNoteInput.value.trim();
         if (!text) return;
-        window.miniClock?.submitQuickNote?.(text);
+        window.miniClock?.submitQuickNote?.({ text, target: quickNoteTarget });
         quickNoteInput.value = '';
         const en = currentState.lang === 'en';
         quickNoteSaveBtn.textContent = en ? '✓ Saved' : '✓ Đã lưu';

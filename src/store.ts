@@ -23,6 +23,7 @@ import { DEFAULT_REVIEW_CAP, reviewCapRemaining } from './lib/review-cap';
 import { freshRewards, readRewards, award, acquire, openChest, settleDay } from './lib/collection';
 import { isActiveDay, totalReviewsForDay } from './lib/stats';
 import { createSeedPlan, creditPlanFocus, movePlanItem, newPlanId } from './lib/plan';
+import { normalizeExams } from './lib/exam-countdown';
 import { isPerformanceProfile } from './lib/performance';
 import { DEFAULT_EFFECT_SETTINGS, normalizeEffectSettings } from './lib/effect-settings';
 import { computeCanonicalLifetimeFocusSec, getRankProgress } from './lib/rank';
@@ -59,6 +60,7 @@ import type {
   Card,
   ColumnId,
   DailyQualityAggregate,
+  ExamCountdown,
   FocusPresetKey,
   FocusSession,
   FocusSessionQuality,
@@ -745,6 +747,7 @@ export function loadState(): AppState {
             notified: parsed.stats?.notified ?? {},
           },
           learning: normalizeLearningState(parsed.learning),
+          exams: normalizeExams(parsed.exams),
         };
       }
     }
@@ -778,6 +781,7 @@ export function saveState(state: AppState): void {
 
 export type AppAction =
   | { type: 'ADD_CARD'; title: string; tag?: string; note?: string; column?: ColumnId; today: string }
+  | { type: 'ADD_CARDS_BULK'; cards: { title: string; note?: string; tag?: string }[]; column?: ColumnId; today: string }
   | { type: 'UPDATE_CARD'; id: string; title: string; tag?: string; note?: string; priority?: CardPriority | null }
   | { type: 'DELETE_CARD'; id: string }
   | { type: 'MOVE_CARD_LIVE'; cardId: string; targetColumn: ColumnId; overCardId?: string }
@@ -799,6 +803,10 @@ export type AppAction =
   | { type: 'FOCUS_RESUME'; now: number }
   | { type: 'FOCUS_STOP'; now: number; today: string; quality?: FocusSessionQuality }
   | { type: 'FOCUS_TICK_END'; now: number; today: string; quality?: FocusSessionQuality }
+  | { type: 'FOCUS_SET_REFLECTION'; sessionId: string; reflection: string }
+  | { type: 'EXAM_ADD'; exam: Omit<ExamCountdown, 'id' | 'createdAt'>; today: string }
+  | { type: 'EXAM_UPDATE'; id: string; patch: Partial<Omit<ExamCountdown, 'id' | 'createdAt'>> }
+  | { type: 'EXAM_DELETE'; id: string }
   | { type: 'FOCUS_START_BREAK'; now: number }
   | { type: 'FOCUS_SKIP_BREAK' }
   | { type: 'LEISURE_START'; sec: number; now: number; today: string }
@@ -1022,6 +1030,38 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         action.today
       );
       return { ...state, cards: [newCard, ...state.cards] };
+    }
+
+    case 'ADD_CARDS_BULK': {
+      const targetColumn = action.column ?? 'today';
+      const baseTs = Date.now();
+      const created: Card[] = [];
+      for (const rawCard of action.cards.slice(0, 500)) {
+        const title = rawCard.title.trim();
+        if (!title) continue;
+        const uid =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID().slice(0, 8)
+            : `${baseTs}-${created.length}-${Math.random().toString(36).slice(2, 6)}`;
+        created.push(
+          applyColumnSchedule(
+            {
+              id: `card-${uid}`,
+              title,
+              tag: rawCard.tag?.trim() || undefined,
+              note: rawCard.note?.trim() || undefined,
+              column: targetColumn,
+              stage: 0,
+              createdAt: action.today,
+              history: [],
+            },
+            targetColumn,
+            action.today
+          )
+        );
+      }
+      if (created.length === 0) return state;
+      return { ...state, cards: [...created, ...state.cards] };
     }
 
     case 'UPDATE_CARD': {
@@ -1647,7 +1687,63 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         learning: action.state.learning
           ? normalizeLearningState(action.state.learning)
           : state.learning,
+        exams: normalizeExams(action.state.exams ?? state.exams),
       };
+    }
+
+    case 'FOCUS_SET_REFLECTION': {
+      const clean = action.reflection.trim().slice(0, 160);
+      return {
+        ...state,
+        focus: {
+          ...state.focus,
+          sessions: state.focus.sessions.map((sess) =>
+            sess.id === action.sessionId
+              ? { ...sess, reflection: clean || undefined }
+              : sess
+          ),
+        },
+      };
+    }
+
+    case 'EXAM_ADD': {
+      const title = action.exam.title.trim().slice(0, 80);
+      if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(action.exam.examDate)) return state;
+      const uid =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID().slice(0, 8)
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const nextExam: ExamCountdown = {
+        id: `exam-${uid}`,
+        title,
+        examDate: action.exam.examDate,
+        ...(action.exam.subject?.trim() ? { subject: action.exam.subject.trim().slice(0, 40) } : {}),
+        targetBlocks: Math.max(1, Math.min(200, Math.round(action.exam.targetBlocks ?? 10))),
+        ...(action.exam.completedBlocks ? { completedBlocks: Math.max(0, Math.round(action.exam.completedBlocks)) } : {}),
+        ...(action.exam.targetCards ? { targetCards: Math.max(1, Math.min(2000, Math.round(action.exam.targetCards))) } : {}),
+        createdAt: action.today,
+      };
+      const merged = normalizeExams([...(state.exams ?? []), nextExam]);
+      return { ...state, exams: merged };
+    }
+
+    case 'EXAM_UPDATE': {
+      const current = state.exams ?? [];
+      const updated = current.map((ex) =>
+        ex.id === action.id
+          ? {
+              ...ex,
+              ...action.patch,
+              title: (action.patch.title ?? ex.title).trim().slice(0, 80) || ex.title,
+            }
+          : ex
+      );
+      return { ...state, exams: normalizeExams(updated) };
+    }
+
+    case 'EXAM_DELETE': {
+      const current = state.exams ?? [];
+      return { ...state, exams: current.filter((ex) => ex.id !== action.id) };
     }
 
     case 'RESTORE_SNAPSHOT': {

@@ -15,13 +15,16 @@ import {
 import { getUpcomingReviews, totalReviewsForDay } from '../lib/stats';
 import { parseDateKey } from '../lib/time';
 import { MOTION_EASE, MOTION_SPRING } from '../motion';
-import type { AppState, Card } from '../types';
+import type { AppState, Card, ExamCountdown } from '../types';
+import { ExamCountdownStrip } from './ExamCountdownStrip';
 
 interface CalendarViewProps {
   state: AppState;
   todayKey: string;
   onOpenWeeklyReport?: () => void;
   onOpenLearning?: () => void;
+  onAddExam?: (exam: Omit<ExamCountdown, 'id' | 'createdAt'>) => void;
+  onDeleteExam?: (id: string) => void;
 }
 
 function CalendarViewImpl({
@@ -29,6 +32,8 @@ function CalendarViewImpl({
   todayKey,
   onOpenWeeklyReport,
   onOpenLearning,
+  onAddExam,
+  onDeleteExam,
 }: CalendarViewProps) {
   const prefersReduced = useReducedMotion();
   const lang = state.settings.language ?? 'vi';
@@ -146,6 +151,15 @@ function CalendarViewImpl({
             </button>
           </div>
         </header>
+
+        <ExamCountdownStrip
+          exams={state.exams ?? []}
+          todayKey={todayKey}
+          language={lang}
+          state={state}
+          onAddExam={onAddExam}
+          onDeleteExam={onDeleteExam}
+        />
 
         <div className="calendar-weekdays" aria-hidden="true">
           {weekdayHeaders.map((wd) => (

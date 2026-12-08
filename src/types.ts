@@ -311,6 +311,19 @@ export interface FocusSession {
   emergencyExits?: number;
   completedFocusDay?: string; // yyyy-mm-dd in user's configured timezone when focus phase completes
   quality?: FocusSessionQuality;
+  /** Optional 1-line reflection note saved after finishing a focus session. */
+  reflection?: string;
+}
+
+export interface ExamCountdown {
+  id: string;
+  title: string;
+  examDate: string; // yyyy-mm-dd
+  subject?: string;
+  targetBlocks?: number;
+  completedBlocks?: number;
+  targetCards?: number;
+  createdAt: string;
 }
 
 export interface ReviewLogDay {
@@ -375,12 +388,14 @@ export interface AppState {
     notified: Record<string, true>;
   };
   learning: LearningState;
+  exams?: ExamCountdown[];
 }
 
 /** State read from a backup file: backups made before the Plan or Learning tab remain importable. */
-export type ImportableState = Omit<AppState, 'plan' | 'learning'> & {
+export type ImportableState = Omit<AppState, 'plan' | 'learning' | 'exams'> & {
   plan?: AppState['plan'];
   learning?: AppState['learning'];
+  exams?: ExamCountdown[];
 };
 
 export interface ToastMessage {
