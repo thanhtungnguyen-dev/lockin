@@ -1691,6 +1691,64 @@ app.whenReady().then(async () => {
     }
   });
 
+  ipcMain.handle('fetch-kugou-lyrics', async (_event, queryObj) => {
+    try {
+      const q =
+        typeof queryObj === 'string'
+          ? queryObj.trim().slice(0, 140)
+          : queryObj && typeof queryObj.q === 'string'
+            ? queryObj.q.trim().slice(0, 140)
+            : '';
+      if (!q) return [];
+      const durMs =
+        queryObj && typeof queryObj === 'object' && Number.isFinite(Number(queryObj.durationSec))
+          ? Math.max(0, Math.round(Number(queryObj.durationSec) * 1000))
+          : 0;
+      const searchUrl = `https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${encodeURIComponent(q)}${durMs > 0 ? `&duration=${durMs}` : ''}`;
+      const searchResp = await fetch(searchUrl, {
+        headers: { 'User-Agent': YT_CAPTION_UA },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!searchResp.ok) return [];
+      const searchJson = await searchResp.json();
+      const candidates = Array.isArray(searchJson?.candidates) ? searchJson.candidates.slice(0, 2) : [];
+      if (candidates.length === 0) return [];
+
+      const rows = await Promise.all(
+        candidates.map(async (c) => {
+          if (!c || !c.id || !c.accesskey) return null;
+          try {
+            const dlResp = await fetch(
+              `https://lyrics.kugou.com/download?ver=1&client=pc&id=${encodeURIComponent(String(c.id))}&accesskey=${encodeURIComponent(String(c.accesskey))}&fmt=lrc&charset=utf8`,
+              {
+                headers: { 'User-Agent': YT_CAPTION_UA },
+                signal: AbortSignal.timeout(3500),
+              }
+            );
+            if (!dlResp.ok) return null;
+            const dlJson = await dlResp.json();
+            const lrc =
+              typeof dlJson?.content === 'string'
+                ? Buffer.from(dlJson.content, 'base64').toString('utf8')
+                : '';
+            if (!lrc.trim()) return null;
+            return {
+              trackName: typeof c.song === 'string' ? c.song : '',
+              artistName: typeof c.singer === 'string' ? c.singer : '',
+              duration: typeof c.duration === 'number' ? Math.round(c.duration / 1000) : undefined,
+              syncedLyrics: lrc,
+            };
+          } catch {
+            return null;
+          }
+        })
+      );
+      return rows.filter(Boolean);
+    } catch {
+      return [];
+    }
+  });
+
   function decodeXmlEntities(input) {
     return input
       .replace(/&amp;/g, '&')

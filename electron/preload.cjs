@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('desktop', {
   seekYoutubeTo: (sec) => ipcRenderer.invoke('seek-youtube-to', sec),
   fetchYoutubeChapters: (videoId) => ipcRenderer.invoke('fetch-youtube-chapters', videoId),
   fetchNeteaseLyrics: (query) => ipcRenderer.invoke('fetch-netease-lyrics', query),
+  fetchKugouLyrics: (query) => ipcRenderer.invoke('fetch-kugou-lyrics', query),
   onMiniClockAction: (cb) => {
     const handler = (_event, action) => cb(action);
     ipcRenderer.on('mini-clock-action', handler);

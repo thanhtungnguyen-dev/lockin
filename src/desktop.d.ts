@@ -164,6 +164,16 @@ export interface DesktopBridge {
       syncedLyrics?: string;
     }>
   >;
+  fetchKugouLyrics?: (
+    query: string | { q: string; durationSec?: number }
+  ) => Promise<
+    Array<{
+      trackName?: string;
+      artistName?: string;
+      duration?: number;
+      syncedLyrics?: string;
+    }>
+  >;
   onMiniClockAction?: (
     cb: (
       action:

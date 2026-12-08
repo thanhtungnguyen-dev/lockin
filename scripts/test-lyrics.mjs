@@ -16,13 +16,16 @@ import {
   getTrackLyricOffset,
   isCompilationTitle,
   isGenericMusicChannel,
+  normalizeCyrillicHomoglyphs,
   pacePlainLyrics,
   parseDescriptionChapters,
   parseLrc,
   parseYouTubeTitle,
+  repairAutoCaptionsWithWordStream,
   scoreLrcCandidate,
   setTrackLyricOffset,
   stripCaptionNoise,
+  viWordSim,
 } from '../src/lib/lyrics.ts';
 import {
   parseMusicUrl,
@@ -458,7 +461,7 @@ await test('playback & offset: extrapolatePlaybackTime honors playbackRate, sync
 });
 
 await test('Plan A+: compilation chapters, 12s gap-fill, negative-shift guard, direct telemetry & maxExtrapolateSec', () => {
-  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v7');
+  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v8');
 
   const desc = [
     '00:00 Nơi Này Có Anh - Sơn Tùng M-TP',
@@ -642,6 +645,50 @@ await test('v1.2.5: 2-layer ASR spelling repair fixes Vietnamese/English typos w
 
   const liveFixed = correctLiveCaptionLine('[âm nhạc] lạc chôi giữa đời ♪', repaired.lines, 0);
   assert.equal(liveFixed, 'Lạc trôi giữa đời');
+});
+
+await test('v1.2.6: Word-Stream repairs pnO5o1udKuE cross-line ASR typos (bốt->buốt, xương->sương, đốn->đón) & rejects wrong songs', () => {
+  assert.equal(normalizeCyrillicHomoglyphs('Rồi mùa уêu thương Ϲòn hoài'), 'Rồi mùa yêu thương Còn hoài');
+  assert.ok(viWordSim('bốt', 'buốt') >= 0.85, 'bốt vs buốt must match phonetically');
+  assert.ok(viWordSim('đôi', 'tôi') >= 0.65, 'đôi vs tôi must match phonetically');
+  assert.ok(viWordSim('đốn', 'đón') >= 0.95, 'đốn vs đón must match phonetically');
+
+  const ch1Asr = [
+    { timeSec: 2.04, text: 'Giọt xương âm thâm răng mây xét đôi phi' },
+    { timeSec: 5.96, text: 'gây và trên con đường em đi tuyết rơi' },
+    { timeSec: 11.68, text: 'tựa thân anh này em ơi lan hơi' },
+    { timeSec: 14.6, text: 'ấm nhất trên đời rét thế nào cũng không' },
+    { timeSec: 18.08, text: 'làm bốt tim em' },
+    { timeSec: 24.04, text: 'đúng không con lại còn tim' },
+    { timeSec: 26.92, text: 'tình yêu đang héo hô' },
+    { timeSec: 43.2, text: 'múa yêu thương dần đang đến' },
+  ];
+  const officialLrc = [
+    '[00:02.00] Giọt sương âm thầm giăng mây, rét đôi vai gầy',
+    '[00:06.00] Và trên con đường em đi tuyết rơi',
+    '[00:11.00] Tựa thân anh này em ơi, làn hơi ấm nhất trên đời',
+    '[00:15.00] Rét thế nào, cũng không làm buốt tim em',
+    '[00:21.00] Vậy sao chưa cầm tay nhau, để đông không còn',
+    '[00:25.00] Lạnh con tim tình yêu đang héo hon',
+    '[00:43.00] Rồi mùa уêu thương dần đang đến',
+  ].join('\n');
+
+  const res = repairAutoCaptionsWithWordStream(ch1Asr, officialLrc);
+  assert.equal(res.accepted, true);
+  assert.equal(res.lines[0].timeSec, 2.04);
+  assert.equal(res.lines[0].text, 'Giọt sương âm thầm giăng mây rét đôi vai');
+  assert.equal(res.lines[4].timeSec, 18.08);
+  assert.equal(res.lines[4].text, 'làm buốt tim em');
+  assert.equal(res.lines[6].text, 'tình yêu đang héo hon');
+  assert.equal(res.lines[7].text, 'mùa yêu thương dần đang đến');
+
+  const wrongSong = repairAutoCaptionsWithWordStream(
+    ch1Asr,
+    'Chuyện mưa rơi ngoài hiên vắng bóng em xa khuất chân trời kỷ niệm xưa'
+  );
+  assert.equal(wrongSong.accepted, false);
+  assert.equal(wrongSong.matchedCount, 0);
+  assert.equal(wrongSong.lines[4].text, 'làm bốt tim em');
 });
 
 console.log(`\nAll ${passed} lyrics engine tests passed.`);

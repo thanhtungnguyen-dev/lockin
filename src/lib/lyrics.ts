@@ -16,6 +16,7 @@ export interface LyricsResult {
   autoOffsetSec?: number;
   alignedWithVideo?: boolean;
   spellingCorrected?: boolean;
+  isAutoCaption?: boolean;
   qualityScore?: number;
 }
 
@@ -47,7 +48,7 @@ interface LrcLibCandidate {
   syncedLyrics?: string | null;
 }
 
-export const CACHE_KEY = 'lockin_lyrics_cache_v7';
+export const CACHE_KEY = 'lockin_lyrics_cache_v8';
 export const LYRIC_OFFSET_KEY = 'lockin_lyric_offsets_v1';
 const MAX_CACHE_ENTRIES = 60;
 const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -432,11 +433,13 @@ export function parseLrc(lrcText: string): LyricLine[] {
 
     if (timestamps.length === 0) continue;
 
-    const text = trimmed
-      .replace(LRC_TIMESTAMP_RE, '')
-      .replace(ENHANCED_WORD_TAG_RE, '')
-      .replace(/\s+/g, ' ')
-      .trim();
+    const text = normalizeCyrillicHomoglyphs(
+      trimmed
+        .replace(LRC_TIMESTAMP_RE, '')
+        .replace(ENHANCED_WORD_TAG_RE, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    );
     if (!text) continue;
     // Drop standalone LRC credit/tag lines at 0s if formatted like "ti:..."
     if (/^(?:ti|ar|al|au|by|length|re|ve|tool):/i.test(text)) continue;
@@ -471,7 +474,7 @@ const SECTION_HEADER_RE = /^\[(?:verse|chorus|bridge|intro|outro|pre-chorus|hook
 
 export function pacePlainLyrics(plainText: string, durationSec: number): LyricLine[] {
   if (!plainText || typeof plainText !== 'string') return [];
-  const rawLines = plainText
+  const rawLines = normalizeCyrillicHomoglyphs(plainText)
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !SECTION_HEADER_RE.test(l));
@@ -742,6 +745,234 @@ export function subscribeLyricOffsetChanges(fn: () => void): () => void {
   offsetListeners.add(fn);
   return () => {
     offsetListeners.delete(fn);
+  };
+}
+
+const CYRILLIC_HOMOGLYPH_MAP: Record<string, string> = {
+  '\u0443': 'y', '\u0423': 'Y',
+  '\u03f9': 'C', '\u03f2': 'c',
+  '\u0430': 'a', '\u0410': 'A',
+  '\u0435': 'e', '\u0415': 'E',
+  '\u043e': 'o', '\u041e': 'O',
+  '\u0440': 'p', '\u0420': 'P',
+  '\u0441': 'c', '\u0421': 'C',
+  '\u0445': 'x', '\u0425': 'X',
+  '\u0456': 'i', '\u0406': 'I',
+  '\u0458': 'j', '\u0408': 'J',
+};
+
+const CYRILLIC_HOMOGLYPH_RE = /[\u0443\u0423\u03f9\u03f2\u0430\u0410\u0435\u0415\u043e\u041e\u0440\u0420\u0441\u0421\u0445\u0425\u0456\u0406\u0458\u0408]/g;
+
+/** Replaces Cyrillic/Greek lookalike characters often mixed into Vietnamese LRC uploads. */
+export function normalizeCyrillicHomoglyphs(text: string): string {
+  return (text || '').replace(CYRILLIC_HOMOGLYPH_RE, (ch) => CYRILLIC_HOMOGLYPH_MAP[ch] ?? ch);
+}
+
+function stripWordForPhonetics(w: string): string {
+  return normalizeCyrillicHomoglyphs(w)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function viPhoneticWordKey(w: string): string {
+  return w
+    .replace(/^ngh/, 'ng')
+    .replace(/^gh/, 'g')
+    .replace(/^kh/, 'h')
+    .replace(/^ph/, 'f')
+    .replace(/^qu/, 'k')
+    .replace(/^(?:tr|ch)/, 'c')
+    .replace(/^(?:s|x)/, 's')
+    .replace(/^(?:gi|r|d)/, 'd')
+    .replace(/^(?:l|n)/, 'l')
+    .replace(/^[cq]/, 'k')
+    .replace(/uoi/g, 'ui')
+    .replace(/uo/g, 'u')
+    .replace(/uy/g, 'i')
+    .replace(/ie/g, 'i')
+    .replace(/ye/g, 'i')
+    .replace(/oa/g, 'a')
+    .replace(/ay/g, 'ai')
+    .replace(/y/g, 'i');
+}
+
+const CHEAP_ASR_SWAPS = new Set([
+  'o|u', 'u|o', 'd|t', 't|d', 'v|f', 'f|v', 'p|b', 'b|p',
+  'g|k', 'k|g', 'm|n', 'n|m', 'c|k', 'k|c', 'e|i', 'i|e', 'a|o', 'o|a',
+]);
+
+function weightedWordLevenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: Float64Array[] = Array.from({ length: m + 1 }, () => new Float64Array(n + 1));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const ca = a[i - 1];
+      const cb = b[j - 1];
+      const cost = ca === cb ? 0 : CHEAP_ASR_SWAPS.has(`${ca}|${cb}`) ? 0.35 : 1.0;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+/** Vietnamese/English phonetic word similarity handling singing ASR confusions (đón/đốn, bốt/buốt, đôi/tôi). */
+export function viWordSim(asrRaw: string, offRaw: string): number {
+  const a0 = stripWordForPhonetics(asrRaw);
+  const b0 = stripWordForPhonetics(offRaw);
+  if (!a0 || !b0) return 0;
+  if (a0 === b0) return 1.0;
+  const pa = viPhoneticWordKey(a0);
+  const pb = viPhoneticWordKey(b0);
+  if (pa === pb) return 0.92;
+  const dist = weightedWordLevenshtein(pa, pb);
+  return Math.max(0, 1 - dist / Math.max(pa.length, pb.length));
+}
+
+function scoreWordStreamSpan(asrWords: readonly string[], offWords: readonly string[]): { score: number; matchedWords: number } {
+  const m = asrWords.length;
+  const n = offWords.length;
+  const dp: Float64Array[] = Array.from({ length: m + 1 }, () => new Float64Array(n + 1));
+  const hit: Int16Array[] = Array.from({ length: m + 1 }, () => new Int16Array(n + 1));
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const sim = viWordSim(asrWords[i - 1], offWords[j - 1]);
+      const matchScore = dp[i - 1][j - 1] + sim;
+      const matchHit = hit[i - 1][j - 1] + (sim >= 0.62 ? 1 : 0);
+      let best = dp[i - 1][j];
+      let bestHit = hit[i - 1][j];
+      if (dp[i][j - 1] > best) {
+        best = dp[i][j - 1];
+        bestHit = hit[i][j - 1];
+      }
+      if (matchScore > best) {
+        best = matchScore;
+        bestHit = matchHit;
+      }
+      dp[i][j] = best;
+      hit[i][j] = bestHit;
+    }
+  }
+  return {
+    score: dp[m][n] / Math.max(m, n),
+    matchedWords: hit[m][n],
+  };
+}
+
+function tokenizeOfficialLyricsStream(rawText: string): string[] {
+  const clean = normalizeCyrillicHomoglyphs(rawText)
+    .replace(/\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/g, ' ')
+    .replace(/<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g, ' ')
+    .replace(/^\[(?:verse|chorus|bridge|intro|outro|pre-chorus|hook|refrain|solo|instrumental|ti|ar|al|au|by|length|offset)[^\]]*\]$/gim, ' ')
+    .replace(/\r?\n+/g, ' ');
+  return clean
+    .split(/\s+/)
+    .map((t) => t.replace(/^[,.;:!?()[\]"'♪♫]+|[,.;:!?()[\]"'♪♫]+$/g, ''))
+    .filter((t) => t.length > 0 && /[\p{L}\p{N}]/u.test(t));
+}
+
+export interface WordStreamRepairReport {
+  accepted: boolean;
+  lines: LyricLine[];
+  matchedCount: number;
+  matchRate: number;
+  avgScore: number;
+}
+
+/**
+ * Locks 100% onto YouTube Auto-CC timestamps and repairs ASR typos by sliding a
+ * Vietnamese-phonetic word window over official lyrics text (line breaks ignored).
+ */
+export function repairAutoCaptionsWithWordStream(
+  asrLines: ReadonlyArray<LyricLine>,
+  officialRawText: string
+): WordStreamRepairReport {
+  const offTokens = tokenizeOfficialLyricsStream(officialRawText);
+  if (asrLines.length === 0 || offTokens.length < 8) {
+    return {
+      accepted: false,
+      lines: asrLines.map((l) => ({ ...l })),
+      matchedCount: 0,
+      matchRate: 0,
+      avgScore: 0,
+    };
+  }
+
+  let cursor = 0;
+  let matchedCount = 0;
+  let scoreSum = 0;
+  const out: LyricLine[] = [];
+
+  for (const line of asrLines) {
+    const asrWords = line.text.split(/\s+/).filter(Boolean);
+    const m = asrWords.length;
+    if (m < 2) {
+      out.push({ ...line });
+      continue;
+    }
+
+    const minLen = Math.max(2, m - (m >= 7 ? 2 : 1));
+    const maxLen = m + (m >= 7 ? 2 : 1);
+    const threshold = m <= 3 ? 0.74 : 0.66;
+    const minWordHits = Math.ceil(m * 0.6);
+
+    const holder: { best: { start: number; len: number; score: number; rank: number } | null } = {
+      best: null,
+    };
+    const searchRange = (fromStart: number, toStart: number) => {
+      for (let start = fromStart; start <= toStart; start++) {
+        for (let len = minLen; len <= maxLen; len++) {
+          if (start + len > offTokens.length) break;
+          const span = offTokens.slice(start, start + len);
+          const { score, matchedWords } = scoreWordStreamSpan(asrWords, span);
+          if (matchedWords < minWordHits) continue;
+          const proxBonus = Math.abs(start - cursor) <= 3 ? 0.03 : 0;
+          const rank = score + proxBonus;
+          if (!holder.best || rank > holder.best.rank) {
+            holder.best = { start, len, score, rank };
+          }
+        }
+      }
+    };
+
+    const winStart = Math.max(0, cursor - 3);
+    const winEnd = Math.min(offTokens.length - 2, cursor + 28);
+    if (winStart <= winEnd) searchRange(winStart, winEnd);
+
+    if (!holder.best || holder.best.score < 0.72) {
+      searchRange(0, offTokens.length - 2);
+    }
+
+    const bestMatch = holder.best;
+    if (bestMatch && bestMatch.score >= threshold) {
+      const repairedText = offTokens.slice(bestMatch.start, bestMatch.start + bestMatch.len).join(' ');
+      out.push({ timeSec: line.timeSec, text: repairedText });
+      matchedCount += 1;
+      scoreSum += bestMatch.score;
+      cursor = bestMatch.start + bestMatch.len;
+    } else {
+      out.push({ ...line });
+    }
+  }
+
+  const eligible = asrLines.filter((l) => l.text.split(/\s+/).filter(Boolean).length >= 2).length;
+  const matchRate = eligible > 0 ? matchedCount / eligible : 0;
+  const avgScore = matchedCount > 0 ? scoreSum / matchedCount : 0;
+  const accepted = matchedCount >= 4 && (matchRate >= 0.25 || matchedCount >= 8) && avgScore >= 0.70;
+
+  return {
+    accepted,
+    lines: accepted ? out : asrLines.map((l) => ({ ...l })),
+    matchedCount: accepted ? matchedCount : 0,
+    matchRate: accepted ? matchRate : 0,
+    avgScore: accepted ? avgScore : 0,
   };
 }
 
@@ -1448,6 +1679,114 @@ async function queryNeteaseLyrics(q: string): Promise<LrcLibCandidate[]> {
   }
 }
 
+async function queryKugouLyrics(q: string, durationSec?: number): Promise<LrcLibCandidate[]> {
+  if (typeof window === 'undefined' || typeof window.desktop?.fetchKugouLyrics !== 'function') {
+    return [];
+  }
+  const clean = q.trim();
+  if (!clean) return [];
+  try {
+    const rows = await window.desktop.fetchKugouLyrics({ q: clean, durationSec });
+    return Array.isArray(rows) ? (rows as LrcLibCandidate[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export interface ChapterRepairResult {
+  lines: LyricLine[];
+  spellingCorrected: boolean;
+  matchedCount: number;
+  track: string;
+  artist: string;
+}
+
+const chapterRepairCache = new Map<string, ChapterRepairResult>();
+
+/** Fetches official lyrics for a compilation chapter and repairs its Auto-CC lines via Word-Stream while keeping exact video timestamps. */
+export async function repairChapterCaptionsWithOfficialLyrics(
+  videoId: string,
+  chapterStartSec: number,
+  chapterTitle: string,
+  chapterDurationSec: number,
+  chapterAsrLines: ReadonlyArray<LyricLine>
+): Promise<ChapterRepairResult> {
+  const parsed = parseYouTubeTitle(chapterTitle);
+  const cleanLines = chapterAsrLines.map((l) => ({ ...l }));
+  const fallbackRes: ChapterRepairResult = {
+    lines: cleanLines,
+    spellingCorrected: false,
+    matchedCount: 0,
+    track: parsed.track || chapterTitle,
+    artist: parsed.artist,
+  };
+  if (!videoId || chapterAsrLines.length < 4 || !chapterTitle.trim()) return fallbackRes;
+
+  const cacheKey = `${videoId}#chrep:${chapterStartSec}`;
+  const memHit = chapterRepairCache.get(cacheKey);
+  if (memHit) return memHit;
+
+  const candidates = buildLyricsSearchCandidates(chapterTitle);
+  const queryBase = [parsed.track, parsed.artist].filter(Boolean).join(' ') || chapterTitle.trim();
+
+  const [lrcBatches, neRows, kgRows] = await Promise.all([
+    Promise.all(
+      candidates.slice(0, 2).map((cand) =>
+        queryLrcLib({
+          track: cand.track || '',
+          artist: cand.artist || '',
+          q: cand.q || '',
+          durationSec: chapterDurationSec,
+        })
+      )
+    ),
+    queryNeteaseLyrics(queryBase),
+    queryKugouLyrics(queryBase, chapterDurationSec),
+  ]);
+
+  const rawRows: LrcLibCandidate[] = [...lrcBatches.flat(), ...neRows, ...kgRows];
+  const seenTexts = new Set<string>();
+  const textCandidates: Array<{ text: string; track: string; artist: string }> = [];
+
+  for (const row of rawRows) {
+    if (!row || row.instrumental === true) continue;
+    const txt = (row.plainLyrics || row.syncedLyrics || '').trim();
+    if (txt.length < 40) continue;
+    const sig = txt.slice(0, 120);
+    if (seenTexts.has(sig)) continue;
+    seenTexts.add(sig);
+    textCandidates.push({
+      text: txt,
+      track: row.trackName?.trim() || parsed.track || chapterTitle,
+      artist: row.artistName?.trim() || parsed.artist,
+    });
+    if (textCandidates.length >= 5) break;
+  }
+
+  let best: { report: WordStreamRepairReport; track: string; artist: string } | null = null;
+  for (const cand of textCandidates) {
+    const report = repairAutoCaptionsWithWordStream(chapterAsrLines, cand.text);
+    if (
+      report.accepted &&
+      (!best || report.matchedCount * report.avgScore > best.report.matchedCount * best.report.avgScore)
+    ) {
+      best = { report, track: cand.track, artist: cand.artist };
+    }
+  }
+
+  const finalRes: ChapterRepairResult = best
+    ? {
+        lines: best.report.lines,
+        spellingCorrected: true,
+        matchedCount: best.report.matchedCount,
+        track: best.track,
+        artist: best.artist,
+      }
+    : fallbackRes;
+  chapterRepairCache.set(cacheKey, finalRes);
+  return finalRes;
+}
+
 export async function fetchLyricsForTrack(
   videoId: string,
   rawTitle: string,
@@ -1518,7 +1857,7 @@ export async function fetchLyricsForTrack(
           .catch(() => null)
       : Promise.resolve(null);
 
-  // Stage 0 (#1 Priority): YouTube Timed Captions (Manual returns immediately; Auto-ASR tries 2-layer spelling repair)
+  // Stage 0 (#1 Priority): YouTube Timed Captions (Manual returns immediately; Compilations return Auto-CC immediately for per-chapter repair)
   const ytCaptions = await captionsPromise;
   if (ytCaptions && ytCaptions.lines.length >= 3) {
     if (!ytCaptions.isAuto || (!opts?.isChapter && isCompilationTitle(rawTitle, durationSec))) {
@@ -1531,6 +1870,7 @@ export async function fetchLyricsForTrack(
         durationSec: durationSec || undefined,
         videoDurationSec: hasDurationNow ? durationSec : undefined,
         alignedWithVideo: true,
+        isAutoCaption: ytCaptions.isAuto,
         qualityScore: ytCaptions.isAuto ? 92 : 98,
       };
       writePersistentCache(safeId, result);
@@ -1545,6 +1885,7 @@ export async function fetchLyricsForTrack(
 
   const primaryNeteaseQuery = [parsed.track, parsed.artist].filter(Boolean).join(' ') || parsed.track;
   const neteasePromise = queryNeteaseLyrics(primaryNeteaseQuery);
+  const kugouPromise = queryKugouLyrics(primaryNeteaseQuery, durationSec);
 
   const state: {
     bestSynced: {
@@ -1562,10 +1903,12 @@ export async function fetchLyricsForTrack(
       duration?: number;
       score: number;
     } | null;
+    rawAutoCcPool: LrcLibCandidate[];
   } = {
     bestSynced: null,
     secondarySyncedLines: null,
     bestPlainFallback: null,
+    rawAutoCcPool: [],
   };
 
   const considerRow = (
@@ -1573,6 +1916,9 @@ export async function fetchLyricsForTrack(
     hint: string,
     src: 'lrclib' | 'netease'
   ) => {
+    if (ytCaptions && state.rawAutoCcPool.length < 8) {
+      state.rawAutoCcPool.push(row);
+    }
     const scored = scoreLrcCandidate(row, { durationSec, queryHint: hint, rawTitle });
     if (scored.score < 0) return;
     if (scored.parsedLines.length >= 2) {
@@ -1634,66 +1980,77 @@ export async function fetchLyricsForTrack(
     }
   }
 
-  // Fold in NetEase Cloud Music results (great for V-Pop / C-Pop / K-Pop missing verses)
-  const neteaseRows = await neteasePromise;
-  for (const row of neteaseRows) {
+  // Fold in NetEase + KuGou results (strong V-Pop / C-Pop / K-Pop coverage)
+  const [neteaseRows, kugouRows] = await Promise.all([neteasePromise, kugouPromise]);
+  for (const row of [...neteaseRows, ...kugouRows]) {
     considerRow(row, primaryNeteaseQuery, 'netease');
   }
 
-  // If YouTube Auto-CC is present, apply 2-layer spelling correction:
-  // Layer 1: official synced LRC aligned to exact video audio timestamps
-  // Layer 2: phonetic line-by-line spelling repair on Auto-CC using official LRC/plain lines
+  // If YouTube Auto-CC is present on a single track, keep 100% of Auto-CC timestamps and
+  // repair ASR typos via Word-Stream over official LRCLIB/NetEase/KuGou text candidates.
   if (ytCaptions && ytCaptions.lines.length >= 3) {
-    if (state.bestSynced) {
-      let syncedLines = state.bestSynced.scored.parsedLines;
-      if (state.secondarySyncedLines && state.secondarySyncedLines.length >= 3) {
-        syncedLines = fillGapsWithSecondarySource(syncedLines, state.secondarySyncedLines);
-      }
-      const report = alignLyricsWithCaptions(
-        syncedLines,
-        ytCaptions.lines,
-        durationSec,
-        state.bestSynced.candidate.duration
-      );
-      if (report.aligned) {
-        const result: LyricsResult = {
-          mode: 'synced',
-          lines: report.lines,
-          track: state.bestSynced.track,
-          artist: state.bestSynced.artist,
-          source: state.bestSynced.source,
-          durationSec: durationSec || state.bestSynced.candidate.duration || undefined,
-          videoDurationSec: hasDurationNow ? durationSec : undefined,
-          autoOffsetSec: report.offsetSec,
-          alignedWithVideo: true,
-          spellingCorrected: true,
-          qualityScore: 97,
-        };
-        writePersistentCache(safeId, result);
-        return result;
+    const seen = new Set<string>();
+    const candList: Array<{ text: string; track: string; artist: string }> = [];
+    const orderedPool: LrcLibCandidate[] = [
+      ...(state.bestSynced ? [state.bestSynced.candidate] : []),
+      ...state.rawAutoCcPool,
+    ];
+    for (const row of orderedPool) {
+      if (!row || row.instrumental === true) continue;
+      const txt = (row.plainLyrics || row.syncedLyrics || '').trim();
+      if (txt.length < 40) continue;
+      const sig = txt.slice(0, 120);
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      candList.push({
+        text: txt,
+        track: row.trackName?.trim() || parsed.track,
+        artist: row.artistName?.trim() || parsed.artist,
+      });
+      if (candList.length >= 6) break;
+    }
+
+    let bestStream: { report: WordStreamRepairReport; track: string; artist: string } | null = null;
+    for (const cand of candList) {
+      const report = repairAutoCaptionsWithWordStream(ytCaptions.lines, cand.text);
+      if (
+        report.accepted &&
+        (!bestStream || report.matchedCount * report.avgScore > bestStream.report.matchedCount * bestStream.report.avgScore)
+      ) {
+        bestStream = { report, track: cand.track, artist: cand.artist };
       }
     }
 
-    const officialTextLines = state.bestSynced
-      ? state.bestSynced.scored.parsedLines.map((l) => l.text)
-      : state.bestPlainFallback
-        ? state.bestPlainFallback.plainLyrics.split(/\r?\n/)
-        : [];
-    const repaired =
-      officialTextLines.length > 0
-        ? correctAutoCaptionsWithOfficialLyrics(ytCaptions.lines, officialTextLines)
-        : { lines: ytCaptions.lines, correctedCount: 0 };
+    if (bestStream) {
+      const result: LyricsResult = {
+        mode: 'synced',
+        lines: bestStream.report.lines,
+        track: bestStream.track,
+        artist: bestStream.artist,
+        source: 'youtube-captions',
+        durationSec: durationSec || undefined,
+        videoDurationSec: hasDurationNow ? durationSec : undefined,
+        alignedWithVideo: true,
+        spellingCorrected: true,
+        isAutoCaption: true,
+        qualityScore: 96,
+      };
+      writePersistentCache(safeId, result);
+      return result;
+    }
+
     const result: LyricsResult = {
       mode: 'synced',
-      lines: repaired.lines,
+      lines: ytCaptions.lines,
       track: parsed.track,
       artist: parsed.artist,
       source: 'youtube-captions',
       durationSec: durationSec || undefined,
       videoDurationSec: hasDurationNow ? durationSec : undefined,
       alignedWithVideo: true,
-      spellingCorrected: repaired.correctedCount > 0,
-      qualityScore: repaired.correctedCount > 0 ? 95 : 92,
+      spellingCorrected: false,
+      isAutoCaption: true,
+      qualityScore: 92,
     };
     writePersistentCache(safeId, result);
     return result;
