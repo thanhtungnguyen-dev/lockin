@@ -139,7 +139,7 @@ class VisionWorkerClient {
   }
 }
 
-const IDLE_TEARDOWN_MS = 25_000;
+const IDLE_TEARDOWN_MS = 8_000;
 let client: VisionWorkerClient | null = null;
 let workerUsers = 0;
 let idleTeardownTimer: number | null = null;

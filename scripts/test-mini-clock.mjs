@@ -204,4 +204,23 @@ test('Screenshot z-order, Quick Capture, Low Battery, and Global Hotkeys invaria
   assert.equal(resolveMiniClockPrefs({ hideInScreenshots: true }).hideInScreenshots, true);
 });
 
+test('Multi-monitor support and RAM reduction invariants hold', () => {
+  const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(main.includes('getCursorScreenPoint'), 'expected OS cursor delta for mixed-DPI drag');
+  assert.ok(main.includes('getDisplayNearestPoint'), 'expected nearest display lookup on drag');
+  assert.ok(main.includes('getDisplayMatching(bounds)'), 'expected snap-center to snap to current display');
+  assert.ok(main.includes('moveMiniClockToNextDisplay'), 'expected moveMiniClockToNextDisplay helper + tray item');
+  assert.ok(main.includes("screen.on('display-removed'"), 'expected display-removed hotplug clamp');
+  assert.ok(main.includes('minWidth: 960') && main.includes('minHeight: 620'), 'expected secondary-display friendly min bounds');
+  assert.ok(main.includes('MINI_CLOCK_IDLE_DESTROY_MS'), 'expected idle destroy for hidden miniClockWindow');
+  assert.ok(main.includes('syncMainWindowThrottling'), 'expected smart background throttling when hidden & idle');
+  assert.ok(main.includes('--max-old-space-size=384') && main.includes('disk-cache-size'), 'expected Chromium memory caps');
+
+  const appTsx = fs.readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
+  assert.ok(!appTsx.includes("Boolean(state.settings.youtubeUrl?.trim())) && !focusRoomEver"), 'FocusRoom must not eagerly mount on youtubeUrl');
+
+  const visionEngine = fs.readFileSync(path.join(root, 'src', 'lib', 'vision-engine.ts'), 'utf8');
+  assert.ok(visionEngine.includes('IDLE_TEARDOWN_MS = 8_000'), 'expected faster idle teardown for MediaPipe worker');
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

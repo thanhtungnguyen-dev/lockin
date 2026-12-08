@@ -190,15 +190,9 @@ const CameraPreview = lazy(() =>
  * first click only pays for rendering. The daily leaderboard and its rank slam are warmed too.
  */
 const IDLE_PRELOADS: Array<() => Promise<unknown>> = [
-  () => import('./components/RankProfileView'),
   () => import('./components/LearningView'),
   () => import('./components/CalendarView'),
-  () => import('./components/SettingsView'),
-  () => import('./components/RankUpOverlay'),
   () => import('./components/CommandPalette'),
-  () => import('./components/QuickReviewModal'),
-  () => import('./components/DailyLeaderboard'),
-  () => import('./components/FriendsRankUp'),
 ];
 
 function preloadViewsWhenIdle(): () => void {
@@ -231,7 +225,7 @@ export function App() {
   const [activeView, setActiveView] = useState<NavView>('board');
   const [focusRoomOpen, setFocusRoomOpen] = useState(false);
   const [focusRoomEver, setFocusRoomEver] = useState(false);
-  if ((focusRoomOpen || Boolean(state.settings.youtubeUrl?.trim())) && !focusRoomEver) {
+  if (focusRoomOpen && !focusRoomEver) {
     setFocusRoomEver(true);
   }
   const [youtubePlaying, setYoutubePlaying] = useState(false);
@@ -444,17 +438,6 @@ export function App() {
       flushSaveState();
     };
   }, [flushSaveState]);
-
-  // Preload lazy route chunks once after initial idle so first tab switches are instant
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      void import('./components/LearningView');
-      void import('./components/CalendarView');
-      void import('./components/SettingsView');
-      void import('./components/RankProfileView');
-    }, 1600);
-    return () => window.clearTimeout(id);
-  }, []);
 
   // Create the AudioContext while idle: building it lazily on the first card drop/click took
   // ~0.5 s and showed up as a hitch right when the card lands.
@@ -1385,6 +1368,7 @@ export function App() {
   const miniBgSentRef = useRef<string | null | undefined>(undefined);
   const miniStatusSeed = Math.floor(now / 45_000);
   const glassSettings = state.settings.glass;
+  const miniClockTick = activeSession && activeSession.status === 'active' ? now : 0;
   useEffect(() => {
     const updateMiniClock = window.desktop?.updateMiniClock;
     if (!updateMiniClock) return;
@@ -1395,7 +1379,7 @@ export function App() {
     const totalMs = isSessionRunning && activeSession
       ? (isBreakPhase ? activeSession.breakMinutes : activeSession.focusMinutes) * 60_000
       : 25 * 60_000;
-    const remMs = isSessionRunning && activeSession ? focusRemainingMs(activeSession, now) : 0;
+    const remMs = isSessionRunning && activeSession ? focusRemainingMs(activeSession, miniClockTick || now) : 0;
     const progress = isSessionRunning
       ? Math.max(0, Math.min(1, (totalMs - remMs) / Math.max(1, totalMs)))
       : 1;
@@ -1457,7 +1441,7 @@ export function App() {
       distractionAlert: windowDistractionAlert,
       distractionSince: windowDistractionSince,
     });
-  }, [activeSession, now, miniGuardStatus, language, exam, state.settings.focusPetEnabled,
+  }, [activeSession, miniClockTick, miniGuardStatus, language, exam, state.settings.focusPetEnabled,
     state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic, windowDistractionAlert, windowDistractionSince]);
 
   useEffect(() => {

@@ -21,7 +21,9 @@ const path = require('node:path');
 app.setAppUserModelId(app.isPackaged ? 'com.ntung.ontap' : 'com.ntung.ontap.dev');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
-app.commandLine.appendSwitch('js-flags', '--max-old-space-size=512');
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=384');
+app.commandLine.appendSwitch('disk-cache-size', String(40 * 1024 * 1024));
+app.commandLine.appendSwitch('media-cache-size', String(24 * 1024 * 1024));
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -426,11 +428,43 @@ function sendMiniClockBg() {
   miniClockWindow.webContents.send('mini-clock-bg', miniClockBg);
 }
 
-function getTopCenterMiniClockBounds() {
-  const wa = screen.getPrimaryDisplay().workArea;
+const MINI_CLOCK_IDLE_DESTROY_MS = 90_000;
+let miniClockIdleDestroyTimer = null;
+
+function getTopCenterMiniClockBounds(targetDisplay) {
+  let display = targetDisplay;
+  if (!display) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      display = screen.getDisplayMatching(mainWindow.getBounds());
+    } else {
+      display = screen.getPrimaryDisplay();
+    }
+  }
+  const wa = display.workArea;
   return {
     x: Math.round(wa.x + (wa.width - MINI_CLOCK_WIDTH) / 2),
     y: Math.round(wa.y + 6),
+  };
+}
+
+function clampMiniClockToDisplay(x, y, display) {
+  const target = display || screen.getPrimaryDisplay();
+  const wa = target.workArea;
+  const all = screen.getAllDisplays();
+  const hasLeftNeighbor = all.some(
+    (d) => d.id !== target.id && d.workArea.x + d.workArea.width <= wa.x + 8
+  );
+  const hasRightNeighbor = all.some(
+    (d) => d.id !== target.id && d.workArea.x >= wa.x + wa.width - 8
+  );
+  const leftAllowance = hasLeftNeighbor ? 120 : 0;
+  const rightAllowance = hasRightNeighbor ? 120 : 0;
+  return {
+    x: Math.max(
+      wa.x - leftAllowance,
+      Math.min(wa.x + wa.width - MINI_CLOCK_WIDTH + rightAllowance, Math.round(x))
+    ),
+    y: Math.max(wa.y, Math.min(wa.y + wa.height - 96, Math.round(y))),
   };
 }
 
@@ -438,16 +472,24 @@ function getDefaultMiniClockBounds() {
   const fallback = getTopCenterMiniClockBounds();
   if (!miniClockPos) return fallback;
   const targetDisplay = screen.getDisplayNearestPoint(miniClockPos);
-  const dwa = targetDisplay.workArea;
-  return {
-    x: Math.max(dwa.x + 8, Math.min(dwa.x + dwa.width - MINI_CLOCK_WIDTH - 8, miniClockPos.x)),
-    y: Math.max(dwa.y + 4, Math.min(dwa.y + dwa.height - MINI_CLOCK_HEIGHT - 8, miniClockPos.y)),
-  };
+  return clampMiniClockToDisplay(miniClockPos.x, miniClockPos.y, targetDisplay);
 }
 
-function sendMiniClockState() {
+function sendMiniClockState(force = false) {
   if (!miniClockWindow || miniClockWindow.isDestroyed() || !miniClockReady) return;
+  if (!force && !miniClockWindow.isVisible()) return;
   miniClockWindow.webContents.send('mini-clock-state', miniClockState);
+}
+
+function syncMainWindowThrottling() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const isHidden = mainWindow.isMinimized() || !mainWindow.isVisible();
+  const isBusy = Boolean(miniClockState.active) || Boolean(miniClockState.music && miniClockState.music.playing);
+  try {
+    mainWindow.webContents.setBackgroundThrottling(isHidden && !isBusy);
+  } catch {
+    // Ignore
+  }
 }
 
 function ensureMiniClockWindow() {
@@ -518,7 +560,7 @@ function ensureMiniClockWindow() {
     }
     sendMiniClockAvatar();
     sendMiniClockBg();
-    sendMiniClockState();
+    sendMiniClockState(true);
   });
 
   miniClockWindow.on('closed', () => {
@@ -531,8 +573,12 @@ function ensureMiniClockWindow() {
 }
 
 function showMiniClock() {
+  if (miniClockIdleDestroyTimer) {
+    clearTimeout(miniClockIdleDestroyTimer);
+    miniClockIdleDestroyTimer = null;
+  }
   const win = ensureMiniClockWindow();
-  sendMiniClockState();
+  sendMiniClockState(true);
   try {
     win.webContents.setBackgroundThrottling(false);
     win.setContentProtection(Boolean(miniClockState.island?.hideInScreenshots));
@@ -550,6 +596,10 @@ function showMiniClock() {
 }
 
 function hideMiniClock() {
+  if (miniClockIdleDestroyTimer) {
+    clearTimeout(miniClockIdleDestroyTimer);
+    miniClockIdleDestroyTimer = null;
+  }
   if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
   try {
     miniClockWindow.webContents.setBackgroundThrottling(true);
@@ -559,6 +609,32 @@ function hideMiniClock() {
   if (miniClockWindow.isVisible()) {
     miniClockWindow.hide();
   }
+  miniClockIdleDestroyTimer = setTimeout(() => {
+    miniClockIdleDestroyTimer = null;
+    if (miniClockWindow && !miniClockWindow.isDestroyed() && !miniClockWindow.isVisible()) {
+      try {
+        miniClockWindow.destroy();
+      } catch {
+        // Ignore
+      }
+      miniClockWindow = null;
+      miniClockReady = false;
+    }
+  }, MINI_CLOCK_IDLE_DESTROY_MS);
+}
+
+function moveMiniClockToNextDisplay() {
+  const displays = screen.getAllDisplays();
+  if (!displays.length) return;
+  const win = ensureMiniClockWindow();
+  const currentDisplay = screen.getDisplayMatching(win.getBounds());
+  const idx = displays.findIndex((d) => d.id === currentDisplay.id);
+  const nextDisplay = displays[(idx + 1) % displays.length];
+  const pos = getTopCenterMiniClockBounds(nextDisplay);
+  miniClockPos = pos;
+  win.setPosition(pos.x, pos.y);
+  miniClockDismissed = false;
+  showMiniClock();
 }
 
 function showAndNavigate(targetView = 'board') {
@@ -633,6 +709,10 @@ function createTray() {
         }
       },
     },
+    {
+      label: 'Chuyển đồng hồ nổi sang màn hình kế tiếp',
+      click: () => moveMiniClockToNextDisplay(),
+    },
     { type: 'separator' },
     {
       label: 'Thoát',
@@ -652,8 +732,8 @@ async function createWindow() {
   const winOpts = {
     width: 1480,
     height: 920,
-    minWidth: 1280,
-    minHeight: 760,
+    minWidth: 960,
+    minHeight: 620,
     title: 'LockIn',
     icon: !defaultAppIcon.isEmpty() ? defaultAppIcon : undefined,
     titleBarStyle: 'hidden',
@@ -707,6 +787,7 @@ async function createWindow() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     const hidden = mainWindow.isMinimized() || !mainWindow.isVisible();
     mainWindow.webContents.send('window-visibility', hidden);
+    syncMainWindowThrottling();
   };
   for (const ev of ['minimize', 'restore', 'hide', 'show']) mainWindow.on(ev, sendWindowVisibility);
 
@@ -898,6 +979,18 @@ function setupYouTubeReferer(targetSession) {
 }
 
 app.whenReady().then(async () => {
+  const reclampMiniClockOnDisplayChange = () => {
+    if (miniClockPos) {
+      const targetDisplay = screen.getDisplayNearestPoint(miniClockPos);
+      miniClockPos = clampMiniClockToDisplay(miniClockPos.x, miniClockPos.y, targetDisplay);
+    }
+    if (miniClockWindow && !miniClockWindow.isDestroyed()) {
+      const nextBounds = getDefaultMiniClockBounds();
+      miniClockWindow.setPosition(nextBounds.x, nextBounds.y);
+    }
+  };
+  screen.on('display-removed', reclampMiniClockOnDisplayChange);
+  screen.on('display-metrics-changed', reclampMiniClockOnDisplayChange);
   setupYouTubeAdFilter(session.defaultSession);
   setupYouTubeReferer(session.defaultSession);
 
@@ -1494,6 +1587,7 @@ app.whenReady().then(async () => {
       miniClockDismissed = false;
     }
     sendMiniClockState();
+    syncMainWindowThrottling();
     const allowIdle = miniClockState.island?.alwaysOnMinimize !== false;
     if (
       !miniClockDismissed &&
@@ -1610,13 +1704,15 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.on('mini-clock-snap-center', () => {
-    miniClockPos = null;
-    if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+    if (!miniClockWindow || miniClockWindow.isDestroyed()) {
+      miniClockPos = null;
+      return;
+    }
     const bounds = miniClockWindow.getBounds();
-    const wa = screen.getPrimaryDisplay().workArea;
-    const nx = Math.round(wa.x + (wa.width - bounds.width) / 2);
-    const ny = Math.round(wa.y + 6);
-    miniClockWindow.setPosition(nx, ny);
+    const targetDisplay = screen.getDisplayMatching(bounds);
+    const pos = getTopCenterMiniClockBounds(targetDisplay);
+    miniClockPos = pos;
+    miniClockWindow.setPosition(pos.x, pos.y);
   });
 
   ipcMain.on('mini-clock-set-expanded', () => {
@@ -1798,7 +1894,13 @@ app.whenReady().then(async () => {
     else stopWindowGuard();
   });
 
-  app.on('before-quit', stopWindowGuard);
+  app.on('before-quit', () => {
+    stopWindowGuard();
+    if (miniClockIdleDestroyTimer) {
+      clearTimeout(miniClockIdleDestroyTimer);
+      miniClockIdleDestroyTimer = null;
+    }
+  });
 
   // 1-Click Cloud Folder Sync (OneDrive / Google Drive / Local folder)
   function getSyncConfigPath() {
@@ -1892,19 +1994,25 @@ app.whenReady().then(async () => {
   let miniDragOrigin = null;
   ipcMain.on('mini-clock-drag-start', () => {
     if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
-    const [x, y] = miniClockWindow.getPosition();
-    miniDragOrigin = { x, y };
+    const [winX, winY] = miniClockWindow.getPosition();
+    const cursor = screen.getCursorScreenPoint();
+    miniDragOrigin = { winX, winY, cursorX: cursor.x, cursorY: cursor.y };
   });
   ipcMain.on('mini-clock-drag-move', (_event, dx, dy) => {
     if (!miniDragOrigin || !miniClockWindow || miniClockWindow.isDestroyed()) return;
-    let nx = Math.round(miniDragOrigin.x + (Number(dx) || 0));
-    let ny = Math.round(miniDragOrigin.y + (Number(dy) || 0));
-    // Keep the clock on a screen so it can never be dragged out of reach.
-    const wa = screen.getDisplayNearestPoint({ x: nx, y: ny }).workArea;
-    nx = Math.max(wa.x, Math.min(wa.x + wa.width - MINI_CLOCK_WIDTH, nx));
-    ny = Math.max(wa.y, Math.min(wa.y + wa.height - MINI_CLOCK_HEIGHT, ny));
-    miniClockWindow.setPosition(nx, ny);
-    miniClockPos = { x: nx, y: ny };
+    const cursor = screen.getCursorScreenPoint();
+    const deltaX = Number.isFinite(cursor.x - miniDragOrigin.cursorX)
+      ? cursor.x - miniDragOrigin.cursorX
+      : (Number(dx) || 0);
+    const deltaY = Number.isFinite(cursor.y - miniDragOrigin.cursorY)
+      ? cursor.y - miniDragOrigin.cursorY
+      : (Number(dy) || 0);
+    const nx = Math.round(miniDragOrigin.winX + deltaX);
+    const ny = Math.round(miniDragOrigin.winY + deltaY);
+    const targetDisplay = screen.getDisplayNearestPoint(cursor);
+    const clamped = clampMiniClockToDisplay(nx, ny, targetDisplay);
+    miniClockWindow.setPosition(clamped.x, clamped.y);
+    miniClockPos = { x: clamped.x, y: clamped.y };
   });
 
   ipcMain.handle('auto-backup-save', (_event, dateKey, jsonString) => {
