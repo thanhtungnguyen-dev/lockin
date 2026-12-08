@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('miniClock', {
     ipcRenderer.on('mini-clock-avatar', handler);
     return () => ipcRenderer.removeListener('mini-clock-avatar', handler);
   },
+  onBg: (cb) => {
+    const handler = (_event, bg) => cb(bg);
+    ipcRenderer.on('mini-clock-bg', handler);
+    return () => ipcRenderer.removeListener('mini-clock-bg', handler);
+  },
   togglePause: () => ipcRenderer.send('mini-clock-toggle-pause'),
   restoreMain: () => ipcRenderer.send('mini-clock-restore'),
   dismiss: () => ipcRenderer.send('mini-clock-dismiss'),

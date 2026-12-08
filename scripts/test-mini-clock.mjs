@@ -57,7 +57,7 @@ test('electron/main.cjs wires minimize -> showMiniClock, restore -> hideMiniCloc
   assert.ok(main.includes("ipcMain.handle('enter-mini-clock'"));
   assert.ok(main.includes("ipcMain.on('mini-clock-dismiss'"));
   assert.ok(main.includes('miniClockDismissed'));
-  assert.ok(main.includes('MINI_CLOCK_WIDTH = 440') && main.includes('MINI_CLOCK_HEIGHT = 204'));
+  assert.ok(main.includes('MINI_CLOCK_WIDTH = 460') && main.includes('MINI_CLOCK_HEIGHT = 260'));
   assert.ok(main.includes('Hiện đồng hồ nổi'));
   assert.ok(main.includes('setAlwaysOnTop(true'));
 });
@@ -92,6 +92,9 @@ test('mini clock prefs resolve safely from missing or bad settings', () => {
   assert.equal(resolveMiniClockPrefs({ size: 'huge' }).size, 'standard');
   assert.equal(resolveMiniClockPrefs({ accent: 'neon' }).accent, 'auto');
   assert.equal(resolveMiniClockPrefs({ showWaveform: false, hoverExpand: false }).showWaveform, false);
+  assert.equal(resolveMiniClockPrefs({ transparency: 1.5 }).transparency, 1);
+  assert.equal(resolveMiniClockPrefs({ bgPreset: 'aurora_borealis' }).bgPreset, 'aurora_borealis');
+  assert.equal(resolveMiniClockPrefs({ bgPreset: 'invalid_bg' }).bgPreset, 'none');
 });
 
 test('mini clock status line follows mode, phase and name', () => {

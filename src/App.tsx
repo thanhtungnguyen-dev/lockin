@@ -1300,6 +1300,7 @@ export function App() {
   const musicActionRef = useRef<((action: 'music-toggle' | 'music-next' | 'music-prev') => void) | null>(null);
   const miniPrefs = useMemo(() => resolveMiniClockPrefs(state.settings.miniClock), [state.settings.miniClock]);
   const miniAvatarSentRef = useRef<string | null | undefined>(undefined);
+  const miniBgSentRef = useRef<string | null | undefined>(undefined);
   const miniStatusSeed = Math.floor(now / 45_000);
   const glassSettings = state.settings.glass;
   useEffect(() => {
@@ -1321,6 +1322,9 @@ export function App() {
     const avatar = state.settings.profileAvatar || null;
     const avatarChanged = miniAvatarSentRef.current !== avatar;
     miniAvatarSentRef.current = avatar;
+    const islandBg = miniPrefs.bgImage || null;
+    const islandBgChanged = miniBgSentRef.current !== islandBg;
+    miniBgSentRef.current = islandBg;
     updateMiniClock({
       active: isSessionRunning,
       timeText: isSessionRunning ? formatCountdown(remMs) : 'LockIn',
@@ -1357,6 +1361,9 @@ export function App() {
         style: miniPrefs.style,
         size: miniPrefs.size,
         accent: miniPrefs.accent,
+        transparency: miniPrefs.transparency,
+        bgPreset: miniPrefs.bgPreset,
+        ...(islandBgChanged ? { bgImage: islandBg } : {}),
         showCompactLyrics: miniPrefs.showCompactLyrics,
         showWaveform: miniPrefs.showWaveform,
         hoverExpand: miniPrefs.hoverExpand,

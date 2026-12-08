@@ -1,15 +1,16 @@
 /**
  * Settings -> Focus & Audio -> "Dynamic Island Studio":
- * Live interactive preview + full customization (style, size, accent, verse, waveform, status line).
+ * Live interactive preview + full customization (style, size, accent, custom wallpaper, transparency, verse, waveform, status line).
  */
-import { Music, Pause, PictureInPicture2, Play, SkipBack, SkipForward, Sparkles } from 'lucide-react';
+import { ImagePlus, Music, Pause, PictureInPicture2, Play, SkipBack, SkipForward, Sparkles, Trash2 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import {
   MINI_CLOCK_CUSTOM_MAX,
   miniClockStatusLine,
   resolveMiniClockPrefs,
   type IslandAccentId,
+  type IslandBgPresetId,
   type IslandSizeId,
   type IslandStyleId,
   type MiniClockPrefs,
@@ -23,6 +24,29 @@ const MODES: MiniClockStatusMode[] = ['fun', 'calm', 'custom', 'off'];
 const STYLES: IslandStyleId[] = ['dark_glass', 'liquid_clear', 'obsidian', 'aurora_edge'];
 const SIZES: IslandSizeId[] = ['compact', 'standard', 'wide'];
 const ACCENTS: IslandAccentId[] = ['auto', 'ice', 'amber', 'cyan', 'lavender'];
+const BG_PRESETS: IslandBgPresetId[] = ['none', 'midnight_glass', 'sakura_mist', 'aurora_borealis', 'sunset_ember'];
+
+const BG_GRADIENTS: Record<Exclude<IslandBgPresetId, 'none'>, string> = {
+  midnight_glass: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 52%, #090d16 100%)',
+  sakura_mist: 'linear-gradient(135deg, #3b1d38 0%, #702459 48%, #26142c 100%)',
+  aurora_borealis: 'linear-gradient(135deg, #064e3b 0%, #0f172a 52%, #1d4ed8 100%)',
+  sunset_ember: 'linear-gradient(135deg, #431407 0%, #9a3412 48%, #1c1917 100%)',
+};
+
+function bgPresetLabel(b: IslandBgPresetId, en: boolean) {
+  switch (b) {
+    case 'midnight_glass':
+      return en ? 'Midnight' : 'Đêm sâu';
+    case 'sakura_mist':
+      return 'Sakura';
+    case 'aurora_borealis':
+      return 'Aurora';
+    case 'sunset_ember':
+      return en ? 'Sunset' : 'Hoàng hôn';
+    default:
+      return en ? 'None' : 'Không';
+  }
+}
 
 function modeLabel(m: MiniClockStatusMode, en: boolean) {
   switch (m) {
@@ -79,16 +103,51 @@ function accentLabel(a: IslandAccentId, en: boolean) {
 function accentHex(a: IslandAccentId): string {
   switch (a) {
     case 'ice':
-      return '#f8fafc';
+      return '#38bdf8';
     case 'amber':
       return '#f59e0b';
     case 'cyan':
-      return '#38bdf8';
+      return '#06b6d4';
     case 'lavender':
       return '#a78bfa';
     default:
       return '#fb923c';
   }
+}
+
+async function compressIslandWallpaper(file: File): Promise<string | null> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const w = 880;
+        const h = 440;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        const scale = Math.max(w / Math.max(1, img.naturalWidth), h / Math.max(1, img.naturalHeight));
+        const dw = img.naturalWidth * scale;
+        const dh = img.naturalHeight * scale;
+        ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        const webp = canvas.toDataURL('image/webp', 0.84);
+        if (webp.length <= 240_000) {
+          resolve(webp);
+          return;
+        }
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.onerror = () => resolve(null);
+      img.src = typeof reader.result === 'string' ? reader.result : '';
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
 }
 
 export function MiniClockSettings({
@@ -108,6 +167,7 @@ export function MiniClockSettings({
   const [draft, setDraft] = useState(prefs.customStatus);
   const [seed, setSeed] = useState(0);
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const bgFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (prefs.statusMode !== 'fun' || reduced) return;
@@ -117,6 +177,16 @@ export function MiniClockSettings({
 
   const save = (patch: Partial<MiniClockPrefs>) =>
     onUpdateSettings({ miniClock: { ...prefs, ...patch } });
+
+  const handleUploadBg = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const dataUrl = await compressIslandWallpaper(file);
+    if (dataUrl) {
+      save({ bgImage: dataUrl, bgPreset: 'none' });
+    }
+  };
 
   const name = settings.profileName?.trim() ?? '';
   const line = miniClockStatusLine({
@@ -131,9 +201,17 @@ export function MiniClockSettings({
     ? name.split(/\s+/).map((w) => w[0] ?? '').slice(0, 2).join('').toUpperCase()
     : '';
   const g = settings.glass;
+  const hasCustomBg = Boolean(prefs.bgImage || (prefs.bgPreset && prefs.bgPreset !== 'none'));
+  const previewBgCss = prefs.bgImage
+    ? `linear-gradient(rgba(8, 10, 16, 0.36), rgba(8, 10, 16, 0.44)), url("${prefs.bgImage}")`
+    : prefs.bgPreset !== 'none'
+      ? BG_GRADIENTS[prefs.bgPreset]
+      : undefined;
+
+  const alpha = Math.max(0.14, Math.min(0.86, 0.86 - prefs.transparency * 0.7)).toFixed(2);
   const previewStyle = {
     '--mcp-accent': accentHex(prefs.accent),
-    '--mcp-alpha': String(Math.round((0.9 - Math.max(0, Math.min(1, g.transparency)) * 0.48) * 100) / 100),
+    '--mcp-alpha': alpha,
     '--mcp-tint': String(g.tintStrength),
     '--mcp-border': String(g.borderVisibility),
   } as CSSProperties;
@@ -142,7 +220,7 @@ export function MiniClockSettings({
     <section className="settings-card" aria-labelledby="sec-mini-clock" data-testid="settings-mini-clock">
       <div className="settings-card-head">
         <PictureInPicture2 size={17} strokeWidth={2} aria-hidden="true" />
-        <h3 id="sec-mini-clock">{en ? 'Dynamic Island Studio' : 'Dynamic Island Studio'}</h3>
+        <h3 id="sec-mini-clock">Dynamic Island Studio</h3>
       </div>
 
       <div
@@ -152,7 +230,7 @@ export function MiniClockSettings({
         style={previewStyle}
       >
         <div
-          className={`mcp-island${previewExpanded ? ' is-expanded' : ''}`}
+          className={`mcp-island${previewExpanded ? ' is-expanded' : ''}${hasCustomBg ? ' has-bg' : ''}`}
           data-style={prefs.style}
           data-size={prefs.size}
           aria-label={en ? 'Dynamic Island interactive preview' : 'Xem trước Dynamic Island tương tác'}
@@ -166,6 +244,13 @@ export function MiniClockSettings({
             if (!prefs.hoverExpand) setPreviewExpanded((v) => !v);
           }}
         >
+          {previewBgCss && (
+            <span
+              className="mcp-island-bg"
+              style={{ backgroundImage: previewBgCss }}
+              aria-hidden="true"
+            />
+          )}
           {!previewExpanded ? (
             <div className="mcp-compact-row">
               <div className="mcp-compact-left">
@@ -286,6 +371,103 @@ export function MiniClockSettings({
                   />
                 )}
                 <span className="segmented-label">{styleLabel(st, en)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Island Transparency Slider */}
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <label htmlFor="island-transparency" className="settings-label">
+            {en ? 'Island transparency' : 'Độ trong suốt Dynamic Island'}
+          </label>
+          <p className="settings-hint tabular-nums">{Math.round(prefs.transparency * 100)}%</p>
+        </div>
+        <input
+          id="island-transparency"
+          type="range"
+          min={0}
+          max={1}
+          step={0.02}
+          value={prefs.transparency}
+          onChange={(e) => save({ transparency: Number(e.target.value) })}
+        />
+      </div>
+
+      {/* Island Wallpaper & Custom Image */}
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <span className="settings-label" id="island-bg-label">
+            {en ? 'Dynamic Island wallpaper' : 'Hình nền Dynamic Island'}
+          </span>
+          <p className="settings-hint">
+            {prefs.bgImage
+              ? en
+                ? 'Custom image active'
+                : 'Đang dùng ảnh nền riêng'
+              : en
+                ? 'Choose a gradient or upload your own image'
+                : 'Chọn nền có sẵn hoặc tải ảnh riêng cho Dynamic Island'}
+          </p>
+        </div>
+        <div className="backup-actions-row">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => bgFileInputRef.current?.click()}
+          >
+            <ImagePlus size={13} strokeWidth={2} aria-hidden="true" />
+            <span>{en ? 'Upload image' : 'Chọn ảnh'}</span>
+          </button>
+          {prefs.bgImage && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => save({ bgImage: null })}
+            >
+              <Trash2 size={13} strokeWidth={2} aria-hidden="true" />
+              <span>{en ? 'Clear' : 'Xóa ảnh'}</span>
+            </button>
+          )}
+          <input
+            ref={bgFileInputRef}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={handleUploadBg}
+          />
+        </div>
+      </div>
+
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <span className="settings-label" id="island-bg-preset-label">
+            {en ? 'Wallpaper presets' : 'Mẫu nền nhanh'}
+          </span>
+        </div>
+        <div className="segmented-track" role="radiogroup" aria-labelledby="island-bg-preset-label">
+          {BG_PRESETS.map((bp) => {
+            const active = !prefs.bgImage && prefs.bgPreset === bp;
+            return (
+              <button
+                key={bp}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`segmented-btn${active ? ' is-active' : ''}`}
+                onClick={() => save({ bgPreset: bp, bgImage: null })}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="settings-island-bg-pill"
+                    className="segmented-pill"
+                    transition={reduced ? { duration: 0.1 } : MOTION_SPRING}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="segmented-label">{bgPresetLabel(bp, en)}</span>
               </button>
             );
           })}

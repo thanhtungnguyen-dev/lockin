@@ -8,6 +8,7 @@ export type MiniClockStatusMode = 'fun' | 'calm' | 'custom' | 'off';
 export type IslandStyleId = 'dark_glass' | 'liquid_clear' | 'obsidian' | 'aurora_edge';
 export type IslandSizeId = 'compact' | 'standard' | 'wide';
 export type IslandAccentId = 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
+export type IslandBgPresetId = 'none' | 'midnight_glass' | 'sakura_mist' | 'aurora_borealis' | 'sunset_ember';
 
 export interface MiniClockPrefs {
   /** Show your account avatar (or Mochi) inside the progress ring. */
@@ -21,6 +22,12 @@ export interface MiniClockPrefs {
   size: IslandSizeId;
   /** Dynamic Island accent hue. */
   accent: IslandAccentId;
+  /** Dynamic Island independent transparency (0..1). */
+  transparency: number;
+  /** Curated Dynamic Island wallpaper gradient preset. */
+  bgPreset: IslandBgPresetId;
+  /** Optional custom uploaded wallpaper data URL (<= 260 KB). */
+  bgImage: string | null;
   /** Show compact synced lyric snippet on the resting pill. */
   showCompactLyrics: boolean;
   /** Show 5-bar music waveform on the resting pill. */
@@ -38,6 +45,9 @@ export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   style: 'dark_glass',
   size: 'standard',
   accent: 'auto',
+  transparency: 0.82,
+  bgPreset: 'none',
+  bgImage: null,
   showCompactLyrics: true,
   showWaveform: true,
   hoverExpand: true,
@@ -51,6 +61,14 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
   const style = p?.style;
   const size = p?.size;
   const accent = p?.accent;
+  const bgPreset = p?.bgPreset;
+  const rawTransp = Number(p?.transparency);
+  const transparency = Number.isFinite(rawTransp)
+    ? Math.max(0, Math.min(1, rawTransp))
+    : DEFAULT_MINI_CLOCK_PREFS.transparency;
+  const rawImg = typeof p?.bgImage === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/.test(p.bgImage) && p.bgImage.length <= 400_000
+    ? p.bgImage
+    : null;
   return {
     showAvatar: p?.showAvatar ?? DEFAULT_MINI_CLOCK_PREFS.showAvatar,
     statusMode: mode === 'calm' || mode === 'custom' || mode === 'off' || mode === 'fun' ? mode : 'fun',
@@ -64,6 +82,12 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
       accent === 'auto' || accent === 'ice' || accent === 'amber' || accent === 'cyan' || accent === 'lavender'
         ? accent
         : 'auto',
+    transparency,
+    bgPreset:
+      bgPreset === 'midnight_glass' || bgPreset === 'sakura_mist' || bgPreset === 'aurora_borealis' || bgPreset === 'sunset_ember'
+        ? bgPreset
+        : 'none',
+    bgImage: rawImg,
     showCompactLyrics: p?.showCompactLyrics ?? DEFAULT_MINI_CLOCK_PREFS.showCompactLyrics,
     showWaveform: p?.showWaveform ?? DEFAULT_MINI_CLOCK_PREFS.showWaveform,
     hoverExpand: p?.hoverExpand ?? DEFAULT_MINI_CLOCK_PREFS.hoverExpand,

@@ -50,6 +50,9 @@ export interface MiniClockPayload {
     style: 'dark_glass' | 'liquid_clear' | 'obsidian' | 'aurora_edge';
     size: 'compact' | 'standard' | 'wide';
     accent: 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
+    transparency: number;
+    bgPreset: 'none' | 'midnight_glass' | 'sakura_mist' | 'aurora_borealis' | 'sunset_ember';
+    bgImage?: string | null;
     showCompactLyrics: boolean;
     showWaveform: boolean;
     hoverExpand: boolean;

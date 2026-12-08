@@ -304,8 +304,8 @@ function startStaticServer(distDir) {
   return tryListen(0);
 }
 
-const MINI_CLOCK_WIDTH = 440;
-const MINI_CLOCK_HEIGHT = 204;
+const MINI_CLOCK_WIDTH = 460;
+const MINI_CLOCK_HEIGHT = 260;
 
 function sanitizeThumbnailUrl(v) {
   if (typeof v !== 'string') return '';
@@ -341,10 +341,19 @@ function sanitizeMiniClockIsland(raw) {
     i.accent === 'ice' || i.accent === 'amber' || i.accent === 'cyan' || i.accent === 'lavender'
       ? i.accent
       : 'auto';
+  const bgPreset =
+    i.bgPreset === 'midnight_glass' ||
+    i.bgPreset === 'sakura_mist' ||
+    i.bgPreset === 'aurora_borealis' ||
+    i.bgPreset === 'sunset_ember'
+      ? i.bgPreset
+      : 'none';
   return {
     style,
     size,
     accent,
+    transparency: clamp01(i.transparency, 0.82),
+    bgPreset,
     showCompactLyrics: i.showCompactLyrics !== false,
     showWaveform: i.showWaveform !== false,
     hoverExpand: i.hoverExpand !== false,
@@ -399,6 +408,12 @@ function sendMiniClockAvatar() {
   miniClockWindow.webContents.send('mini-clock-avatar', miniClockAvatar);
 }
 
+let miniClockBg = null;
+function sendMiniClockBg() {
+  if (!miniClockWindow || miniClockWindow.isDestroyed() || !miniClockReady) return;
+  miniClockWindow.webContents.send('mini-clock-bg', miniClockBg);
+}
+
 function getTopCenterMiniClockBounds() {
   const wa = screen.getPrimaryDisplay().workArea;
   return {
@@ -430,15 +445,15 @@ function ensureMiniClockWindow() {
 
   const { x, y } = getDefaultMiniClockBounds();
   miniClockReady = false;
-  const compactInitW = 336;
-  const compactInitH = 52;
-  const initX = Math.round(x + (MINI_CLOCK_WIDTH - compactInitW) / 2);
-  const baseMiniOpts = {
-    width: compactInitW,
-    height: compactInitH,
-    x: initX,
+  miniClockWindow = new BrowserWindow({
+    width: MINI_CLOCK_WIDTH,
+    height: MINI_CLOCK_HEIGHT,
+    x,
     y,
     frame: false,
+    transparent: true,
+    thickFrame: false,
+    backgroundColor: '#00000000',
     resizable: false,
     maximizable: false,
     minimizable: false,
@@ -453,23 +468,7 @@ function ensureMiniClockWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
-  };
-
-  if (process.platform === 'win32') {
-    try {
-      miniClockWindow = new BrowserWindow({
-        ...baseMiniOpts,
-        transparent: false,
-        backgroundColor: '#00000000',
-        backgroundMaterial: 'acrylic',
-        roundedCorners: true,
-      });
-    } catch {
-      miniClockWindow = new BrowserWindow({ ...baseMiniOpts, transparent: true });
-    }
-  } else {
-    miniClockWindow = new BrowserWindow({ ...baseMiniOpts, transparent: true });
-  }
+  });
 
   try {
     miniClockWindow.setAlwaysOnTop(true, 'floating');
@@ -492,6 +491,7 @@ function ensureMiniClockWindow() {
       // Ignore on unsupported compositors
     }
     sendMiniClockAvatar();
+    sendMiniClockBg();
     sendMiniClockState();
   });
 
@@ -1261,6 +1261,10 @@ app.whenReady().then(async () => {
       miniClockAvatar = sanitizeMiniClockAvatar(payload.avatar);
       sendMiniClockAvatar();
     }
+    if (payload && typeof payload === 'object' && payload.island && 'bgImage' in payload.island) {
+      miniClockBg = sanitizeMiniClockAvatar(payload.island.bgImage);
+      sendMiniClockBg();
+    }
     miniClockState = sanitizeMiniClockPayload(payload);
     if (!wasActive && miniClockState.active) {
       miniClockDismissed = false;
@@ -1340,19 +1344,8 @@ app.whenReady().then(async () => {
     miniClockWindow.setPosition(nx, ny);
   });
 
-  ipcMain.on('mini-clock-set-expanded', (_event, expanded) => {
-    if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
-    const b = miniClockWindow.getBounds();
-    const sizeMode = miniClockState.island?.size || 'standard';
-    const expW = sizeMode === 'wide' ? 440 : sizeMode === 'compact' ? 376 : 418;
-    const targetW = expanded ? expW : 340;
-    const targetH = expanded ? 196 : 52;
-    if (b.width === targetW && b.height === targetH) return;
-    const centerX = b.x + b.width / 2;
-    const wa = screen.getDisplayNearestPoint({ x: Math.round(centerX), y: b.y }).workArea;
-    const nx = Math.max(wa.x + 6, Math.min(wa.x + wa.width - targetW - 6, Math.round(centerX - targetW / 2)));
-    const ny = Math.max(wa.y + 4, Math.min(wa.y + wa.height - targetH - 6, b.y));
-    miniClockWindow.setBounds({ x: nx, y: ny, width: targetW, height: targetH });
+  ipcMain.on('mini-clock-set-expanded', () => {
+    // Fixed transparent 440x240 stage keeps CSS 580ms spring morphs buttery smooth without OS resize jitter
   });
 
   // Lightweight persistent Windows foreground window watcher (only runs during active Focus)
