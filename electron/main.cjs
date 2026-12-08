@@ -1606,16 +1606,17 @@ app.whenReady().then(async () => {
     try {
       const q = typeof query === 'string' ? query.trim().slice(0, 140) : '';
       if (!q) return [];
-      const searchResp = await fetch(
-        `https://music.163.com/api/search/get/web?type=1&limit=5&s=${encodeURIComponent(q)}`,
-        {
-          headers: {
-            'User-Agent': YT_CAPTION_UA,
-            Referer: 'https://music.163.com/',
-          },
-          signal: AbortSignal.timeout(4500),
-        }
-      );
+      const searchResp = await fetch('https://music.163.com/api/search/get', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': YT_CAPTION_UA,
+          Referer: 'https://music.163.com/',
+          Cookie: 'appver=1.5.0.75771',
+        },
+        body: `s=${encodeURIComponent(q)}&type=1&limit=5&offset=0`,
+        signal: AbortSignal.timeout(4500),
+      });
       if (!searchResp.ok) return [];
       const searchJson = await searchResp.json();
       const songs = Array.isArray(searchJson?.result?.songs) ? searchJson.result.songs.slice(0, 3) : [];
@@ -1631,6 +1632,7 @@ app.whenReady().then(async () => {
                 headers: {
                   'User-Agent': YT_CAPTION_UA,
                   Referer: 'https://music.163.com/',
+                  Cookie: 'appver=1.5.0.75771',
                 },
                 signal: AbortSignal.timeout(3500),
               }
@@ -1658,6 +1660,86 @@ app.whenReady().then(async () => {
       return [];
     }
   });
+
+  function decodeXmlEntities(input) {
+    return input
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&#(\d+);/g, (_m, dec) => {
+        const code = Number(dec);
+        return Number.isFinite(code) ? String.fromCharCode(code) : '';
+      })
+      .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+        const code = Number.parseInt(hex, 16);
+        return Number.isFinite(code) ? String.fromCharCode(code) : '';
+      });
+  }
+
+  function parseYouTubeTimedTextXml(xmlText, isAsr) {
+    const rawEvents = [];
+    const pRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
+    let m;
+    while ((m = pRe.exec(xmlText)) !== null) {
+      const attrs = m[1] || '';
+      const tMatch = attrs.match(/\bt="(\d+(?:\.\d+)?)"/);
+      if (!tMatch) continue;
+      const dMatch = attrs.match(/\bd="(\d+(?:\.\d+)?)"/);
+      const timeSec = Math.max(0, Number((Number(tMatch[1]) / 1000).toFixed(3)));
+      const durSec = dMatch ? Math.max(0.2, Number(dMatch[1]) / 1000) : 1.5;
+      const text = decodeXmlEntities((m[2] || '').replace(/<[^>]+>/g, ' '))
+        .replace(/\r?\n+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (text) rawEvents.push({ timeSec, durSec, text });
+    }
+    if (rawEvents.length === 0) {
+      const tRe = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
+      while ((m = tRe.exec(xmlText)) !== null) {
+        const attrs = m[1] || '';
+        const sMatch = attrs.match(/\bstart="(\d+(?:\.\d+)?)"/);
+        if (!sMatch) continue;
+        const dMatch = attrs.match(/\bdur="(\d+(?:\.\d+)?)"/);
+        const timeSec = Math.max(0, Number(Number(sMatch[1]).toFixed(3)));
+        const durSec = dMatch ? Math.max(0.2, Number(dMatch[1])) : 1.5;
+        const text = decodeXmlEntities((m[2] || '').replace(/<[^>]+>/g, ' '))
+          .replace(/\r?\n+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (text) rawEvents.push({ timeSec, durSec, text });
+      }
+    }
+    const lines = [];
+    let prevEndSec = -1;
+    for (const ev of rawEvents) {
+      if (YT_CAPTION_NOISE_RE.test(ev.text)) continue;
+      const endSec = ev.timeSec + ev.durSec;
+      const cleanText = ev.text.slice(0, 160);
+      const prev = lines[lines.length - 1];
+      if (prev && prev.text === cleanText && ev.timeSec - prev.timeSec < 0.8) {
+        prevEndSec = Math.max(prevEndSec, endSec);
+        continue;
+      }
+      const gapFromPrevEnd = prevEndSec >= 0 ? ev.timeSec - prevEndSec : 99;
+      const gapFromPrevStart = prev ? ev.timeSec - prev.timeSec : 99;
+      const shouldMergeAsr =
+        isAsr &&
+        prev &&
+        prev.text.length + 1 + cleanText.length <= 68 &&
+        !/[.!?…]$/.test(prev.text) &&
+        (gapFromPrevStart < 0.45 || (prev.text.length < 24 && gapFromPrevEnd <= 0.35));
+      if (shouldMergeAsr) {
+        prev.text = `${prev.text} ${cleanText}`.replace(/\s+/g, ' ').trim();
+        prevEndSec = Math.max(prevEndSec, endSec);
+      } else {
+        lines.push({ timeSec: ev.timeSec, text: cleanText });
+        prevEndSec = endSec;
+      }
+    }
+    return lines;
+  }
 
   ipcMain.handle('fetch-youtube-captions', async (_event, videoIdOrOpts) => {
     try {
@@ -1767,55 +1849,62 @@ app.whenReady().then(async () => {
         });
         if (!capResp.ok) continue;
         const rawBody = await capResp.text();
-        if (!rawBody || !rawBody.trim().startsWith('{')) continue;
-        let capJson;
-        try {
-          capJson = JSON.parse(rawBody);
-        } catch {
-          continue;
-        }
-        const events = Array.isArray(capJson?.events) ? capJson.events : [];
-        const lines = [];
-        let prevEndSec = -1;
-
-        for (const ev of events) {
-          if (!ev || typeof ev.tStartMs !== 'number' || !Array.isArray(ev.segs)) continue;
-          const rawText = ev.segs
-            .map((s) => (s && typeof s.utf8 === 'string' ? s.utf8 : ''))
-            .join('')
-            .replace(/\r?\n+/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-          if (!rawText || YT_CAPTION_NOISE_RE.test(rawText)) continue;
-          const timeSec = Math.max(0, Number((ev.tStartMs / 1000).toFixed(3)));
-          const durSec =
-            typeof ev.dDurationMs === 'number' && Number.isFinite(ev.dDurationMs) && ev.dDurationMs > 0
-              ? ev.dDurationMs / 1000
-              : 1.5;
-          const endSec = timeSec + durSec;
-          const cleanText = rawText.slice(0, 160);
-          const prev = lines[lines.length - 1];
-          if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) {
-            prevEndSec = Math.max(prevEndSec, endSec);
+        const trimmedBody = rawBody ? rawBody.trim() : '';
+        if (!trimmedBody) continue;
+        let lines = [];
+        if (trimmedBody.startsWith('<')) {
+          lines = parseYouTubeTimedTextXml(trimmedBody, isAsr);
+        } else if (trimmedBody.startsWith('{')) {
+          let capJson;
+          try {
+            capJson = JSON.parse(trimmedBody);
+          } catch {
             continue;
           }
+          const events = Array.isArray(capJson?.events) ? capJson.events : [];
+          let prevEndSec = -1;
 
-          const gapFromPrevEnd = prevEndSec >= 0 ? timeSec - prevEndSec : 99;
-          const gapFromPrevStart = prev ? timeSec - prev.timeSec : 99;
-          const shouldMergeAsr =
-            isAsr &&
-            prev &&
-            prev.text.length + 1 + cleanText.length <= 68 &&
-            !/[.!?…]$/.test(prev.text) &&
-            (gapFromPrevStart < 0.45 || (prev.text.length < 24 && gapFromPrevEnd <= 0.35));
+          for (const ev of events) {
+            if (!ev || typeof ev.tStartMs !== 'number' || !Array.isArray(ev.segs)) continue;
+            const rawText = ev.segs
+              .map((s) => (s && typeof s.utf8 === 'string' ? s.utf8 : ''))
+              .join('')
+              .replace(/\r?\n+/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (!rawText || YT_CAPTION_NOISE_RE.test(rawText)) continue;
+            const timeSec = Math.max(0, Number((ev.tStartMs / 1000).toFixed(3)));
+            const durSec =
+              typeof ev.dDurationMs === 'number' && Number.isFinite(ev.dDurationMs) && ev.dDurationMs > 0
+                ? ev.dDurationMs / 1000
+                : 1.5;
+            const endSec = timeSec + durSec;
+            const cleanText = rawText.slice(0, 160);
+            const prev = lines[lines.length - 1];
+            if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) {
+              prevEndSec = Math.max(prevEndSec, endSec);
+              continue;
+            }
 
-          if (shouldMergeAsr) {
-            prev.text = `${prev.text} ${cleanText}`.replace(/\s+/g, ' ').trim();
-            prevEndSec = Math.max(prevEndSec, endSec);
-          } else {
-            lines.push({ timeSec, text: cleanText });
-            prevEndSec = endSec;
+            const gapFromPrevEnd = prevEndSec >= 0 ? timeSec - prevEndSec : 99;
+            const gapFromPrevStart = prev ? timeSec - prev.timeSec : 99;
+            const shouldMergeAsr =
+              isAsr &&
+              prev &&
+              prev.text.length + 1 + cleanText.length <= 68 &&
+              !/[.!?…]$/.test(prev.text) &&
+              (gapFromPrevStart < 0.45 || (prev.text.length < 24 && gapFromPrevEnd <= 0.35));
+
+            if (shouldMergeAsr) {
+              prev.text = `${prev.text} ${cleanText}`.replace(/\s+/g, ' ').trim();
+              prevEndSec = Math.max(prevEndSec, endSec);
+            } else {
+              lines.push({ timeSec, text: cleanText });
+              prevEndSec = endSec;
+            }
           }
+        } else {
+          continue;
         }
         if (lines.length >= 3) {
           return {

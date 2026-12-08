@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   CACHE_KEY,
   alignLyricsWithCaptions,
@@ -450,7 +453,7 @@ await test('playback & offset: extrapolatePlaybackTime honors playbackRate, sync
 });
 
 await test('Plan A+: compilation chapters, 12s gap-fill, negative-shift guard, direct telemetry & maxExtrapolateSec', () => {
-  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v4');
+  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v5');
 
   const desc = [
     '00:00 Nơi Này Có Anh - Sơn Tùng M-TP',
@@ -514,6 +517,29 @@ await test('Plan A+: compilation chapters, 12s gap-fill, negative-shift guard, d
   const adSnap = getPlaybackTelemetrySnapshot();
   assert.equal(adSnap.playing, false, 'Playback freezes during YouTube ads');
   assert.equal(adSnap.currentTime, 42.5);
+
+  // Cross-language MV intro alignment (Vietnamese LRC 261s + English YT captions 278s)
+  const viLrc = [
+    { timeSec: 13.0, text: 'Em là ai từ đâu bước đến nơi đây' },
+    { timeSec: 20.0, text: 'Dịu dàng chân phương ánh mắt ấy' },
+    { timeSec: 28.0, text: 'Làm cho con tim anh xuyến xao' },
+  ];
+  const enCap = [
+    { timeSec: 29.88, text: 'Who are you baby gently came here' },
+    { timeSec: 36.88, text: 'Gentle footsteps and those eyes' },
+    { timeSec: 44.88, text: 'Making my heart flutter so much' },
+  ];
+  const crossAligned = alignLyricsWithCaptions(viLrc, enCap, 278, 261);
+  assert.equal(crossAligned.aligned, true);
+  assert.ok(Math.abs(crossAligned.offsetSec - 16.88) < 0.1, `expected ~16.88, got ${crossAligned.offsetSec}`);
+  assert.ok(Math.abs(crossAligned.lines[0].timeSec - 29.88) < 0.1);
+
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes('parseYouTubeTimedTextXml'), 'expected XML timedtext parser in main.cjs');
+  assert.ok(mainCjs.includes('https://music.163.com/api/search/get') && mainCjs.includes('appver=1.5.0.75771'), 'expected NetEase POST endpoint + Cookie');
+  const focusRoom = fs.readFileSync(path.join(root, 'src', 'components', 'FocusRoom.tsx'), 'utf8');
+  assert.ok(focusRoom.includes('activeVideoId') && focusRoom.includes('musicTimeSecRef'), 'expected playlist activeVideoId & non-churning timer ref');
 });
 
 console.log(`\nAll ${passed} lyrics engine tests passed.`);

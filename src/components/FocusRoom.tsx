@@ -261,13 +261,16 @@ function FocusRoomImpl({
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [musicTimeSec, setMusicTimeSec] = useState(0);
   const [musicDurationSec, setMusicDurationSec] = useState(0);
+  const [activeVideoId, setActiveVideoId] = useState('');
   const [videoChapters, setVideoChapters] = useState<VideoChapter[]>([]);
   const [lyricsResult, setLyricsResult] = useState<LyricsResult | null>(null);
   const [showLyrics, setShowLyrics] = useState(true);
   const [liveLyricTimeSec, setLiveLyricTimeSec] = useState(0);
   const [lyricOffsetSec, setLyricOffsetSec] = useState(0);
   const lastTelemetrySyncRef = useRef(0);
+  const musicTimeSecRef = useRef(0);
   const prefetchedChapterKeyRef = useRef('');
+  musicTimeSecRef.current = musicTimeSec;
 
   useEffect(() => {
     onYoutubeActiveChange(Boolean(activeEmbedUrl && !ytSlept));
@@ -291,7 +294,10 @@ function FocusRoomImpl({
         }
         if (yt.title) setMusicTitle(yt.title);
         if (yt.author) setMusicArtist(yt.author);
-        if (yt.videoId) setMusicThumb(youtubeThumbnailUrl(yt.videoId));
+        if (yt.videoId) {
+          setActiveVideoId((prev) => (yt.videoId !== prev ? yt.videoId! : prev));
+          setMusicThumb(youtubeThumbnailUrl(yt.videoId));
+        }
         return;
       }
 
@@ -313,9 +319,16 @@ function FocusRoomImpl({
     return () => window.removeEventListener('message', onMessage);
   }, [activeEmbedUrl]);
 
-  // Smooth 250ms playhead interpolation between iframe updates
+  // Smooth 250ms playhead interpolation between iframe updates (web/Spotify fallback)
   useEffect(() => {
     if (!activeEmbedUrl || !musicPlaying) return;
+    if (
+      activeMusicEmbed?.provider === 'youtube' &&
+      typeof window !== 'undefined' &&
+      typeof window.desktop?.pollYoutubePlayback === 'function'
+    ) {
+      return;
+    }
     lastTelemetrySyncRef.current = performance.now();
     const id = window.setInterval(() => {
       const nowPerf = performance.now();
@@ -326,7 +339,7 @@ function FocusRoomImpl({
       }
     }, 250);
     return () => window.clearInterval(id);
-  }, [activeEmbedUrl, musicPlaying]);
+  }, [activeEmbedUrl, musicPlaying, activeMusicEmbed]);
 
   // Fetch OEmbed metadata when a YouTube or Spotify embed activates
   useEffect(() => {
@@ -337,6 +350,7 @@ function FocusRoomImpl({
       setMusicPlaying(false);
       setMusicTimeSec(0);
       setMusicDurationSec(0);
+      setActiveVideoId('');
       setVideoChapters([]);
       setLyricsResult(null);
       return;
@@ -351,6 +365,7 @@ function FocusRoomImpl({
 
     if (activeMusicEmbed.provider === 'youtube' && activeMusicEmbed.videoId) {
       const vid = activeMusicEmbed.videoId;
+      setActiveVideoId(vid);
       setMusicThumb(youtubeThumbnailUrl(vid));
       void fetchYouTubeOEmbed(vid).then((meta) => {
         if (cancelled || !meta) return;
@@ -358,18 +373,8 @@ function FocusRoomImpl({
         setMusicArtist((prev) => prev || meta.author);
         setMusicThumb(meta.thumbnail);
       });
-      void window.desktop?.fetchYoutubeChapters?.(vid).then((chapData) => {
-        if (cancelled || !chapData) return;
-        if (Array.isArray(chapData.chapters) && chapData.chapters.length >= 2) {
-          setVideoChapters(chapData.chapters);
-        }
-        if (typeof chapData.durationSec === 'number' && chapData.durationSec > 0) {
-          setMusicDurationSec((prev) => (prev > 0 ? prev : chapData.durationSec!));
-        }
-        if (chapData.title) setMusicTitle((prev) => prev || chapData.title!);
-        if (chapData.author) setMusicArtist((prev) => prev || chapData.author!);
-      });
     } else if (activeMusicEmbed.provider === 'spotify' && activeMusicEmbed.spotify) {
+      setActiveVideoId('');
       void fetchSpotifyOEmbed(activeMusicEmbed.spotify.url).then((meta) => {
         if (cancelled || !meta) return;
         setMusicTitle((prev) => prev || meta.title);
@@ -381,6 +386,31 @@ function FocusRoomImpl({
       cancelled = true;
     };
   }, [activeMusicEmbed]);
+
+  // Fetch YouTube chapters whenever the active video changes (supports playlists too)
+  useEffect(() => {
+    if (!activeVideoId) {
+      setVideoChapters([]);
+      return;
+    }
+    let cancelled = false;
+    setVideoChapters([]);
+    prefetchedChapterKeyRef.current = '';
+    void window.desktop?.fetchYoutubeChapters?.(activeVideoId).then((chapData) => {
+      if (cancelled || !chapData) return;
+      if (Array.isArray(chapData.chapters) && chapData.chapters.length >= 2) {
+        setVideoChapters(chapData.chapters);
+      }
+      if (typeof chapData.durationSec === 'number' && chapData.durationSec > 0) {
+        setMusicDurationSec((prev) => (prev > 0 ? prev : chapData.durationSec!));
+      }
+      if (chapData.title) setMusicTitle((prev) => prev || chapData.title!);
+      if (chapData.author) setMusicArtist((prev) => prev || chapData.author!);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeVideoId]);
 
   // Direct Electron <video> ground-truth clock (0 ms drift, pauses on buffer & ads, detects playlist switch)
   useEffect(() => {
@@ -411,7 +441,10 @@ function FocusRoomImpl({
         if (p.duration > 0) setMusicDurationSec(p.duration);
         if (p.title) setMusicTitle((prev) => (p.title !== prev ? p.title : prev));
         if (p.author) setMusicArtist((prev) => (p.author !== prev ? p.author : prev));
-        if (p.videoId) setMusicThumb(youtubeThumbnailUrl(p.videoId));
+        if (p.videoId) {
+          setActiveVideoId((prev) => (p.videoId !== prev ? p.videoId : prev));
+          setMusicThumb(youtubeThumbnailUrl(p.videoId));
+        }
       } finally {
         inFlight = false;
       }
@@ -428,6 +461,7 @@ function FocusRoomImpl({
 
   // Fetch synced lyrics from LRCLIB / NetEase / YouTube captions for active track or compilation chapter
   const baseTrackCacheKey =
+    activeVideoId ||
     activeMusicEmbed?.videoId ||
     (activeMusicEmbed?.spotify ? `sp:${activeMusicEmbed.spotify.id}` : '');
   const activeChapter = useMemo(
@@ -507,13 +541,13 @@ function FocusRoomImpl({
           )
         );
       } else {
-        setLiveLyricTimeSec(musicTimeSec);
+        setLiveLyricTimeSec(musicTimeSecRef.current);
       }
     };
     updateClock();
     const id = window.setInterval(updateClock, 150);
     return () => window.clearInterval(id);
-  }, [activeEmbedUrl, musicTimeSec, musicPlaying]);
+  }, [activeEmbedUrl, musicPlaying]);
 
   const nudgeLyricOffset = (deltaSec: number) => {
     if (!trackCacheKey) return;

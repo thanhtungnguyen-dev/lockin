@@ -46,7 +46,7 @@ interface LrcLibCandidate {
   syncedLyrics?: string | null;
 }
 
-export const CACHE_KEY = 'lockin_lyrics_cache_v4';
+export const CACHE_KEY = 'lockin_lyrics_cache_v5';
 export const LYRIC_OFFSET_KEY = 'lockin_lyric_offsets_v1';
 const MAX_CACHE_ENTRIES = 60;
 const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -873,9 +873,45 @@ export interface LyricAlignmentReport {
 export function alignLyricsWithCaptions(
   lrcLines: ReadonlyArray<LyricLine>,
   captionLines: ReadonlyArray<LyricLine>,
-  _videoDurationSec?: number
+  videoDurationSec?: number,
+  lrcDurationSec?: number
 ): LyricAlignmentReport {
   const baseLines = lrcLines.map((l) => ({ timeSec: l.timeSec, text: l.text }));
+  const tryCrossLanguageIntroAlign = (): LyricAlignmentReport | null => {
+    if (
+      baseLines.length < 3 ||
+      captionLines.length < 3 ||
+      !Number.isFinite(videoDurationSec) ||
+      !Number.isFinite(lrcDurationSec) ||
+      (videoDurationSec as number) <= 30 ||
+      (lrcDurationSec as number) <= 30
+    ) {
+      return null;
+    }
+    const durDiff = (videoDurationSec as number) - (lrcDurationSec as number);
+    const vocalDiff = captionLines[0].timeSec - baseLines[0].timeSec;
+    if (
+      durDiff >= 5 &&
+      durDiff <= 50 &&
+      vocalDiff >= 3 &&
+      vocalDiff <= 55 &&
+      Math.abs(vocalDiff - durDiff) <= 6
+    ) {
+      const shifted = baseLines.map((l) => ({
+        timeSec: Math.max(0, Number((l.timeSec + vocalDiff).toFixed(3))),
+        text: l.text,
+      }));
+      return {
+        lines: shifted,
+        offsetSec: Number(vocalDiff.toFixed(3)),
+        rate: 1,
+        matchedAnchors: 1,
+        gapFilledCount: 0,
+        aligned: true,
+      };
+    }
+    return null;
+  };
   if (baseLines.length < 3 || captionLines.length < 3) {
     return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: 0, gapFilledCount: 0, aligned: false };
   }
@@ -911,7 +947,16 @@ export function alignLyricsWithCaptions(
   }
 
   if (candidatePairs.length < 3) {
-    return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: 0, gapFilledCount: 0, aligned: false };
+    return (
+      tryCrossLanguageIntroAlign() ?? {
+        lines: baseLines,
+        offsetSec: 0,
+        rate: 1,
+        matchedAnchors: 0,
+        gapFilledCount: 0,
+        aligned: false,
+      }
+    );
   }
 
   const bins = new Map<number, number>();
@@ -955,7 +1000,16 @@ export function alignLyricsWithCaptions(
     }
   }
   if (ordered.length < 3) {
-    return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: 0, gapFilledCount: 0, aligned: false };
+    return (
+      tryCrossLanguageIntroAlign() ?? {
+        lines: baseLines,
+        offsetSec: 0,
+        rate: 1,
+        matchedAnchors: 0,
+        gapFilledCount: 0,
+        aligned: false,
+      }
+    );
   }
 
   // Model A: constant shift only
@@ -1009,7 +1063,16 @@ export function alignLyricsWithCaptions(
   }
 
   if (activeInliers.length < 3) {
-    return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: 0, gapFilledCount: 0, aligned: false };
+    return (
+      tryCrossLanguageIntroAlign() ?? {
+        lines: baseLines,
+        offsetSec: 0,
+        rate: 1,
+        matchedAnchors: 0,
+        gapFilledCount: 0,
+        aligned: false,
+      }
+    );
   }
 
   const finalResidual = medianOf(
@@ -1371,7 +1434,12 @@ export async function fetchLyricsForTrack(
     let autoOffsetSec = 0;
     let alignedWithVideo = false;
     if (ytCaptions && ytCaptions.lines.length >= 4) {
-      const report = alignLyricsWithCaptions(finalLines, ytCaptions.lines, durationSec);
+      const report = alignLyricsWithCaptions(
+        finalLines,
+        ytCaptions.lines,
+        durationSec,
+        state.bestSynced.candidate.duration
+      );
       if (report.aligned) {
         finalLines = report.lines;
         autoOffsetSec = report.offsetSec;
