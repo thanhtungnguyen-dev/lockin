@@ -10574,8 +10574,166 @@ html.is-focus-immersive .camera-preview.is-room {
   :root[data-glass-preset='dark_glass'] .focus-side-card,
   :root[data-glass-preset='dark_glass'] .settings-card,
   :root[data-glass-preset='dark_glass'] .learning-card,
-  .focus-lyric-toggle-btn {
+  .focus-lyric-toggle-btn,
+  .qr-flip-card {
     transition: none;
     transform: none;
   }
 }
+
+/* ==========================================================================
+   3D Active Recall Flashcard Flip & Ebbinghaus Retention Sparkline
+   ========================================================================== */
+.qr-retention-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: oklch(93% 0.04 150 / 0.35);
+  color: oklch(40% 0.14 150);
+  border: 1px solid oklch(78% 0.08 150 / 0.4);
+}
+
+.qr-retention-pill.is-fading {
+  background: oklch(93% 0.06 65 / 0.38);
+  color: oklch(44% 0.16 55);
+  border-color: oklch(78% 0.1 60 / 0.4);
+}
+
+.qr-retention-pill.is-at_risk {
+  background: oklch(93% 0.06 25 / 0.42);
+  color: oklch(46% 0.18 25);
+  border-color: oklch(76% 0.12 25 / 0.42);
+}
+
+html[data-theme='dark'] .qr-retention-pill {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.28);
+}
+
+html[data-theme='dark'] .qr-retention-pill.is-fading {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.28);
+}
+
+html[data-theme='dark'] .qr-retention-pill.is-at_risk {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.3);
+}
+
+.qr-retention-spark {
+  width: 34px;
+  height: 11px;
+  display: block;
+}
+
+.qr-flip-scene {
+  perspective: 1200px;
+  margin: 10px 0 14px;
+}
+
+.qr-flip-card {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.qr-flip-scene.is-flipped .qr-flip-card {
+  transform: rotateY(180deg);
+}
+
+.qr-flip-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 16px;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised, var(--surface-card));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 148px;
+  justify-content: center;
+}
+
+.qr-flip-face.is-back {
+  transform: rotateY(180deg);
+  justify-content: flex-start;
+}
+
+.qr-face-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.qr-back-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   Weekly Report — Golden Focus Hours & 26-Week Study Heatmap
+   ========================================================================== */
+.wr-golden-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.14), rgba(245, 158, 11, 0.08));
+  border: 1px solid rgba(251, 146, 60, 0.32);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.wr-heatmap-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.wr-heatmap-grid {
+  display: grid;
+  grid-template-rows: repeat(7, 11px);
+  grid-auto-flow: column;
+  grid-auto-columns: 11px;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 6px 4px;
+}
+
+.wr-heatmap-cell {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: rgba(148, 163, 184, 0.18);
+  transition: transform 140ms ease;
+}
+
+.wr-heatmap-cell:hover {
+  transform: scale(1.22);
+}
+
+.wr-heatmap-cell.is-lv-1 { background: rgba(251, 146, 60, 0.28); }
+.wr-heatmap-cell.is-lv-2 { background: rgba(251, 146, 60, 0.52); }
+.wr-heatmap-cell.is-lv-3 { background: rgba(249, 115, 22, 0.76); }
+.wr-heatmap-cell.is-lv-4 { background: #ea580c; box-shadow: 0 0 6px rgba(234, 88, 12, 0.35); }

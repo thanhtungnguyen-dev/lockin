@@ -1,5 +1,16 @@
 import { youtubeThumbnailUrl } from './youtube';
 
+export interface DynamicIslandMusicState {
+  active: boolean;
+  playing: boolean;
+  title: string;
+  artist: string;
+  thumbnail: string;
+  lyric: string;
+  nextLyric: string;
+  lyricMode: 'synced' | 'paced' | 'instrumental';
+}
+
 export interface YouTubePlaybackState {
   active: boolean;
   provider?: 'youtube' | 'spotify';

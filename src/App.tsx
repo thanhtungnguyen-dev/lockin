@@ -3,13 +3,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { COLUMN_MAP, getEasyTarget, getNextRepetitionTarget, isRepetitionColumn } from './columns';
 import { Board } from './components/Board';
 import { getDropToastLabel } from './lib/drop-labels';
-import { CelebrationOverlay, type CelebrationMode, type CelebrationRankSurge } from './components/CelebrationOverlay';
 import { FocusMini } from './components/FocusMini';
-import { FocusWarningOverlay } from './components/FocusWarningOverlay';
-import { FocusRoom, type DynamicIslandMusicState } from './components/FocusRoom';
 import { GlobalBackground } from './components/GlobalBackground';
-import { MusicReactiveBg } from './components/MusicReactiveBg';
-import { CameraPreview } from './components/CameraPreview';
 import { BoardSwitcher, type BoardKind } from './components/BoardSwitcher';
 import { PlanBoard, type PlanItemPatch } from './components/PlanBoard';
 import { PlanDoneAsk, type PlanDoneAskData } from './components/PlanDoneAsk';
@@ -20,6 +15,7 @@ import { RewardFeedback, type RewardEvent } from './components/RewardFeedback';
 import { SummaryStrip } from './components/SummaryStrip';
 import { TitleBar } from './components/TitleBar';
 import { ToastStack } from './components/Toast';
+import type { DynamicIslandMusicState } from './lib/youtube-bridge';
 import { useImmersiveFocus } from './hooks/useImmersiveFocus';
 import { useFocusGuard, type FocusGuardAutoPauseEvent } from './hooks/useFocusGuard';
 import { useNow } from './hooks/useNow';
@@ -83,7 +79,8 @@ import {
   type RankTier,
 } from './lib/rank';
 import { getRankVfxSpec } from './lib/rank-vfx';
-import { CollectionStudio } from './components/CollectionStudio';
+import { matchDistractingWindow, parseDistractionKeywords } from './lib/distraction-blocker';
+import type { CelebrationMode, CelebrationRankSurge } from './components/CelebrationOverlay';
 import { FlyingXP, StreakMoment } from './components/RewardMotion';
 import { PetStyleContext } from './lib/pet-context';
 import { setSoundPack, playCollectSound } from './lib/sound';
@@ -154,6 +151,24 @@ const DailyLeaderboard = lazy(() =>
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
+const FocusRoom = lazy(() =>
+  import('./components/FocusRoom').then((m) => ({ default: m.FocusRoom }))
+);
+const CollectionStudio = lazy(() =>
+  import('./components/CollectionStudio').then((m) => ({ default: m.CollectionStudio }))
+);
+const MusicReactiveBg = lazy(() =>
+  import('./components/MusicReactiveBg').then((m) => ({ default: m.MusicReactiveBg }))
+);
+const CelebrationOverlay = lazy(() =>
+  import('./components/CelebrationOverlay').then((m) => ({ default: m.CelebrationOverlay }))
+);
+const FocusWarningOverlay = lazy(() =>
+  import('./components/FocusWarningOverlay').then((m) => ({ default: m.FocusWarningOverlay }))
+);
+const CameraPreview = lazy(() =>
+  import('./components/CameraPreview').then((m) => ({ default: m.CameraPreview }))
+);
 
 /**
  * Smoothness: the first visit to a lazy view used to stall 120-250 ms while its chunk downloaded,
@@ -201,6 +216,10 @@ export function App() {
   const [state, dispatch] = useReducer(appReducer, undefined, loadState);
   const [activeView, setActiveView] = useState<NavView>('board');
   const [focusRoomOpen, setFocusRoomOpen] = useState(false);
+  const [focusRoomEver, setFocusRoomEver] = useState(false);
+  if ((focusRoomOpen || Boolean(state.settings.youtubeUrl?.trim())) && !focusRoomEver) {
+    setFocusRoomEver(true);
+  }
   const [youtubePlaying, setYoutubePlaying] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   // The camera preview's × hides it for the current focus session only; the next session shows it again.
@@ -1224,6 +1243,60 @@ export function App() {
     nextLyric: '',
     lyricMode: 'instrumental',
   });
+  const [windowDistractionAlert, setWindowDistractionAlert] = useState('');
+  const windowGuardDwellRef = useRef<{ label: string; since: number; lastNotified: number } | null>(null);
+  const isFocusRunningForWindowGuard = Boolean(
+    activeSession && activeSession.status === 'active' && activeSession.phase === 'focus' && !exam
+  );
+  const windowGuardShouldRun = isDesktop && isFocusRunningForWindowGuard && state.settings.windowGuardEnabled !== false;
+
+  useEffect(() => {
+    window.desktop?.setWindowGuard?.(windowGuardShouldRun);
+    if (!windowGuardShouldRun) {
+      windowGuardDwellRef.current = null;
+      setWindowDistractionAlert('');
+    }
+  }, [windowGuardShouldRun]);
+
+  useEffect(() => {
+    if (!windowGuardShouldRun || !window.desktop?.onActiveWindow) return;
+    const customKws = parseDistractionKeywords(state.settings.windowGuardKeywords);
+    const unsub = window.desktop.onActiveWindow((info) => {
+      const m = matchDistractingWindow(info.proc, info.title, customKws);
+      if (!m.matched) {
+        windowGuardDwellRef.current = null;
+        setWindowDistractionAlert('');
+        return;
+      }
+      const cur = windowGuardDwellRef.current;
+      const nowMs = Date.now();
+      if (!cur || cur.label !== m.label) {
+        windowGuardDwellRef.current = { label: m.label, since: nowMs, lastNotified: cur?.lastNotified ?? 0 };
+      }
+    });
+    const poll = window.setInterval(() => {
+      const cur = windowGuardDwellRef.current;
+      if (!cur) return;
+      const nowMs = Date.now();
+      if (nowMs - cur.since >= 6000 && nowMs - cur.lastNotified >= 30_000) {
+        cur.lastNotified = nowMs;
+        setWindowDistractionAlert(cur.label);
+        if (state.settings.sound) playFocusNudge();
+        pushToast(
+          language === 'en'
+            ? `Whoa! "${cur.label}" is distracting — come back to LockIn!`
+            : `Ê khoan! Đang mở ${cur.label} kìa — quay lại học thôi!`,
+          15,
+          undefined,
+          { title: 'Mochi Window Guard', mood: 'miss-5' }
+        );
+      }
+    }, 1500);
+    return () => {
+      unsub();
+      window.clearInterval(poll);
+    };
+  }, [windowGuardShouldRun, state.settings.windowGuardKeywords, state.settings.sound, language, pushToast]);
   const musicActionRef = useRef<((action: 'music-toggle' | 'music-next' | 'music-prev') => void) | null>(null);
   const miniPrefs = useMemo(() => resolveMiniClockPrefs(state.settings.miniClock), [state.settings.miniClock]);
   const miniAvatarSentRef = useRef<string | null | undefined>(undefined);
@@ -1289,9 +1362,10 @@ export function App() {
         hoverExpand: miniPrefs.hoverExpand,
         alwaysOnMinimize: miniPrefs.alwaysOnMinimize,
       },
+      distractionAlert: windowDistractionAlert,
     });
   }, [activeSession, now, miniGuardStatus, language, exam, state.settings.focusPetEnabled,
-    state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic]);
+    state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic, windowDistractionAlert]);
 
   useEffect(() => {
     const onMiniAction = window.desktop?.onMiniClockAction;
@@ -2589,18 +2663,22 @@ export function App() {
         resolvedTheme={resolvedTheme}
         allowVideo={perfCaps.allowVideoBackground}
       />
-      <MusicReactiveBg
-        active={Boolean(state.settings.youtubeUrl?.trim())}
-        youtubeUrl={state.settings.youtubeUrl}
-        mode={state.settings.musicVfxMode}
-        vfxIntensity={state.settings.musicVfxIntensity}
-        shakeEnabled={state.settings.musicVfxShake}
-        tier={effects.tier}
-        performanceProfile={state.settings.performanceProfile}
-        exam={exam}
-        reducedMotion={Boolean(prefersReduced) || state.settings.reducedMotionPref === 'reduce'}
-        petBeatSync={effects.petBeatSync}
-      />
+      {Boolean(state.settings.youtubeUrl?.trim()) && state.settings.musicVfxMode !== 'off' && !exam && (
+        <Suspense fallback={null}>
+          <MusicReactiveBg
+            active={Boolean(state.settings.youtubeUrl?.trim())}
+            youtubeUrl={state.settings.youtubeUrl}
+            mode={state.settings.musicVfxMode}
+            vfxIntensity={state.settings.musicVfxIntensity}
+            shakeEnabled={state.settings.musicVfxShake}
+            tier={effects.tier}
+            performanceProfile={state.settings.performanceProfile}
+            exam={exam}
+            reducedMotion={Boolean(prefersReduced) || state.settings.reducedMotionPref === 'reduce'}
+            petBeatSync={effects.petBeatSync}
+          />
+        </Suspense>
+      )}
       {effects.debugHud && !exam && <VfxDebugHud language={language} />}
       {effects.autoQuality && !exam && (
         <VfxQualityNotice
@@ -2824,40 +2902,44 @@ export function App() {
             )}
           </AnimatePresence>
 
-          <FocusRoom
-            open={focusRoomOpen}
-            immersive={immersive}
-            onExitImmersive={exitImmersive}
-            state={state}
-            now={now}
-            todayKey={todayKey}
-            liveFocusSec={liveFocusSec}
-            streak={streak}
-            isDesktop={isDesktop}
-            guardState={focusGuardState}
-            onToggleExam={handleToggleExam}
-            onMinimize={closeFocusRoom}
-            onPopOutMiniClock={popOutMiniClock}
-            onStart={handleFocusStart}
-            onPause={handleFocusPause}
-            onResume={handleFocusResume}
-            onStop={handleFocusStop}
-            onStartBreak={handleFocusStartBreak}
-            onSkipBreak={handleFocusSkipBreak}
-            onStartLeisure={handleLeisureStart}
-            onExtendLeisure={handleLeisureExtend}
-            onStopLeisure={handleLeisureStop}
-            onUpdateSettings={handleUpdateSettings}
-            onYoutubeActiveChange={setYoutubePlaying}
-            onMusicStateChange={setIslandMusic}
-            musicActionRef={musicActionRef}
-            onTogglePlanCheck={handlePlanToggleCheck}
-            activeLearningMission={ecosystemPulse.activeMission}
-            onToggleLearningStep={handleToggleLearningStep}
-            onOpenLearning={handleOpenLearningDefault}
-            rankVfxStyle={rankVfxSpec.style}
-            preselect={focusPreselect}
-          />
+          {(focusRoomOpen || focusRoomEver || Boolean(activeSession)) && (
+            <Suspense fallback={null}>
+              <FocusRoom
+                open={focusRoomOpen}
+                immersive={immersive}
+                onExitImmersive={exitImmersive}
+                state={state}
+                now={now}
+                todayKey={todayKey}
+                liveFocusSec={liveFocusSec}
+                streak={streak}
+                isDesktop={isDesktop}
+                guardState={focusGuardState}
+                onToggleExam={handleToggleExam}
+                onMinimize={closeFocusRoom}
+                onPopOutMiniClock={popOutMiniClock}
+                onStart={handleFocusStart}
+                onPause={handleFocusPause}
+                onResume={handleFocusResume}
+                onStop={handleFocusStop}
+                onStartBreak={handleFocusStartBreak}
+                onSkipBreak={handleFocusSkipBreak}
+                onStartLeisure={handleLeisureStart}
+                onExtendLeisure={handleLeisureExtend}
+                onStopLeisure={handleLeisureStop}
+                onUpdateSettings={handleUpdateSettings}
+                onYoutubeActiveChange={setYoutubePlaying}
+                onMusicStateChange={setIslandMusic}
+                musicActionRef={musicActionRef}
+                onTogglePlanCheck={handlePlanToggleCheck}
+                activeLearningMission={ecosystemPulse.activeMission}
+                onToggleLearningStep={handleToggleLearningStep}
+                onOpenLearning={handleOpenLearningDefault}
+                rankVfxStyle={rankVfxSpec.style}
+                preselect={focusPreselect}
+              />
+            </Suspense>
+          )}
         </main>
       </div>
 
@@ -2880,17 +2962,21 @@ export function App() {
 
       <RewardFeedback reward={exam?null:rewardEvent} onDismiss={dismissReward} language={language} />
 
-      <FocusWarningOverlay
-        warning={visibleFocusWarning}
-        guardStatus={focusGuardState.status}
-        guardReason={focusGuardState.reason}
-        guardDrowsy={focusGuardState.drowsy}
-        language={language}
-        petEnabled={state.settings.focusPetEnabled}
-        onRepeat={handleWarningRepeat}
-        onRecommit={handleWarningRecommit}
-        onEmergencyExit={handleWarningEmergencyExit}
-      />
+      {visibleFocusWarning && (
+        <Suspense fallback={null}>
+          <FocusWarningOverlay
+            warning={visibleFocusWarning}
+            guardStatus={focusGuardState.status}
+            guardReason={focusGuardState.reason}
+            guardDrowsy={focusGuardState.drowsy}
+            language={language}
+            petEnabled={state.settings.focusPetEnabled}
+            onRepeat={handleWarningRepeat}
+            onRecommit={handleWarningRecommit}
+            onEmergencyExit={handleWarningEmergencyExit}
+          />
+        </Suspense>
+      )}
 
       {(weeklyReport.open || weeklyEver) && (
         <Suspense fallback={null}>
@@ -2913,45 +2999,51 @@ export function App() {
         onKeep={handlePlanAskKeep}
       />
 
-      <CelebrationOverlay
-        open={celebrateOpen}
-        mode={celebrateMode}
-        language={language}
-        goalMinutes={state.focus.goalMinutes}
-        reviewedToday={reviewedToday}
-        liveFocusSec={liveFocusSec}
-        streak={streak}
-        praise={celebratePraise}
-        focusMinutes={celebrateFocus?.focusMinutes}
-        breakMinutes={celebrateFocus?.breakMinutes}
-        sessionQuality={celebrateQuality}
-        rewards={state.rewards} quietRewards={quietMotion||exam}
-        rankSurge={celebrationRankSurge}
-        vfxSpec={rankVfxSpec}
-        rankIntensity={rankIntensity}
-        performanceProfile={state.settings.performanceProfile}
-        reduceDecorativeMotion={state.settings.reducedMotionPref === 'reduce' || exam}
-        fullscreenVfx={effects.celebration}
-        petEnabled={state.settings.focusPetEnabled}
-        onStartBreak={celebrateFocus ? handleFocusStartBreak : undefined}
-        onBankBreak={celebrateFocus ? handleFocusSkipBreak : undefined}
-        activeLearningMissionTitle={ecosystemPulse.activeMission?.title}
-        onOpenLearning={handleCelebrateOpenLearning}
-        onClose={closeCelebrate}
-      />
+      {celebrateOpen && (
+        <Suspense fallback={null}>
+          <CelebrationOverlay
+            open={celebrateOpen}
+            mode={celebrateMode}
+            language={language}
+            goalMinutes={state.focus.goalMinutes}
+            reviewedToday={reviewedToday}
+            liveFocusSec={liveFocusSec}
+            streak={streak}
+            praise={celebratePraise}
+            focusMinutes={celebrateFocus?.focusMinutes}
+            breakMinutes={celebrateFocus?.breakMinutes}
+            sessionQuality={celebrateQuality}
+            rewards={state.rewards} quietRewards={quietMotion||exam}
+            rankSurge={celebrationRankSurge}
+            vfxSpec={rankVfxSpec}
+            rankIntensity={rankIntensity}
+            performanceProfile={state.settings.performanceProfile}
+            reduceDecorativeMotion={state.settings.reducedMotionPref === 'reduce' || exam}
+            fullscreenVfx={effects.celebration}
+            petEnabled={state.settings.focusPetEnabled}
+            onStartBreak={celebrateFocus ? handleFocusStartBreak : undefined}
+            onBankBreak={celebrateFocus ? handleFocusSkipBreak : undefined}
+            activeLearningMissionTitle={ecosystemPulse.activeMission?.title}
+            onOpenLearning={handleCelebrateOpenLearning}
+            onClose={closeCelebrate}
+          />
+        </Suspense>
+      )}
 
       {state.settings.showCameraPreview &&
         focusGuardState.cameraActive &&
         isFocusActive &&
         activeSession &&
         previewDismissedFor !== activeSession.id && (
-          <CameraPreview
-            guard={focusGuardState}
-            guardRunning={isFocusActive && state.settings.focusGuardEnabled}
-            language={language}
-            placement={focusRoomOpen ? 'room' : 'board'}
-            onHide={handleHideCameraPreview}
-          />
+          <Suspense fallback={null}>
+            <CameraPreview
+              guard={focusGuardState}
+              guardRunning={isFocusActive && state.settings.focusGuardEnabled}
+              language={language}
+              placement={focusRoomOpen ? 'room' : 'board'}
+              onHide={handleHideCameraPreview}
+            />
+          </Suspense>
         )}
 
       {(quickReviewOpen || quickEver) && (

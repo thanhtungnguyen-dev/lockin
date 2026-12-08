@@ -55,6 +55,8 @@ export interface MiniClockPayload {
     hoverExpand: boolean;
     alwaysOnMinimize: boolean;
   };
+  /** Active distraction alert when user switches to a blocked site/app during Focus. */
+  distractionAlert?: string;
 }
 
 export interface AutoBackupEntry {
@@ -134,6 +136,20 @@ export interface DesktopBridge {
   listAutoBackups?: () => Promise<AutoBackupEntry[]>;
   readAutoBackup?: (fileName: string) => Promise<string | null>;
   onGlobalAction?: (cb: (action: DesktopGlobalAction) => void) => () => void;
+  setWindowGuard?: (enabled: boolean) => void;
+  onActiveWindow?: (cb: (info: { proc: string; title: string }) => void) => () => void;
+  getSyncConfig?: () => Promise<{ folderPath: string }>;
+  pickSyncFolder?: () => Promise<{ ok: boolean; folderPath: string }>;
+  pushSyncFile?: (jsonString: string) => Promise<{ ok: boolean; path?: string; updatedAt?: string; error?: string }>;
+  pullSyncFile?: () => Promise<{ ok: boolean; content?: string; updatedAt?: string; error?: string }>;
+  checkAppUpdate?: () => Promise<{
+    ok: boolean;
+    currentVersion: string;
+    latestVersion?: string;
+    releaseUrl?: string;
+    releaseNotes?: string;
+  }>;
+  openExternalUrl?: (url: string) => Promise<boolean>;
 }
 
 declare global {

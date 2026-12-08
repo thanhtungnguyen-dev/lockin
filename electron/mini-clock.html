@@ -104,6 +104,50 @@
         0 18px 44px rgba(0, 0, 0, 0.5);
     }
 
+    /* Distraction Guard Alert State */
+    .island.has-distraction {
+      border-color: rgba(248, 113, 113, 0.72);
+      box-shadow:
+        inset 0 1px 0 rgba(254, 202, 202, 0.36),
+        0 0 26px rgba(239, 68, 68, 0.35),
+        0 18px 44px rgba(0, 0, 0, 0.55);
+    }
+
+    .distraction-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 12px;
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid rgba(248, 113, 113, 0.36);
+      font-size: 11px;
+      font-weight: 600;
+      color: #fecaca;
+    }
+
+    .island.has-distraction .distraction-bar {
+      display: flex;
+      animation: diTierIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .distraction-cta {
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(239, 68, 68, 0.36);
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 140ms ease, background-color 140ms ease;
+    }
+
+    .distraction-cta:hover { background: rgba(239, 68, 68, 0.56); transform: translateY(-1px); }
+    .distraction-cta:active { transform: scale(0.94); }
+
     /* 4 Material Styles */
     .island[data-style='liquid_clear'] {
       background-color: rgba(12, 16, 26, 0.24);
@@ -150,12 +194,19 @@
       }
     }
 
-    /* Expanded sizing presets */
+    /* Expanded sizing presets + Apple elastic spring choreography */
+    @keyframes diAppleOpen {
+      0% { transform: scale(0.94); }
+      58% { transform: scale(1.012); }
+      100% { transform: scale(1); }
+    }
+
     .island.is-expanded {
       width: 408px;
       max-width: 408px;
       padding: 12px 14px 13px;
       border-radius: 26px;
+      animation: diAppleOpen 380ms cubic-bezier(0.175, 0.885, 0.32, 1.18) both;
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.3),
         inset 1px 0 0 rgba(255, 255, 255, 0.12),
@@ -684,6 +735,11 @@
             <span class="lyric-next" id="lyric-next"></span>
           </div>
         </div>
+
+        <div class="distraction-bar" id="distraction-bar">
+          <span id="distraction-text">Quay lại học thôi!</span>
+          <button type="button" class="distraction-cta" id="btn-distraction-back">Mở LockIn</button>
+        </div>
       </div>
     </div>
   </div>
@@ -827,6 +883,15 @@
           ? (st.status === 'paused' ? (en ? 'Resume Focus' : 'Tiếp tục Focus') : (en ? 'Pause Focus' : 'Tạm dừng Focus'))
           : (en ? 'Open Focus Room' : 'Mở phòng Focus');
 
+        const hasDistraction = Boolean(st.distractionAlert && st.distractionAlert.trim());
+        island.classList.toggle('has-distraction', hasDistraction);
+        if (hasDistraction) {
+          document.getElementById('distraction-text').textContent = en
+            ? `Distraction: ${st.distractionAlert}`
+            : `Đang mở ${st.distractionAlert} · Quay lại học thôi!`;
+          document.getElementById('btn-distraction-back').textContent = en ? 'Back to Focus' : 'Về Focus';
+        }
+
         const music = st.music || {};
         const hasMusic = Boolean(music.active);
         island.classList.toggle('has-music', hasMusic);
@@ -886,6 +951,7 @@
         }
         if (hoverEnterTimer) clearTimeout(hoverEnterTimer);
         hoverEnterTimer = setTimeout(() => {
+          window.miniClock?.setExpanded?.(true);
           island.classList.add('is-expanded');
         }, 55);
       });
@@ -918,6 +984,7 @@
         hoverLeaveTimer = setTimeout(() => {
           if (hoverExpandEnabled) {
             island.classList.remove('is-expanded');
+            window.miniClock?.setExpanded?.(false);
           }
           setTimeout(() => {
             if (!island.classList.contains('is-expanded') && !isDragging) {
@@ -953,7 +1020,9 @@
         isDragging = false;
         try { island.releasePointerCapture(e.pointerId); } catch {}
         if (!movedDuringDrag && !hoverExpandEnabled && !e.target.closest('button')) {
-          island.classList.toggle('is-expanded');
+          const nextExp = !island.classList.contains('is-expanded');
+          window.miniClock?.setExpanded?.(nextExp);
+          island.classList.toggle('is-expanded', nextExp);
         }
       };
       island.addEventListener('pointerup', endDrag);
@@ -972,6 +1041,7 @@
         }
       });
       document.getElementById('btn-restore').addEventListener('click', () => window.miniClock?.restoreMain?.());
+      document.getElementById('btn-distraction-back').addEventListener('click', () => window.miniClock?.restoreMain?.());
       document.getElementById('btn-snap').addEventListener('click', () => window.miniClock?.snapCenter?.());
       document.getElementById('btn-dismiss').addEventListener('click', () => window.miniClock?.dismiss?.());
       document.addEventListener('keydown', (e) => {

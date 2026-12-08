@@ -56,4 +56,16 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('global-action', handler);
     return () => ipcRenderer.removeListener('global-action', handler);
   },
+  setWindowGuard: (enabled) => ipcRenderer.send('set-window-guard', Boolean(enabled)),
+  onActiveWindow: (cb) => {
+    const handler = (_event, info) => cb(info);
+    ipcRenderer.on('active-window-changed', handler);
+    return () => ipcRenderer.removeListener('active-window-changed', handler);
+  },
+  getSyncConfig: () => ipcRenderer.invoke('sync-get-config'),
+  pickSyncFolder: () => ipcRenderer.invoke('sync-pick-folder'),
+  pushSyncFile: (jsonString) => ipcRenderer.invoke('sync-push-file', jsonString),
+  pullSyncFile: () => ipcRenderer.invoke('sync-pull-file'),
+  checkAppUpdate: () => ipcRenderer.invoke('check-app-update'),
+  openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
 });

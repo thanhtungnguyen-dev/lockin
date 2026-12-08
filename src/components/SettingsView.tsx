@@ -27,10 +27,12 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   downloadBackupFile,
+  exportBackupJson,
   parseAndValidateBackup,
   parseBulkCardsImport,
   type BulkCardDraft,
 } from '../lib/backup';
+import { checkLatestRelease, type UpdateCheckResult } from '../lib/sync-and-update';
 import type { AutoBackupEntry, StartupStatusResult } from '../desktop';
 import { FOCUS_PRESETS, GOAL_PRESET_MINUTES } from '../lib/focus';
 import {
@@ -139,6 +141,119 @@ export const SettingsView = memo(function SettingsView({
   const [importError, setImportError] = useState<string | null>(null);
   const [autoBackups, setAutoBackups] = useState<AutoBackupEntry[]>([]);
   const [autoBackupsLoading, setAutoBackupsLoading] = useState(false);
+  const [syncFolderPath, setSyncFolderPath] = useState('');
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const syncWebInputRef = useRef<HTMLInputElement | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+
+  useEffect(() => {
+    if (!isDesktop || !window.desktop?.getSyncConfig) return;
+    void window.desktop.getSyncConfig().then((cfg) => {
+      if (cfg?.folderPath) setSyncFolderPath(cfg.folderPath);
+    }).catch(() => {});
+  }, [isDesktop]);
+
+  const handlePickSyncFolder = async () => {
+    const res = await window.desktop?.pickSyncFolder?.();
+    if (res?.ok && res.folderPath) {
+      setSyncFolderPath(res.folderPath);
+      setSyncStatus(lang === 'en' ? 'Sync folder saved.' : 'Đã lưu thư mục đồng bộ.');
+    }
+  };
+
+  const handlePushSync = async () => {
+    setSyncBusy(true);
+    setSyncStatus(null);
+    try {
+      const json = exportBackupJson(state);
+      if (isDesktop && window.desktop?.pushSyncFile) {
+        const res = await window.desktop.pushSyncFile(json);
+        if (res?.ok) {
+          setSyncStatus(
+            lang === 'en'
+              ? 'Pushed lockin-sync.json to sync folder.'
+              : 'Đã đẩy lockin-sync.json lên thư mục đồng bộ.'
+          );
+        } else {
+          setSyncStatus(
+            lang === 'en'
+              ? 'Please pick a sync folder first.'
+              : 'Hãy chọn thư mục đồng bộ trước.'
+          );
+        }
+      } else {
+        downloadBackupFile(state, 'lockin-sync.json');
+        setSyncStatus(
+          lang === 'en'
+            ? 'Downloaded lockin-sync.json — save it into your OneDrive/Google Drive folder.'
+            : 'Đã tải lockin-sync.json — hãy lưu vào thư mục OneDrive/Google Drive.'
+        );
+      }
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handlePullSync = async () => {
+    if (!isDesktop || !window.desktop?.pullSyncFile) {
+      syncWebInputRef.current?.click();
+      return;
+    }
+    setSyncBusy(true);
+    setSyncStatus(null);
+    try {
+      const res = await window.desktop.pullSyncFile();
+      if (!res?.ok || !res.content) {
+        setSyncStatus(
+          lang === 'en'
+            ? 'No lockin-sync.json found in sync folder yet.'
+            : 'Chưa thấy tệp lockin-sync.json trong thư mục đồng bộ.'
+        );
+        return;
+      }
+      const parsed = parseAndValidateBackup(res.content);
+      if (!parsed.ok) {
+        setSyncStatus(s.settings.backupErrorInvalidSchema);
+        return;
+      }
+      onImportState?.(parsed.state);
+      setSyncStatus(
+        lang === 'en' ? 'Synced state restored!' : 'Đã khôi phục dữ liệu đồng bộ!'
+      );
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleWebSyncFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      const parsed = parseAndValidateBackup(raw);
+      if (!parsed.ok) {
+        setSyncStatus(s.settings.backupErrorInvalidSchema);
+        return;
+      }
+      onImportState?.(parsed.state);
+      setSyncStatus(lang === 'en' ? 'Synced state restored!' : 'Đã khôi phục dữ liệu đồng bộ!');
+    } catch {
+      setSyncStatus(s.settings.backupErrorReadFailed);
+    }
+  };
+
+  const handleCheckUpdate = async () => {
+    setUpdateChecking(true);
+    try {
+      const res = await checkLatestRelease('1.2.1');
+      setUpdateInfo(res);
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
   const [startupStatus, setStartupStatus] = useState<StartupStatusResult | null>(null);
   const [bulkText, setBulkText] = useState('');
   const [bulkImportedCount, setBulkImportedCount] = useState<number | null>(null);
@@ -832,6 +947,59 @@ export const SettingsView = memo(function SettingsView({
                     theme={resolvedTheme ?? 'dark'}
                     onUpdateSettings={onUpdateSettings}
                   />
+
+                  {isDesktop && (
+                    <section className="settings-card" aria-labelledby="sec-window-guard">
+                      <div className="settings-card-head">
+                        <ShieldCheck size={17} strokeWidth={2} aria-hidden="true" />
+                        <h3 id="sec-window-guard">
+                          {lang === 'en' ? 'Window Distraction Guard' : 'Khóa xao nhãng (App / Web)'}
+                        </h3>
+                      </div>
+                      <div className="settings-row">
+                        <div className="settings-row-info">
+                          <label htmlFor="toggle-window-guard" className="settings-label">
+                            {lang === 'en'
+                              ? 'Warn when switching to distracting apps or sites during Focus'
+                              : 'Cảnh báo khi mở TikTok, Facebook, Game... lúc đang Focus'}
+                          </label>
+                          <p className="settings-hint">
+                            {lang === 'en'
+                              ? 'Works without a webcam — flashes Dynamic Island & Mochi nudge after 6s.'
+                              : 'Hoạt động không cần webcam — chớp Dynamic Island & Mochi nhắc quay lại sau 6 giây.'}
+                          </p>
+                        </div>
+                        <ToggleSwitch
+                          id="toggle-window-guard"
+                          checked={settings.windowGuardEnabled !== false}
+                          label={lang === 'en' ? 'Window Distraction Guard' : 'Khóa xao nhãng'}
+                          onChange={(next) => onUpdateSettings({ windowGuardEnabled: next })}
+                        />
+                      </div>
+                      {settings.windowGuardEnabled !== false && (
+                        <div className="settings-row">
+                          <div className="settings-row-info">
+                            <label htmlFor="input-window-guard-kw" className="settings-label">
+                              {lang === 'en' ? 'Extra blocked keywords' : 'Từ khóa chặn thêm'}
+                            </label>
+                            <p className="settings-hint">
+                              {lang === 'en'
+                                ? 'Comma-separated app or tab titles (e.g. shopee, bilibili)'
+                                : 'Ngăn cách bằng dấu phẩy (ví dụ: shopee, bilibili)'}
+                            </p>
+                          </div>
+                          <input
+                            id="input-window-guard-kw"
+                            type="text"
+                            className="field-input mcp-input"
+                            value={settings.windowGuardKeywords ?? ''}
+                            placeholder="shopee, bilibili"
+                            onChange={(e) => onUpdateSettings({ windowGuardKeywords: e.target.value })}
+                          />
+                        </div>
+                      )}
+                    </section>
+                  )}
                   {/* 3. Audio & Voice */}
                   <section className="settings-card" aria-labelledby="sec-sound">
           <div className="settings-card-head">
@@ -1588,7 +1756,105 @@ export const SettingsView = memo(function SettingsView({
           </section>
         )}
 
-        {/* 6. Local Data */}
+        {/* 6. Cloud Folder Sync & Software Update */}
+        <section className="settings-card" aria-labelledby="sec-cloud-sync">
+          <div className="settings-card-head">
+            <RefreshCw size={17} strokeWidth={2} aria-hidden="true" />
+            <h3 id="sec-cloud-sync">
+              {lang === 'en'
+                ? '1-Click Sync (Web <-> Desktop) & Updates'
+                : 'Đồng bộ 1 chạm (Web <-> Desktop) & Cập nhật'}
+            </h3>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">
+                {lang === 'en'
+                  ? 'OneDrive / Google Drive Sync Folder'
+                  : 'Thư mục đồng bộ OneDrive / Google Drive'}
+              </span>
+              <p className="settings-hint">
+                {syncFolderPath
+                  ? syncFolderPath
+                  : lang === 'en'
+                    ? 'Push or pull lockin-sync.json to keep Web & Windows in sync.'
+                    : 'Đẩy hoặc kéo tệp lockin-sync.json để đồng bộ dữ liệu giữa Web và Windows.'}
+              </p>
+            </div>
+            <div className="backup-actions-row">
+              {isDesktop && (
+                <button type="button" className="btn btn-sm" onClick={handlePickSyncFolder}>
+                  <span>{lang === 'en' ? 'Choose folder' : 'Chọn thư mục'}</span>
+                </button>
+              )}
+              <button type="button" className="btn btn-sm" disabled={syncBusy} onClick={handlePushSync}>
+                <Upload size={13} strokeWidth={2} aria-hidden="true" />
+                <span>{lang === 'en' ? 'Push Sync' : 'Đẩy đồng bộ'}</span>
+              </button>
+              <button type="button" className="btn btn-sm" disabled={syncBusy} onClick={handlePullSync}>
+                <Download size={13} strokeWidth={2} aria-hidden="true" />
+                <span>{lang === 'en' ? 'Pull Sync' : 'Kéo về'}</span>
+              </button>
+              <input
+                ref={syncWebInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="sr-only"
+                onChange={handleWebSyncFile}
+              />
+            </div>
+          </div>
+          {syncStatus && <p className="settings-banner-note">{syncStatus}</p>}
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label">
+                {lang === 'en' ? 'Software Updates (GitHub Releases)' : 'Kiểm tra bản cập nhật'}
+              </span>
+              <p className="settings-hint">
+                {updateInfo
+                  ? updateInfo.ok
+                    ? updateInfo.hasUpdate
+                      ? lang === 'en'
+                        ? `New version v${updateInfo.latestVersion} available (current v${updateInfo.currentVersion}).`
+                        : `Đã có bản mới v${updateInfo.latestVersion} (hiện tại v${updateInfo.currentVersion}).`
+                      : lang === 'en'
+                        ? `You are up to date (v${updateInfo.currentVersion}).`
+                        : `Bạn đang dùng bản mới nhất (v${updateInfo.currentVersion}).`
+                    : lang === 'en'
+                      ? 'Could not reach GitHub Releases right now.'
+                      : 'Không thể kết nối GitHub Releases lúc này.'
+                  : lang === 'en'
+                    ? 'Current version: v1.2.1'
+                    : 'Phiên bản hiện tại: v1.2.1'}
+              </p>
+            </div>
+            <div className="backup-actions-row">
+              <button type="button" className="btn btn-sm" disabled={updateChecking} onClick={handleCheckUpdate}>
+                <RefreshCw size={13} strokeWidth={2} aria-hidden="true" />
+                <span>{updateChecking ? (lang === 'en' ? 'Checking...' : 'Đang kiểm tra...') : (lang === 'en' ? 'Check now' : 'Kiểm tra ngay')}</span>
+              </button>
+              {updateInfo?.hasUpdate && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    if (isDesktop && window.desktop?.openExternalUrl) {
+                      void window.desktop.openExternalUrl(updateInfo.releaseUrl);
+                    } else {
+                      window.open(updateInfo.releaseUrl, '_blank', 'noopener,noreferrer');
+                    }
+                  }}
+                >
+                  <span>{lang === 'en' ? 'Download' : 'Tải bản mới'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* 7. Local Data */}
         <section className="settings-card" aria-labelledby="sec-data">
           <div className="settings-card-head">
             <Database size={17} strokeWidth={2} aria-hidden="true" />

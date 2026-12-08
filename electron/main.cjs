@@ -5,6 +5,7 @@ const {
   Notification,
   Tray,
   desktopCapturer,
+  dialog,
   globalShortcut,
   ipcMain,
   nativeImage,
@@ -12,6 +13,7 @@ const {
   session,
   shell,
 } = require('electron');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -373,6 +375,10 @@ function sanitizeMiniClockPayload(payload) {
     },
     music: sanitizeMiniClockMusic(p.music),
     island: sanitizeMiniClockIsland(p.island),
+    distractionAlert:
+      typeof p.distractionAlert === 'string'
+        ? p.distractionAlert.replace(/[\u0000-\u001f]/g, ' ').slice(0, 80)
+        : '',
   };
 }
 
@@ -424,13 +430,15 @@ function ensureMiniClockWindow() {
 
   const { x, y } = getDefaultMiniClockBounds();
   miniClockReady = false;
-  miniClockWindow = new BrowserWindow({
-    width: MINI_CLOCK_WIDTH,
-    height: MINI_CLOCK_HEIGHT,
-    x,
+  const compactInitW = 336;
+  const compactInitH = 52;
+  const initX = Math.round(x + (MINI_CLOCK_WIDTH - compactInitW) / 2);
+  const baseMiniOpts = {
+    width: compactInitW,
+    height: compactInitH,
+    x: initX,
     y,
     frame: false,
-    transparent: true,
     resizable: false,
     maximizable: false,
     minimizable: false,
@@ -445,7 +453,23 @@ function ensureMiniClockWindow() {
       nodeIntegration: false,
       sandbox: true,
     },
-  });
+  };
+
+  if (process.platform === 'win32') {
+    try {
+      miniClockWindow = new BrowserWindow({
+        ...baseMiniOpts,
+        transparent: false,
+        backgroundColor: '#00000000',
+        backgroundMaterial: 'acrylic',
+        roundedCorners: true,
+      });
+    } catch {
+      miniClockWindow = new BrowserWindow({ ...baseMiniOpts, transparent: true });
+    }
+  } else {
+    miniClockWindow = new BrowserWindow({ ...baseMiniOpts, transparent: true });
+  }
 
   try {
     miniClockWindow.setAlwaysOnTop(true, 'floating');
@@ -1309,8 +1333,188 @@ app.whenReady().then(async () => {
   ipcMain.on('mini-clock-snap-center', () => {
     miniClockPos = null;
     if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
-    const { x, y } = getTopCenterMiniClockBounds();
-    miniClockWindow.setPosition(x, y);
+    const bounds = miniClockWindow.getBounds();
+    const wa = screen.getPrimaryDisplay().workArea;
+    const nx = Math.round(wa.x + (wa.width - bounds.width) / 2);
+    const ny = Math.round(wa.y + 6);
+    miniClockWindow.setPosition(nx, ny);
+  });
+
+  ipcMain.on('mini-clock-set-expanded', (_event, expanded) => {
+    if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+    const b = miniClockWindow.getBounds();
+    const sizeMode = miniClockState.island?.size || 'standard';
+    const expW = sizeMode === 'wide' ? 440 : sizeMode === 'compact' ? 376 : 418;
+    const targetW = expanded ? expW : 340;
+    const targetH = expanded ? 196 : 52;
+    if (b.width === targetW && b.height === targetH) return;
+    const centerX = b.x + b.width / 2;
+    const wa = screen.getDisplayNearestPoint({ x: Math.round(centerX), y: b.y }).workArea;
+    const nx = Math.max(wa.x + 6, Math.min(wa.x + wa.width - targetW - 6, Math.round(centerX - targetW / 2)));
+    const ny = Math.max(wa.y + 4, Math.min(wa.y + wa.height - targetH - 6, b.y));
+    miniClockWindow.setBounds({ x: nx, y: ny, width: targetW, height: targetH });
+  });
+
+  // Lightweight persistent Windows foreground window watcher (only runs during active Focus)
+  let windowGuardProc = null;
+  let lastWindowKey = '';
+  function stopWindowGuard() {
+    if (windowGuardProc) {
+      try {
+        windowGuardProc.kill();
+      } catch {
+        // Ignore
+      }
+      windowGuardProc = null;
+    }
+    lastWindowKey = '';
+  }
+
+  function startWindowGuard() {
+    if (process.platform !== 'win32' || windowGuardProc) return;
+    const psScript = [
+      "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; using System.Text; public class Win32FG { [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow(); [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int m); [DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }';",
+      'while ($true) {',
+      '  try {',
+      '    $h = [Win32FG]::GetForegroundWindow();',
+      '    if ($h -ne [IntPtr]::Zero) {',
+      '      $sb = New-Object System.Text.StringBuilder 512;',
+      '      [void][Win32FG]::GetWindowText($h, $sb, 512);',
+      '      $pidOut = 0;',
+      '      [void][Win32FG]::GetWindowThreadProcessId($h, [ref]$pidOut);',
+      '      $pname = "";',
+      '      if ($pidOut -gt 0) { $pname = (Get-Process -Id $pidOut -ErrorAction SilentlyContinue).ProcessName }',
+      '      [Console]::Out.WriteLine(($pname + "|" + $sb.ToString()));',
+      '    }',
+      '  } catch {}',
+      '  Start-Sleep -Milliseconds 2500;',
+      '}',
+    ].join(' ');
+    try {
+      windowGuardProc = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psScript],
+        { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+      );
+      let buf = '';
+      windowGuardProc.stdout?.on('data', (chunk) => {
+        buf += chunk.toString('utf8');
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          const sep = line.indexOf('|');
+          if (sep === -1) continue;
+          const proc = line.slice(0, sep).trim();
+          const title = line.slice(sep + 1).trim();
+          const key = `${proc}|${title}`;
+          if (key === lastWindowKey) continue;
+          lastWindowKey = key;
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('active-window-changed', { proc, title });
+          }
+        }
+      });
+      windowGuardProc.on('exit', () => {
+        windowGuardProc = null;
+      });
+    } catch {
+      windowGuardProc = null;
+    }
+  }
+
+  ipcMain.on('set-window-guard', (_event, enabled) => {
+    if (enabled) startWindowGuard();
+    else stopWindowGuard();
+  });
+
+  app.on('before-quit', stopWindowGuard);
+
+  // 1-Click Cloud Folder Sync (OneDrive / Google Drive / Local folder)
+  function getSyncConfigPath() {
+    return path.join(app.getPath('userData'), 'sync-config.json');
+  }
+  function readSyncConfig() {
+    try {
+      if (!fs.existsSync(getSyncConfigPath())) return { folderPath: '' };
+      const raw = JSON.parse(fs.readFileSync(getSyncConfigPath(), 'utf8'));
+      return { folderPath: typeof raw?.folderPath === 'string' ? raw.folderPath : '' };
+    } catch {
+      return { folderPath: '' };
+    }
+  }
+  ipcMain.handle('sync-get-config', () => readSyncConfig());
+  ipcMain.handle('sync-pick-folder', async () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, folderPath: '' };
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: 'Chọn thư mục đồng bộ (OneDrive / Google Drive / Local)',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, folderPath: readSyncConfig().folderPath };
+    const folderPath = res.filePaths[0];
+    try {
+      fs.writeFileSync(getSyncConfigPath(), JSON.stringify({ folderPath }, null, 2), 'utf8');
+      return { ok: true, folderPath };
+    } catch {
+      return { ok: false, folderPath: '' };
+    }
+  });
+  ipcMain.handle('sync-push-file', (_event, jsonString) => {
+    try {
+      const { folderPath } = readSyncConfig();
+      if (!folderPath || !fs.existsSync(folderPath) || typeof jsonString !== 'string') {
+        return { ok: false, error: 'no_folder' };
+      }
+      const target = path.join(folderPath, 'lockin-sync.json');
+      const tmp = path.join(folderPath, `lockin-sync.json.tmp-${process.pid}`);
+      fs.writeFileSync(tmp, jsonString, 'utf8');
+      fs.renameSync(tmp, target);
+      return { ok: true, path: target, updatedAt: new Date().toISOString() };
+    } catch {
+      return { ok: false, error: 'write_failed' };
+    }
+  });
+  ipcMain.handle('sync-pull-file', () => {
+    try {
+      const { folderPath } = readSyncConfig();
+      if (!folderPath) return { ok: false, error: 'no_folder' };
+      const target = path.join(folderPath, 'lockin-sync.json');
+      if (!fs.existsSync(target)) return { ok: false, error: 'not_found' };
+      const content = fs.readFileSync(target, 'utf8');
+      const stat = fs.statSync(target);
+      return { ok: true, content, updatedAt: stat.mtime.toISOString() };
+    } catch {
+      return { ok: false, error: 'read_failed' };
+    }
+  });
+
+  // GitHub Releases Update Checker
+  ipcMain.handle('check-app-update', async () => {
+    try {
+      const currentVersion = app.getVersion();
+      const resp = await fetch('https://api.github.com/repos/thanhtungnguyen-dev/lockin/releases/latest', {
+        headers: {
+          'User-Agent': `LockIn/${currentVersion}`,
+          Accept: 'application/vnd.github+json',
+        },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!resp.ok) return { ok: false, currentVersion };
+      const data = await resp.json();
+      const tag = typeof data?.tag_name === 'string' ? data.tag_name.replace(/^v/i, '').trim() : '';
+      const releaseUrl = typeof data?.html_url === 'string' ? data.html_url : 'https://github.com/thanhtungnguyen-dev/lockin/releases';
+      const releaseNotes = typeof data?.body === 'string' ? data.body.slice(0, 600) : '';
+      return { ok: true, currentVersion, latestVersion: tag, releaseUrl, releaseNotes };
+    } catch {
+      return { ok: false, currentVersion: app.getVersion() };
+    }
+  });
+
+  ipcMain.handle('open-external-url', (_event, url) => {
+    if (typeof url === 'string' && /^https:\/\/github\.com\/thanhtungnguyen-dev\/lockin(?:\/|$)/i.test(url)) {
+      void shell.openExternal(url);
+      return true;
+    }
+    return false;
   });
 
   // Manual dragging of the mini clock (an OS drag region would swallow its clicks).

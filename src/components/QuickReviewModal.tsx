@@ -12,9 +12,11 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { COLUMN_MAP, getEasyTarget, getNextRepetitionTarget } from '../columns';
+import { buildRetentionSparkline, estimateCardRetention } from '../lib/forgetting-curve';
 import { getColumnLabels, getRoundChipLabelLang } from '../lib/i18n';
 import { getPriorityLabel } from '../lib/priority';
 import { getCardForgetCount, isLeechCard } from '../lib/stats';
+import { dateKeyFrom } from '../lib/time';
 import { MOTION_EASE, MOTION_SPRING } from '../motion';
 import type { AppLanguage, Card } from '../types';
 
@@ -114,9 +116,9 @@ export function QuickReviewModal({
       }
       if (!currentCard) return;
       if (e.code === 'Space' || e.key === ' ') {
-        if (hasNote && !revealed) {
+        if (hasNote) {
           e.preventDefault();
-          setRevealed(true);
+          setRevealed((r) => !r);
         }
         return;
       }
@@ -158,6 +160,17 @@ export function QuickReviewModal({
     : null;
   const leech = currentCard ? isLeechCard(currentCard) : false;
   const forgetCount = currentCard && leech ? getCardForgetCount(currentCard) : 0;
+  const retentionEst = useMemo(
+    () => (currentCard ? estimateCardRetention(currentCard, dateKeyFrom(Date.now(), { mode: 'auto' })) : null),
+    [currentCard]
+  );
+  const sparkPath = useMemo(() => {
+    if (!retentionEst) return '';
+    const pts = buildRetentionSparkline(retentionEst.stabilityDays, retentionEst.daysSince);
+    return pts
+      .map((p, idx) => `${idx === 0 ? 'M' : 'L'}${(idx * 12).toFixed(1)},${(20 - (p.pct / 100) * 16).toFixed(1)}`)
+      .join(' ');
+  }, [retentionEst]);
 
   return (
     <AnimatePresence>
@@ -258,44 +271,70 @@ export function QuickReviewModal({
                         <span>{en ? 'Leech' : 'Hay quên'}</span>
                       </span>
                     )}
+                    {retentionEst && (
+                      <span
+                        className={`qr-retention-pill is-${retentionEst.status}`}
+                        title={
+                          en
+                            ? `Estimated memory strength (${retentionEst.stabilityDays}d stability)`
+                            : `Độ bền trí nhớ ước tính (ổn định ${retentionEst.stabilityDays} ngày)`
+                        }
+                      >
+                        <svg viewBox="0 0 72 22" className="qr-retention-spark" aria-hidden="true">
+                          <path d={sparkPath} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                        </svg>
+                        <span className="tabular-nums">{retentionEst.pct}%</span>
+                      </span>
+                    )}
                     <span className="stage-label tabular-nums">{currentCard.stage}/5</span>
                   </div>
 
-                  <h3 className="quick-review-card-title">{currentCard.title}</h3>
+                  {hasNote ? (
+                    <div className={`qr-flip-scene${revealed ? ' is-flipped' : ''}`}>
+                      <div className="qr-flip-card">
+                        <div className="qr-flip-face is-front">
+                          <span className="qr-face-kicker">{en ? 'ACTIVE RECALL' : 'GỢI NHỚ CHỦ ĐỘNG'}</span>
+                          <h3 className="quick-review-card-title">{currentCard.title}</h3>
+                          <button
+                            type="button"
+                            className="btn quick-review-reveal-btn"
+                            data-testid="quick-review-reveal"
+                            onClick={() => setRevealed(true)}
+                            autoFocus
+                          >
+                            <Eye size={15} strokeWidth={2} aria-hidden="true" />
+                            <span>{en ? 'Flip card to reveal (Space)' : 'Lật thẻ xem đáp án (Space)'}</span>
+                          </button>
+                        </div>
 
-                  <div className="quick-review-note-area">
-                    {hasNote ? (
-                      !revealed ? (
-                        <button
-                          type="button"
-                          className="btn quick-review-reveal-btn"
-                          data-testid="quick-review-reveal"
-                          onClick={() => setRevealed(true)}
-                          autoFocus
-                        >
-                          <Eye size={15} strokeWidth={2} aria-hidden="true" />
-                          <span>
-                            {en ? 'Reveal answer (Space)' : 'Hiện đáp án (Space)'}
-                          </span>
-                        </button>
-                      ) : (
-                        <motion.div
-                          key="note-body"
-                          className="quick-review-note-box"
-                          data-testid="quick-review-note"
-                          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -8 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ duration: prefersReduced ? 0.08 : 0.2, ease: MOTION_EASE }}
-                        >
-                          {currentCard.note}
-                        </motion.div>
-                      )
-                    ) : (
-                      <p className="quick-review-no-note">
-                        {en ? 'No answer note — grade your recall directly.' : 'Thẻ chưa có ghi chú — tự đánh giá mức nhớ ngay.'}
-                      </p>
-                    )}
-                  </div>
+                        <div className="qr-flip-face is-back">
+                          <div className="qr-back-head">
+                            <span className="qr-face-kicker">{currentCard.title}</span>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => setRevealed(false)}
+                            >
+                              <RotateCcw size={12} strokeWidth={2} aria-hidden="true" />
+                              <span>{en ? 'Front' : 'Mặt trước'}</span>
+                            </button>
+                          </div>
+                          <div className="quick-review-note-box" data-testid="quick-review-note">
+                            {currentCard.note}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <h3 className="quick-review-card-title">{currentCard.title}</h3>
+                      <div className="quick-review-note-area">
+                        <p className="quick-review-no-note">
+                          {en ? 'No answer note — grade your recall directly.' : 'Thẻ chưa có ghi chú — tự đánh giá mức nhớ ngay.'}
+                        </p>
+                      </div>
+                    </>
+                  )}
 
                   {canGrade && (
                     <>

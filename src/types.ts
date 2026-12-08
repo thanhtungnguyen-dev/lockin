@@ -269,6 +269,10 @@ export interface Settings {
   profileAvatar?: string | null;
   /** Floating Dynamic Island preferences (see lib/mini-clock-status.ts). */
   miniClock?: Partial<import('./lib/mini-clock-status').MiniClockPrefs>;
+  /** Desktop: warn when switching to distracting apps/sites during active Focus. */
+  windowGuardEnabled?: boolean;
+  /** Optional comma-separated custom blocked keywords for Window Distraction Guard. */
+  windowGuardKeywords?: string;
 }
 
 export interface FocusSessionQuality {

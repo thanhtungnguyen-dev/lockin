@@ -62,7 +62,6 @@ import { addDays, formatCountdown, formatHm, getZonedParts } from '../lib/time';
 import {
   fetchLyricsForTrack,
   getActiveLyricLine,
-  type LyricMode,
   type LyricsResult,
 } from '../lib/lyrics';
 import { parseMusicUrl, youtubeThumbnailUrl, type ParsedMusicEmbed } from '../lib/youtube';
@@ -73,6 +72,7 @@ import {
   parseYouTubeMessage,
   sendYouTubeCommand,
   subscribeYouTubeIframe,
+  type DynamicIslandMusicState,
 } from '../lib/youtube-bridge';
 import { LAYOUT_SPRING, MOTION_EASE } from '../motion';
 import type { DailyMission } from '../domain/learning/types';
@@ -124,16 +124,7 @@ function saveStoredIntention(sessionId: string | null, text: string): void {
   }
 }
 
-export interface DynamicIslandMusicState {
-  active: boolean;
-  playing: boolean;
-  title: string;
-  artist: string;
-  thumbnail: string;
-  lyric: string;
-  nextLyric: string;
-  lyricMode: LyricMode;
-}
+export type { DynamicIslandMusicState };
 
 interface FocusRoomProps {
   open: boolean;

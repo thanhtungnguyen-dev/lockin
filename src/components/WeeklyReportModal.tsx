@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Lightbulb, X } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { bucketLabel, buildWeeklyReport, weekStartKey, type DistractionCounts, type WeeklyReport } from '../lib/weekly-report';
+import { buildStudyHeatmap, computeGoldenFocusHours } from '../lib/study-insights';
 import { addDays, parseDateKey } from '../lib/time';
 import type { AppLanguage, AppState } from '../types';
 import { MOTION_EASE } from '../motion';
@@ -267,6 +268,14 @@ function WeeklyReportModalImpl({ open, state, todayKey, language, initialWeek, o
     () => (open ? buildWeeklyReport(state, weekStart, todayKey, state.settings.tz, lang) : null),
     [open, state, weekStart, todayKey, lang]
   );
+  const heatmap = useMemo(
+    () => (open ? buildStudyHeatmap(state.focus.daily, state.stats.reviewLog, todayKey, 26) : null),
+    [open, state.focus.daily, state.stats.reviewLog, todayKey]
+  );
+  const goldenWindow = useMemo(
+    () => (open ? computeGoldenFocusHours(state.focus.sessions, lang) : null),
+    [open, state.focus.sessions, lang]
+  );
 
   const isCurrent = weekStart === currentWeek;
   const goalWeekSec = report?.goalSecWeek ?? 0;
@@ -324,6 +333,13 @@ function WeeklyReportModalImpl({ open, state, todayKey, language, initialWeek, o
             </header>
 
             <div className="wr-body">
+              {goldenWindow && (
+                <div className="wr-golden-banner" role="status">
+                  <Lightbulb size={16} aria-hidden="true" />
+                  <span>{goldenWindow.insightText}</span>
+                </div>
+              )}
+
               {report.insights.length > 0 && (
                 <ul className="wr-insights" aria-label={t.insights}>
                   {report.insights.map((i) => (
@@ -441,6 +457,34 @@ function WeeklyReportModalImpl({ open, state, todayKey, language, initialWeek, o
                   </dl>
                 </section>
               </div>
+
+              {heatmap && (
+                <section className="wr-section" aria-labelledby="wr-heatmap-h">
+                  <div className="wr-heatmap-head">
+                    <h3 id="wr-heatmap-h" className="wr-h">
+                      {lang === 'en' ? 'Study activity (26 weeks)' : 'Biểu đồ nhiệt học tập (26 tuần)'}
+                    </h3>
+                    <span className="wr-muted tabular-nums">
+                      {lang === 'en'
+                        ? `${heatmap.activeDays} active days · ${heatmap.longestStreak}d best streak`
+                        : `${heatmap.activeDays} ngày học · chuỗi dài nhất ${heatmap.longestStreak} ngày`}
+                    </span>
+                  </div>
+                  <div
+                    className="wr-heatmap-grid"
+                    role="img"
+                    aria-label={lang === 'en' ? '26-week study activity heatmap' : 'Biểu đồ nhiệt học tập 26 tuần'}
+                  >
+                    {heatmap.cells.map((cell) => (
+                      <span
+                        key={cell.dateKey}
+                        className={`wr-heatmap-cell is-lv-${cell.level}`}
+                        title={`${cell.dateKey}: ${Math.round(cell.focusSec / 60)}m focus · ${cell.reviews} ${lang === 'en' ? 'reviews' : 'lượt ôn'}`}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           </motion.div>
         </motion.div>
