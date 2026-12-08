@@ -32,8 +32,19 @@ export interface MiniClockPayload {
   /** Initials shown when there is no picture and no Mochi. */
   initials?: string;
   theme?: 'light' | 'dark';
-  /** Glass look from Settings → Background & glass (0..1 each). */
+  /** Glass look from Settings -> Background & glass (0..1 each). */
   glass?: { transparency: number; tint: number; border: number; highlights: boolean };
+  /** Active YouTube music & live synced lyric telemetry for the Dynamic Island. */
+  music?: {
+    active: boolean;
+    playing: boolean;
+    title: string;
+    artist: string;
+    thumbnail: string;
+    lyric: string;
+    nextLyric: string;
+    lyricMode: 'synced' | 'paced' | 'instrumental';
+  };
 }
 
 export interface AutoBackupEntry {
@@ -93,7 +104,22 @@ export interface DesktopBridge {
   onNavigate?: (cb: (view: DesktopNavView) => void) => () => void;
   updateMiniClock?: (payload: MiniClockPayload) => void;
   enterMiniClock?: () => Promise<boolean> | void;
-  onMiniClockAction?: (cb: (action: 'toggle-pause' | 'restore-fullscreen') => void) => () => void;
+  fetchLyrics?: (query: {
+    track: string;
+    artist: string;
+    q: string;
+    durationSec?: number;
+  }) => Promise<unknown[]>;
+  onMiniClockAction?: (
+    cb: (
+      action:
+        | 'toggle-pause'
+        | 'restore-fullscreen'
+        | 'music-toggle'
+        | 'music-next'
+        | 'music-prev'
+    ) => void
+  ) => () => void;
   saveAutoBackup?: (dateKey: string, jsonString: string) => Promise<{ ok: boolean; count: number }>;
   listAutoBackups?: () => Promise<AutoBackupEntry[]>;
   readAutoBackup?: (fileName: string) => Promise<string | null>;

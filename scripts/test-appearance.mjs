@@ -23,8 +23,8 @@ function parseRgbaAlpha(rgba) {
   return Number(m[1]);
 }
 
-test('appearance: all 5 GLASS_PRESETS exist and have genuinely distinct signatures', () => {
-  const keys = ['original', 'soft', 'frosted', 'crystal', 'midnight'];
+test('appearance: all 6 GLASS_PRESETS exist and have genuinely distinct signatures', () => {
+  const keys = ['original', 'soft', 'frosted', 'crystal', 'midnight', 'dark_glass'];
   assert.deepEqual(Object.keys(GLASS_PRESETS), keys);
   const signatures = new Set(
     keys.map((k) => {
@@ -33,7 +33,7 @@ test('appearance: all 5 GLASS_PRESETS exist and have genuinely distinct signatur
       return `${p.transparency}|${p.blurPx}|${p.dimming}|${p.tintStrength}|${p.borderVisibility}`;
     })
   );
-  assert.equal(signatures.size, 5);
+  assert.equal(signatures.size, 6);
 });
 
 test('appearance: BACKGROUND_GRADIENTS has 6 curated gradients including default warm-cream', () => {
@@ -145,6 +145,18 @@ test('appearance: resolveGlassCssVars enforces readability floor when readabilit
 
   assert.ok(parseRgbaAlpha(midnightDark['--glass-surface']) >= 0.54);
   assert.ok(parseRgbaAlpha(midnightDark['--glass-surface-strong']) >= 0.72);
+
+  // Dark Glass & Apple-clear 100% transparency
+  const darkGlass = resolveGlassCssVars(GLASS_PRESETS.dark_glass, 'dark', true);
+  assert.equal(darkGlass['--glass-saturate'], '1.75');
+  assert.ok(parseRgbaAlpha(darkGlass['--glass-surface']) <= 0.34);
+
+  const appleClear = resolveGlassCssVars(
+    { ...GLASS_PRESETS.dark_glass, preset: 'custom', transparency: 1.0, tintStrength: 0 },
+    'dark',
+    true
+  );
+  assert.ok(parseRgbaAlpha(appleClear['--glass-surface']) <= 0.1);
 });
 
 test('appearance: computeRecommendedResolution scales once by DPR without double-counting', () => {

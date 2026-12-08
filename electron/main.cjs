@@ -302,8 +302,31 @@ function startStaticServer(distDir) {
   return tryListen(0);
 }
 
-const MINI_CLOCK_WIDTH = 340;
-const MINI_CLOCK_HEIGHT = 92;
+const MINI_CLOCK_WIDTH = 440;
+const MINI_CLOCK_HEIGHT = 204;
+
+function sanitizeThumbnailUrl(v) {
+  if (typeof v !== 'string') return '';
+  if (/^https:\/\/i\.ytimg\.com\/vi\/[A-Za-z0-9_-]{6,20}\/[a-z0-9_]+\.jpg$/i.test(v)) return v;
+  if (/^https:\/\/(?:i\.scdn\.co\/image|mosaic\.scdn\.co\/\d+|image-cdn-[a-z]+\.spotifycdn\.com\/image)\/[A-Za-z0-9_-]+$/i.test(v)) return v;
+  return '';
+}
+
+function sanitizeMiniClockMusic(raw) {
+  const m = raw && typeof raw === 'object' ? raw : {};
+  const active = Boolean(m.active);
+  const mode = m.lyricMode === 'synced' || m.lyricMode === 'paced' ? m.lyricMode : 'instrumental';
+  return {
+    active,
+    playing: active && Boolean(m.playing),
+    title: typeof m.title === 'string' ? m.title.replace(/[\u0000-\u001f]/g, ' ').slice(0, 96) : '',
+    artist: typeof m.artist === 'string' ? m.artist.replace(/[\u0000-\u001f]/g, ' ').slice(0, 64) : '',
+    thumbnail: sanitizeThumbnailUrl(m.thumbnail),
+    lyric: typeof m.lyric === 'string' ? m.lyric.replace(/[\u0000-\u001f]/g, ' ').slice(0, 140) : '',
+    nextLyric: typeof m.nextLyric === 'string' ? m.nextLyric.replace(/[\u0000-\u001f]/g, ' ').slice(0, 140) : '',
+    lyricMode: mode,
+  };
+}
 
 function sanitizeMiniClockPayload(payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
@@ -321,11 +344,12 @@ function sanitizeMiniClockPayload(payload) {
     initials: typeof p.initials === 'string' ? p.initials.slice(0, 2) : '',
     theme: p.theme === 'light' ? 'light' : 'dark',
     glass: {
-      transparency: clamp01(p.glass && p.glass.transparency, 0.28),
-      tint: clamp01(p.glass && p.glass.tint, 0.35),
-      border: clamp01(p.glass && p.glass.border, 0.65),
+      transparency: clamp01(p.glass && p.glass.transparency, 0.78),
+      tint: clamp01(p.glass && p.glass.tint, 0.28),
+      border: clamp01(p.glass && p.glass.border, 0.94),
       highlights: !(p.glass && p.glass.highlights === false),
     },
+    music: sanitizeMiniClockMusic(p.music),
   };
 }
 
@@ -346,18 +370,22 @@ function sendMiniClockAvatar() {
   miniClockWindow.webContents.send('mini-clock-avatar', miniClockAvatar);
 }
 
-function getDefaultMiniClockBounds() {
+function getTopCenterMiniClockBounds() {
   const wa = screen.getPrimaryDisplay().workArea;
-  const fallback = {
-    x: Math.round(wa.x + wa.width - MINI_CLOCK_WIDTH - 20),
-    y: Math.round(wa.y + wa.height - MINI_CLOCK_HEIGHT - 24),
+  return {
+    x: Math.round(wa.x + (wa.width - MINI_CLOCK_WIDTH) / 2),
+    y: Math.round(wa.y + 6),
   };
+}
+
+function getDefaultMiniClockBounds() {
+  const fallback = getTopCenterMiniClockBounds();
   if (!miniClockPos) return fallback;
   const targetDisplay = screen.getDisplayNearestPoint(miniClockPos);
   const dwa = targetDisplay.workArea;
   return {
     x: Math.max(dwa.x + 8, Math.min(dwa.x + dwa.width - MINI_CLOCK_WIDTH - 8, miniClockPos.x)),
-    y: Math.max(dwa.y + 8, Math.min(dwa.y + dwa.height - MINI_CLOCK_HEIGHT - 8, miniClockPos.y)),
+    y: Math.max(dwa.y + 4, Math.min(dwa.y + dwa.height - MINI_CLOCK_HEIGHT - 8, miniClockPos.y)),
   };
 }
 
@@ -411,6 +439,11 @@ function ensureMiniClockWindow() {
 
   miniClockWindow.webContents.on('did-finish-load', () => {
     miniClockReady = true;
+    try {
+      miniClockWindow.setIgnoreMouseEvents(true, { forward: true });
+    } catch {
+      // Ignore on unsupported compositors
+    }
     sendMiniClockAvatar();
     sendMiniClockState();
   });
@@ -425,7 +458,6 @@ function ensureMiniClockWindow() {
 }
 
 function showMiniClock() {
-  if (!miniClockState.active) return;
   const win = ensureMiniClockWindow();
   sendMiniClockState();
   if (!win.isVisible()) {
@@ -595,20 +627,23 @@ async function createWindow() {
   for (const ev of ['minimize', 'restore', 'hide', 'show']) mainWindow.on(ev, sendWindowVisibility);
 
   mainWindow.on('minimize', () => {
-    if (miniClockState.active && !miniClockDismissed) {
+    if (!miniClockDismissed) {
       showMiniClock();
     }
   });
   mainWindow.on('restore', () => {
+    miniClockDismissed = false;
     hideMiniClock();
   });
   mainWindow.on('show', () => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+      miniClockDismissed = false;
       hideMiniClock();
     }
   });
   mainWindow.on('focus', () => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+      miniClockDismissed = false;
       hideMiniClock();
     }
   });
@@ -1144,6 +1179,34 @@ app.whenReady().then(async () => {
     closeToTray = Boolean(enabled);
   });
 
+  ipcMain.handle('fetch-lyrics', async (_event, query) => {
+    try {
+      const qObj = query && typeof query === 'object' ? query : {};
+      const search = new URLSearchParams();
+      if (typeof qObj.track === 'string' && qObj.track.trim()) {
+        search.set('track_name', qObj.track.trim().slice(0, 120));
+      }
+      if (typeof qObj.artist === 'string' && qObj.artist.trim()) {
+        search.set('artist_name', qObj.artist.trim().slice(0, 120));
+      }
+      if (!search.has('track_name') && typeof qObj.q === 'string' && qObj.q.trim()) {
+        search.set('q', qObj.q.trim().slice(0, 160));
+      }
+      if (!search.toString()) return [];
+      const resp = await fetch(`https://lrclib.net/api/search?${search.toString()}`, {
+        headers: {
+          'User-Agent': 'LockIn/1.2.1 (https://github.com/thanhtungnguyen-dev/lockin)',
+        },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!resp.ok) return [];
+      const data = await resp.json();
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  });
+
   ipcMain.on('update-mini-clock', (_event, payload) => {
     const wasActive = miniClockState.active;
     if (payload && typeof payload === 'object' && 'avatar' in payload) {
@@ -1151,11 +1214,6 @@ app.whenReady().then(async () => {
       sendMiniClockAvatar();
     }
     miniClockState = sanitizeMiniClockPayload(payload);
-    if (!miniClockState.active) {
-      miniClockDismissed = false;
-      hideMiniClock();
-      return;
-    }
     if (!wasActive && miniClockState.active) {
       miniClockDismissed = false;
     }
@@ -1199,6 +1257,32 @@ app.whenReady().then(async () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('mini-clock-action', 'restore-fullscreen');
     }
+  });
+
+  ipcMain.on('mini-clock-music-action', (_event, action) => {
+    if (
+      (action === 'music-toggle' || action === 'music-next' || action === 'music-prev') &&
+      mainWindow &&
+      !mainWindow.isDestroyed()
+    ) {
+      mainWindow.webContents.send('mini-clock-action', action);
+    }
+  });
+
+  ipcMain.on('mini-clock-set-interactive', (_event, interactive) => {
+    if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+    try {
+      miniClockWindow.setIgnoreMouseEvents(!interactive, { forward: true });
+    } catch {
+      // Ignore
+    }
+  });
+
+  ipcMain.on('mini-clock-snap-center', () => {
+    miniClockPos = null;
+    if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+    const { x, y } = getTopCenterMiniClockBounds();
+    miniClockWindow.setPosition(x, y);
   });
 
   // Manual dragging of the mini clock (an OS drag region would swallow its clicks).

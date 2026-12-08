@@ -7,6 +7,7 @@ import {
   useState,
   type ClipboardEvent,
   type FormEvent,
+  type MutableRefObject,
   type ReactNode,
 } from 'react';
 import {
@@ -58,7 +59,21 @@ import { formatDuration, formatGoal, getStrings } from '../lib/i18n';
 import { getPostureCopy, type PostureAlert } from '../lib/posture';
 import { ensureAudio, playPop } from '../lib/sound';
 import { addDays, formatCountdown, formatHm, getZonedParts } from '../lib/time';
-import { parseYouTube, youtubeEmbedUrl } from '../lib/youtube';
+import {
+  fetchLyricsForTrack,
+  getActiveLyricLine,
+  type LyricMode,
+  type LyricsResult,
+} from '../lib/lyrics';
+import { parseMusicUrl, youtubeThumbnailUrl, type ParsedMusicEmbed } from '../lib/youtube';
+import {
+  fetchSpotifyOEmbed,
+  fetchYouTubeOEmbed,
+  parseSpotifyMessage,
+  parseYouTubeMessage,
+  sendYouTubeCommand,
+  subscribeYouTubeIframe,
+} from '../lib/youtube-bridge';
 import { LAYOUT_SPRING, MOTION_EASE } from '../motion';
 import type { DailyMission } from '../domain/learning/types';
 import type { AppState, FocusPresetKey } from '../types';
@@ -109,6 +124,17 @@ function saveStoredIntention(sessionId: string | null, text: string): void {
   }
 }
 
+export interface DynamicIslandMusicState {
+  active: boolean;
+  playing: boolean;
+  title: string;
+  artist: string;
+  thumbnail: string;
+  lyric: string;
+  nextLyric: string;
+  lyricMode: LyricMode;
+}
+
 interface FocusRoomProps {
   open: boolean;
   state: AppState;
@@ -134,6 +160,8 @@ interface FocusRoomProps {
   onStopLeisure: () => void;
   onUpdateSettings: (partial: Partial<AppState['settings']>) => void;
   onYoutubeActiveChange: (active: boolean) => void;
+  onMusicStateChange?: (music: DynamicIslandMusicState) => void;
+  musicActionRef?: MutableRefObject<((action: 'music-toggle' | 'music-next' | 'music-prev') => void) | null>;
   onTogglePlanCheck?: (planId: string, checkId: string) => void;
   /** Pre-selects a Plan item in the task picker each time `nonce` changes (Plan card Focus button). */
   preselect?: { id: string; nonce: number } | null;
@@ -175,6 +203,8 @@ function FocusRoomImpl({
   onStopLeisure,
   onUpdateSettings,
   onYoutubeActiveChange,
+  onMusicStateChange,
+  musicActionRef,
   onTogglePlanCheck,
   preselect = null,
   guardState,
@@ -215,14 +245,201 @@ function FocusRoomImpl({
 
   const [youtubeInput, setYoutubeInput] = useState(state.settings.youtubeUrl || '');
   const [activeEmbedUrl, setActiveEmbedUrl] = useState<string | null>(null);
+  const [activeMusicEmbed, setActiveMusicEmbed] = useState<ParsedMusicEmbed | null>(null);
   const [youtubeInvalid, setYoutubeInvalid] = useState(false);
   const youtubeInputRef = useRef<HTMLInputElement>(null);
+  const musicIframeRef = useRef<HTMLIFrameElement>(null);
   const hasEditedYoutubeRef = useRef(false);
   const lastActivatedRawRef = useRef<string | null>(null);
+
+  const [musicTitle, setMusicTitle] = useState('');
+  const [musicArtist, setMusicArtist] = useState('');
+  const [musicThumb, setMusicThumb] = useState('');
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const [musicTimeSec, setMusicTimeSec] = useState(0);
+  const [musicDurationSec, setMusicDurationSec] = useState(0);
+  const [lyricsResult, setLyricsResult] = useState<LyricsResult | null>(null);
+  const [showLyrics, setShowLyrics] = useState(true);
+  const lastTelemetrySyncRef = useRef(0);
 
   useEffect(() => {
     onYoutubeActiveChange(Boolean(activeEmbedUrl));
   }, [activeEmbedUrl, onYoutubeActiveChange]);
+
+  // Listen to YouTube & Spotify iframe telemetry messages
+  useEffect(() => {
+    if (!activeEmbedUrl) return;
+    const onMessage = (event: MessageEvent) => {
+      const yt = parseYouTubeMessage(event);
+      if (yt) {
+        if (typeof yt.playerState === 'number') {
+          setMusicPlaying(yt.playerState === 1);
+        }
+        if (typeof yt.currentTime === 'number') {
+          setMusicTimeSec(yt.currentTime);
+          lastTelemetrySyncRef.current = performance.now();
+        }
+        if (typeof yt.duration === 'number' && yt.duration > 0) {
+          setMusicDurationSec(yt.duration);
+        }
+        if (yt.title) setMusicTitle(yt.title);
+        if (yt.author) setMusicArtist(yt.author);
+        if (yt.videoId) setMusicThumb(youtubeThumbnailUrl(yt.videoId));
+        return;
+      }
+
+      const sp = parseSpotifyMessage(event);
+      if (sp) {
+        if (typeof sp.playerState === 'number') {
+          setMusicPlaying(sp.playerState === 1);
+        }
+        if (typeof sp.currentTime === 'number') {
+          setMusicTimeSec(sp.currentTime);
+          lastTelemetrySyncRef.current = performance.now();
+        }
+        if (typeof sp.duration === 'number' && sp.duration > 0) {
+          setMusicDurationSec(sp.duration);
+        }
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [activeEmbedUrl]);
+
+  // Smooth 250ms playhead interpolation between iframe updates
+  useEffect(() => {
+    if (!activeEmbedUrl || !musicPlaying) return;
+    lastTelemetrySyncRef.current = performance.now();
+    const id = window.setInterval(() => {
+      const nowPerf = performance.now();
+      const dt = (nowPerf - lastTelemetrySyncRef.current) / 1000;
+      lastTelemetrySyncRef.current = nowPerf;
+      if (dt > 0 && dt < 2) {
+        setMusicTimeSec((prev) => prev + dt);
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [activeEmbedUrl, musicPlaying]);
+
+  // Fetch OEmbed metadata when a YouTube or Spotify embed activates
+  useEffect(() => {
+    if (!activeMusicEmbed) {
+      setMusicTitle('');
+      setMusicArtist('');
+      setMusicThumb('');
+      setMusicPlaying(false);
+      setMusicTimeSec(0);
+      setMusicDurationSec(0);
+      setLyricsResult(null);
+      return;
+    }
+
+    let cancelled = false;
+    setMusicTimeSec(0);
+    setMusicPlaying(activeMusicEmbed.provider === 'youtube');
+
+    if (activeMusicEmbed.provider === 'youtube' && activeMusicEmbed.videoId) {
+      const vid = activeMusicEmbed.videoId;
+      setMusicThumb(youtubeThumbnailUrl(vid));
+      void fetchYouTubeOEmbed(vid).then((meta) => {
+        if (cancelled || !meta) return;
+        setMusicTitle((prev) => prev || meta.title);
+        setMusicArtist((prev) => prev || meta.author);
+        setMusicThumb(meta.thumbnail);
+      });
+    } else if (activeMusicEmbed.provider === 'spotify' && activeMusicEmbed.spotify) {
+      void fetchSpotifyOEmbed(activeMusicEmbed.spotify.url).then((meta) => {
+        if (cancelled || !meta) return;
+        setMusicTitle((prev) => prev || meta.title);
+        setMusicArtist((prev) => prev || meta.author);
+        if (meta.thumbnail) setMusicThumb(meta.thumbnail);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMusicEmbed]);
+
+  // Fetch synced lyrics from LRCLIB once track metadata is known
+  const trackCacheKey =
+    activeMusicEmbed?.videoId ||
+    (activeMusicEmbed?.spotify ? `sp:${activeMusicEmbed.spotify.id}` : '');
+  useEffect(() => {
+    if (!trackCacheKey || !musicTitle) return;
+    let cancelled = false;
+    void fetchLyricsForTrack(trackCacheKey, musicTitle, musicArtist, musicDurationSec || undefined).then(
+      (res) => {
+        if (!cancelled) setLyricsResult(res);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [trackCacheKey, musicTitle, musicArtist, musicDurationSec]);
+
+  const activeLyric =
+    lyricsResult && lyricsResult.lines.length > 0
+      ? getActiveLyricLine(lyricsResult.lines, musicTimeSec)
+      : { current: '', next: '', index: -1 };
+
+  // Emit live music + lyric telemetry to App / Dynamic Island
+  useEffect(() => {
+    if (!onMusicStateChange) return;
+    if (!activeEmbedUrl) {
+      onMusicStateChange({
+        active: false,
+        playing: false,
+        title: '',
+        artist: '',
+        thumbnail: '',
+        lyric: '',
+        nextLyric: '',
+        lyricMode: 'instrumental',
+      });
+      return;
+    }
+    onMusicStateChange({
+      active: true,
+      playing: musicPlaying,
+      title: musicTitle || (activeMusicEmbed?.provider === 'spotify' ? 'Spotify' : 'YouTube Music'),
+      artist: musicArtist,
+      thumbnail: musicThumb,
+      lyric: activeLyric.current,
+      nextLyric: activeLyric.next,
+      lyricMode: lyricsResult?.mode ?? 'instrumental',
+    });
+  }, [
+    onMusicStateChange,
+    activeEmbedUrl,
+    activeMusicEmbed,
+    musicPlaying,
+    musicTitle,
+    musicArtist,
+    musicThumb,
+    activeLyric.current,
+    activeLyric.next,
+    lyricsResult?.mode,
+  ]);
+
+  // Remote play/pause/next/prev commands from Dynamic Island
+  useEffect(() => {
+    if (!musicActionRef) return;
+    musicActionRef.current = (action) => {
+      if (!activeEmbedUrl || activeMusicEmbed?.provider !== 'youtube') return;
+      const iframe = musicIframeRef.current;
+      if (action === 'music-toggle') {
+        sendYouTubeCommand(iframe, musicPlaying ? 'pauseVideo' : 'playVideo');
+        setMusicPlaying((p) => !p);
+      } else if (action === 'music-next') {
+        sendYouTubeCommand(iframe, 'nextVideo');
+      } else if (action === 'music-prev') {
+        sendYouTubeCommand(iframe, 'previousVideo');
+      }
+    };
+    return () => {
+      musicActionRef.current = null;
+    };
+  }, [musicActionRef, activeEmbedUrl, activeMusicEmbed, musicPlaying]);
 
   // Persist intention from draft into active session, and reset cleanly after session finishes
   const activeSessionId = activeSession?.id ?? null;
@@ -257,13 +474,13 @@ function FocusRoomImpl({
 
   const activateYouTubeUrl = (rawValue: string): boolean => {
     const trimmed = rawValue.trim();
-    const parsed = parseYouTube(trimmed);
-    const embed = youtubeEmbedUrl(parsed);
-    if (!embed) return false;
+    const parsed = parseMusicUrl(trimmed);
+    if (!parsed) return false;
 
     ensureAudio();
     setYoutubeInvalid(false);
-    setActiveEmbedUrl((prev) => (prev === embed ? prev : embed));
+    setActiveMusicEmbed(parsed);
+    setActiveEmbedUrl((prev) => (prev === parsed.embedUrl ? prev : parsed.embedUrl));
     lastActivatedRawRef.current = trimmed;
     if (state.settings.youtubeUrl !== trimmed) {
       onUpdateSettings({ youtubeUrl: trimmed });
@@ -271,7 +488,7 @@ function FocusRoomImpl({
     return true;
   };
 
-  // Auto-open YouTube player after a short debounce when user types/fills a valid URL,
+  // Auto-open YouTube/Spotify player after a short debounce when user types/fills a valid URL,
   // and show inline error only after the user stops typing an invalid non-empty URL.
   useEffect(() => {
     if (!hasEditedYoutubeRef.current) return;
@@ -280,14 +497,14 @@ function FocusRoomImpl({
     if (!trimmed) return;
     if (trimmed === lastActivatedRawRef.current && activeEmbedUrl) return;
 
-    const parsed = parseYouTube(trimmed);
-    const embed = youtubeEmbedUrl(parsed);
+    const parsed = parseMusicUrl(trimmed);
 
-    if (embed) {
+    if (parsed) {
       const timer = window.setTimeout(() => {
         ensureAudio();
         setYoutubeInvalid(false);
-        setActiveEmbedUrl((prev) => (prev === embed ? prev : embed));
+        setActiveMusicEmbed(parsed);
+        setActiveEmbedUrl((prev) => (prev === parsed.embedUrl ? prev : parsed.embedUrl));
         lastActivatedRawRef.current = trimmed;
         if (state.settings.youtubeUrl !== trimmed) {
           onUpdateSettings({ youtubeUrl: trimmed });
@@ -461,7 +678,7 @@ function FocusRoomImpl({
     const pasted = e.clipboardData.getData('text');
     if (!pasted) return;
     const trimmed = pasted.trim();
-    if (youtubeEmbedUrl(parseYouTube(trimmed))) {
+    if (parseMusicUrl(trimmed)) {
       hasEditedYoutubeRef.current = true;
       activateYouTubeUrl(trimmed);
     }
@@ -490,6 +707,7 @@ function FocusRoomImpl({
 
   const handleStopYoutube = () => {
     setActiveEmbedUrl(null);
+    setActiveMusicEmbed(null);
     setYoutubeInvalid(false);
     lastActivatedRawRef.current = null;
   };
@@ -1278,6 +1496,64 @@ function FocusRoomImpl({
             </motion.div>
           </AnimatePresence>
 
+          {activeEmbedUrl && !state.rewards?.exam && (
+            <div className="focus-lyric-strip-wrap">
+              <div className="focus-lyric-toggle-row">
+                <button
+                  type="button"
+                  className="focus-lyric-toggle-btn"
+                  aria-pressed={showLyrics}
+                  onClick={() => setShowLyrics((v) => !v)}
+                >
+                  <Music size={12} strokeWidth={2} aria-hidden="true" />
+                  <span>
+                    {showLyrics
+                      ? lang === 'en'
+                        ? 'Hide Lyrics'
+                        : 'Ẩn lời nhạc'
+                      : lang === 'en'
+                        ? 'Show Lyrics'
+                        : 'Hiện lời nhạc'}
+                  </span>
+                </button>
+              </div>
+              <AnimatePresence initial={false}>
+                {showLyrics && (
+                  <motion.div
+                    key="focus-lyric-strip"
+                    className="focus-lyric-strip"
+                    initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                    transition={quickTransition}
+                  >
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={activeLyric.current || musicTitle || 'verse-idle'}
+                        className="focus-lyric-current"
+                        initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                        transition={prefersReduced ? { duration: 0.01 } : { duration: 0.22, ease: MOTION_EASE }}
+                      >
+                        {activeLyric.current
+                          ? `♪ ${activeLyric.current}`
+                          : musicTitle
+                            ? `♪ ${musicTitle}`
+                            : lang === 'en'
+                              ? '♪ Listening...'
+                              : '♪ Đang phát nhạc...'}
+                      </motion.span>
+                    </AnimatePresence>
+                    {activeLyric.next && (
+                      <span className="focus-lyric-next">{activeLyric.next}</span>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
         </div>
 
         <div className="focus-room-right">
@@ -1377,7 +1653,7 @@ function FocusRoomImpl({
                     />
                   )}
                   <Music size={14} strokeWidth={2} aria-hidden="true" />
-                  <span>{s.focus.tabYoutube}</span>
+                  <span>YouTube / Spotify</span>
                   {activeEmbedUrl && (
                     <span className="focus-sound-live-dot" aria-hidden="true" />
                   )}
@@ -1423,7 +1699,11 @@ function FocusRoomImpl({
                   type="url"
                   className="field-input"
                   aria-label={s.focus.youtubeTitle}
-                  placeholder={s.focus.youtubePlaceholder}
+                  placeholder={
+                    lang === 'en'
+                      ? 'Paste a YouTube or Spotify link...'
+                      : 'Dán link YouTube hoặc Spotify...'
+                  }
                   value={youtubeInput}
                   onPaste={handleYoutubePaste}
                   onChange={(e) => {
@@ -1481,11 +1761,25 @@ function FocusRoomImpl({
                     transition={prefersReduced ? { duration: 0.01 } : { duration: 0.34, ease: MOTION_EASE }}
                   >
                     <iframe
+                      ref={musicIframeRef}
                       src={activeEmbedUrl}
-                      title={lang === 'en' ? 'YouTube music player' : 'Trình phát nhạc YouTube'}
-                      allow="autoplay; encrypted-media; picture-in-picture"
+                      title={
+                        activeMusicEmbed?.provider === 'spotify'
+                          ? lang === 'en'
+                            ? 'Spotify music player'
+                            : 'Trình phát nhạc Spotify'
+                          : lang === 'en'
+                            ? 'YouTube music player'
+                            : 'Trình phát nhạc YouTube'
+                      }
+                      allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
                       referrerPolicy="strict-origin-when-cross-origin"
                       allowFullScreen
+                      onLoad={() => {
+                        if (activeMusicEmbed?.provider === 'youtube') {
+                          subscribeYouTubeIframe(musicIframeRef.current);
+                        }
+                      }}
                     />
                   </motion.div>
                 )}

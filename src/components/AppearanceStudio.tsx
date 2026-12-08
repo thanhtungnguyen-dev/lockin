@@ -52,6 +52,7 @@ const GLASS_PRESET_IDS: GlassPresetId[] = [
   'frosted',
   'crystal',
   'midnight',
+  'dark_glass',
   'custom',
 ];
 
@@ -67,6 +68,8 @@ function presetLabel(id: GlassPresetId, en: boolean): string {
       return en ? 'Crystal' : 'Trong suốt';
     case 'midnight':
       return en ? 'Midnight' : 'Đêm sâu';
+    case 'dark_glass':
+      return en ? 'Dark Glass' : 'Kính tối';
     case 'custom':
     default:
       return en ? 'Custom' : 'Tùy chỉnh';
@@ -77,8 +80,8 @@ function suggestGlassForLuminance(avgLum: number | undefined, en: boolean): stri
   if (avgLum === undefined) return null;
   if (avgLum < 0.35) {
     return en
-      ? 'Dark wallpaper detected — "Midnight" or "Soft" glass keeps cards crisp.'
-      : 'Ảnh nền tối — gợi ý chọn kính "Đêm sâu" hoặc "Mềm dịu" để giữ chữ rõ.';
+      ? 'Dark wallpaper detected — "Dark Glass" or "Midnight" keeps cards crisp and translucent.'
+      : 'Ảnh nền tối — "Kính tối (Dark Glass)" hoặc "Đêm sâu" cho độ trong sâu rất đẹp.';
   }
   if (avgLum > 0.72) {
     return en
@@ -86,8 +89,8 @@ function suggestGlassForLuminance(avgLum: number | undefined, en: boolean): stri
       : 'Ảnh nền sáng — gợi ý chọn kính "Mờ sương" hoặc bật Bảo vệ độ rõ.';
   }
   return en
-    ? 'Balanced wallpaper — "Crystal" or "Frosted" pairs well.'
-    : 'Ảnh nền cân bằng — kính "Trong suốt" hoặc "Mờ sương" rất hợp.';
+    ? 'Balanced wallpaper — "Dark Glass" or "Crystal" pairs well.'
+    : 'Ảnh nền cân bằng — "Kính tối (Dark Glass)" hoặc "Trong suốt" rất hợp.';
 }
 
 async function measureMedia(
@@ -178,7 +181,14 @@ export function AppearanceStudio({
   const activePreviewUrl = background.assetKey ? previewUrl : null;
 
   const updateBg = (patch: Partial<BackgroundSettings>) => {
-    onUpdateSettings({ background: { ...background, ...patch } });
+    const nextBg = { ...background, ...patch };
+    const shouldAutoDarkGlass =
+      nextBg.kind !== 'original' && glass.preset === 'original';
+    onUpdateSettings(
+      shouldAutoDarkGlass
+        ? { background: nextBg, glass: GLASS_PRESETS.dark_glass }
+        : { background: nextBg }
+    );
   };
 
   const updateGlass = (patch: Partial<GlassSettings>) => {
@@ -738,7 +748,7 @@ export function AppearanceStudio({
               id="glass-transparency"
               type="range"
               min={0}
-              max={0.9}
+              max={1}
               step={0.02}
               value={glass.transparency}
               onChange={(e) => updateGlass({ transparency: Number(e.target.value) })}
@@ -754,7 +764,7 @@ export function AppearanceStudio({
               id="glass-blur"
               type="range"
               min={0}
-              max={32}
+              max={36}
               step={1}
               value={glass.blurPx}
               onChange={(e) => updateGlass({ blurPx: Number(e.target.value) })}

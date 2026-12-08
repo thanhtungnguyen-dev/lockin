@@ -10407,3 +10407,153 @@ html.is-focus-immersive .camera-preview.is-room {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Dark Glass Preset — Apple-grade Smoky Obsidian Specular Rim & Crisp Text
+   ========================================================================== */
+:root[data-glass-preset='dark_glass'] .summary-card,
+:root[data-glass-preset='dark_glass'] .ecosystem-pulse-bar,
+:root[data-glass-preset='dark_glass'] .board-switcher-tabs,
+:root[data-glass-preset='dark_glass'] .column,
+:root[data-glass-preset='dark_glass'] .plan-col,
+:root[data-glass-preset='dark_glass'] .plan-column,
+:root[data-glass-preset='dark_glass'] .calendar-detail-panel,
+:root[data-glass-preset='dark_glass'] .focus-room-left,
+:root[data-glass-preset='dark_glass'] .focus-side-card,
+:root[data-glass-preset='dark_glass'] .focus-learning-card,
+:root[data-glass-preset='dark_glass'] .settings-card,
+:root[data-glass-preset='dark_glass'] .rank-hero-card,
+:root[data-glass-preset='dark_glass'] .learning-hero,
+:root[data-glass-preset='dark_glass'] .learning-card,
+:root[data-glass-preset='dark_glass'] .command-palette-card,
+:root[data-glass-preset='dark_glass'] .quick-review-card,
+:root[data-glass-preset='dark_glass'] .toast-item {
+  border-color: var(--glass-border, rgba(255, 255, 255, 0.2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 1px 0 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 42px rgba(0, 0, 0, 0.36);
+  transition:
+    border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease;
+}
+
+:root[data-glass-preset='dark_glass'] .summary-card:hover,
+:root[data-glass-preset='dark_glass'] .focus-side-card:hover,
+:root[data-glass-preset='dark_glass'] .settings-card:hover,
+:root[data-glass-preset='dark_glass'] .learning-card:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 1px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 22px 48px rgba(0, 0, 0, 0.44);
+}
+
+/* ==========================================================================
+   Focus Room — Live Synced Lyric / Verse Strip
+   ========================================================================== */
+.focus-lyric-strip-wrap {
+  width: 100%;
+  max-width: 560px;
+  margin: 12px auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.focus-lyric-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.focus-lyric-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.16));
+  background: rgba(14, 17, 24, 0.48);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  backdrop-filter: blur(12px) saturate(1.4);
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.focus-lyric-toggle-btn:hover {
+  background: rgba(22, 26, 36, 0.66);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.focus-lyric-toggle-btn:focus-visible {
+  outline: 2px solid var(--accent, #ea580c);
+  outline-offset: 2px;
+}
+
+.focus-lyric-strip {
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background-color: rgba(10, 12, 18, 0.54);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 48%, transparent 100%);
+  backdrop-filter: blur(20px) saturate(1.6);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    0 12px 30px rgba(0, 0, 0, 0.28);
+  text-align: center;
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.focus-lyric-current {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #f8fafc;
+  letter-spacing: -0.01em;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-lyric-next {
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: rgba(226, 232, 240, 0.56);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-glass-preset='dark_glass'] .summary-card,
+  :root[data-glass-preset='dark_glass'] .focus-side-card,
+  :root[data-glass-preset='dark_glass'] .settings-card,
+  :root[data-glass-preset='dark_glass'] .learning-card,
+  .focus-lyric-toggle-btn {
+    transition: none;
+  }
+}

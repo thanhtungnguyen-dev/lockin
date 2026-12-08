@@ -57,7 +57,7 @@ test('electron/main.cjs wires minimize -> showMiniClock, restore -> hideMiniCloc
   assert.ok(main.includes("ipcMain.handle('enter-mini-clock'"));
   assert.ok(main.includes("ipcMain.on('mini-clock-dismiss'"));
   assert.ok(main.includes('miniClockDismissed'));
-  assert.ok(main.includes('MINI_CLOCK_WIDTH = 340') && main.includes('MINI_CLOCK_HEIGHT = 92'));
+  assert.ok(main.includes('MINI_CLOCK_WIDTH = 440') && main.includes('MINI_CLOCK_HEIGHT = 204'));
   assert.ok(main.includes('Hiện đồng hồ nổi'));
   assert.ok(main.includes('setAlwaysOnTop(true'));
 });

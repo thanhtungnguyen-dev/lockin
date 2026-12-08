@@ -6,7 +6,7 @@ import { getDropToastLabel } from './lib/drop-labels';
 import { CelebrationOverlay, type CelebrationMode, type CelebrationRankSurge } from './components/CelebrationOverlay';
 import { FocusMini } from './components/FocusMini';
 import { FocusWarningOverlay } from './components/FocusWarningOverlay';
-import { FocusRoom } from './components/FocusRoom';
+import { FocusRoom, type DynamicIslandMusicState } from './components/FocusRoom';
 import { GlobalBackground } from './components/GlobalBackground';
 import { MusicReactiveBg } from './components/MusicReactiveBg';
 import { CameraPreview } from './components/CameraPreview';
@@ -349,7 +349,8 @@ export function App() {
     activeSession.phase==='focus' && !activeSession.manuallyPaused && focusElapsedSeconds(activeSession,now)>=45*60));
   const [rankSection,setRankSection]=useState<'profile'|'shop'|'board'>('profile');
   const soundPack=state.rewards?.pack ?? 'playful';
-  const floating=state.rewards?.floating ?? true;
+  const _floating=state.rewards?.floating ?? true;
+  void _floating;
   const quietMotion=Boolean(prefersReduced) || state.settings.reducedMotionPref==='reduce' ||
     ['minimal','off'].includes(perfCaps.effectiveRankIntensity) || state.settings.performanceProfile==='battery_saver';
   const effects=state.settings.effects ?? DEFAULT_EFFECT_SETTINGS;
@@ -1212,8 +1213,18 @@ export function App() {
           ? 'watching'
           : 'off';
 
-  // Keep native always-on-top Windows mini-clock synced while a session is active/paused.
-  // It carries the avatar, a personal status line and the glass look from Settings.
+  // Keep native always-on-top Windows Dynamic Island synced (always available on minimize, even when Focus is idle).
+  const [islandMusic, setIslandMusic] = useState<DynamicIslandMusicState>({
+    active: false,
+    playing: false,
+    title: '',
+    artist: '',
+    thumbnail: '',
+    lyric: '',
+    nextLyric: '',
+    lyricMode: 'instrumental',
+  });
+  const musicActionRef = useRef<((action: 'music-toggle' | 'music-next' | 'music-prev') => void) | null>(null);
   const miniPrefs = useMemo(() => resolveMiniClockPrefs(state.settings.miniClock), [state.settings.miniClock]);
   const miniAvatarSentRef = useRef<string | null | undefined>(undefined);
   const miniStatusSeed = Math.floor(now / 45_000);
@@ -1221,46 +1232,43 @@ export function App() {
   useEffect(() => {
     const updateMiniClock = window.desktop?.updateMiniClock;
     if (!updateMiniClock) return;
-    if (!floating || !activeSession || (activeSession.status !== 'active' && activeSession.status !== 'paused')) {
-      miniAvatarSentRef.current = undefined;
-      updateMiniClock({
-        active: false,
-        timeText: '00:00',
-        progress: 0,
-        phase: 'focus',
-        status: 'active',
-        guard: 'off',
-        lang: language,
-      });
-      return;
-    }
-    const isBreakPhase = activeSession.phase === 'break';
-    const totalMs =
-      (isBreakPhase ? activeSession.breakMinutes : activeSession.focusMinutes) * 60_000;
-    const remMs = focusRemainingMs(activeSession, now);
-    const progress = Math.max(0, Math.min(1, (totalMs - remMs) / Math.max(1, totalMs)));
-    const status = activeSession.status === 'paused' ? 'paused' : 'active';
+    const isSessionRunning = Boolean(
+      activeSession && (activeSession.status === 'active' || activeSession.status === 'paused')
+    );
+    const isBreakPhase = Boolean(activeSession && activeSession.phase === 'break');
+    const totalMs = isSessionRunning && activeSession
+      ? (isBreakPhase ? activeSession.breakMinutes : activeSession.focusMinutes) * 60_000
+      : 25 * 60_000;
+    const remMs = isSessionRunning && activeSession ? focusRemainingMs(activeSession, now) : 0;
+    const progress = isSessionRunning
+      ? Math.max(0, Math.min(1, (totalMs - remMs) / Math.max(1, totalMs)))
+      : 1;
+    const status = activeSession?.status === 'paused' ? 'paused' : 'active';
     const profileName = state.settings.profileName?.trim() ?? '';
     const avatar = state.settings.profileAvatar || null;
     const avatarChanged = miniAvatarSentRef.current !== avatar;
     miniAvatarSentRef.current = avatar;
     updateMiniClock({
-      active: true,
-      timeText: formatCountdown(remMs),
+      active: isSessionRunning,
+      timeText: isSessionRunning ? formatCountdown(remMs) : 'LockIn',
       progress,
       phase: isBreakPhase ? 'break' : 'focus',
       status,
       pet: state.settings.focusPetEnabled && !exam,
       guard: miniGuardStatus,
       lang: language,
-      statusText: miniClockStatusLine({
-        prefs: miniPrefs,
-        name: profileName,
-        phase: isBreakPhase ? 'break' : 'focus',
-        status,
-        lang: language,
-        seed: miniStatusSeed,
-      }),
+      statusText: isSessionRunning
+        ? miniClockStatusLine({
+            prefs: miniPrefs,
+            name: profileName,
+            phase: isBreakPhase ? 'break' : 'focus',
+            status,
+            lang: language,
+            seed: miniStatusSeed,
+          })
+        : language === 'en'
+          ? 'Ready to study'
+          : 'Sẵn sàng học',
       showAvatar: miniPrefs.showAvatar,
       ...(avatarChanged ? { avatar } : {}),
       initials: profileName ? profileName.split(/\s+/).map((w) => w[0] ?? '').slice(0, 2).join('').toUpperCase() : '',
@@ -1271,9 +1279,10 @@ export function App() {
         border: glassSettings.borderVisibility,
         highlights: glassSettings.highlights,
       },
+      music: islandMusic,
     });
-  }, [activeSession, now, miniGuardStatus, language, floating, exam, state.settings.focusPetEnabled,
-    state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings]);
+  }, [activeSession, now, miniGuardStatus, language, exam, state.settings.focusPetEnabled,
+    state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic]);
 
   useEffect(() => {
     const onMiniAction = window.desktop?.onMiniClockAction;
@@ -1282,6 +1291,10 @@ export function App() {
       if (action === 'restore-fullscreen') {
         setFocusRoomOpen(true);
         reenterImmersiveRef.current();
+        return;
+      }
+      if (action === 'music-toggle' || action === 'music-next' || action === 'music-prev') {
+        musicActionRef.current?.(action);
         return;
       }
       if (action !== 'toggle-pause') return;
@@ -2827,6 +2840,8 @@ export function App() {
             onStopLeisure={handleLeisureStop}
             onUpdateSettings={handleUpdateSettings}
             onYoutubeActiveChange={setYoutubePlaying}
+            onMusicStateChange={setIslandMusic}
+            musicActionRef={musicActionRef}
             onTogglePlanCheck={handlePlanToggleCheck}
             activeLearningMission={ecosystemPulse.activeMission}
             onToggleLearningStep={handleToggleLearningStep}

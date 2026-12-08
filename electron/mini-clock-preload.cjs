@@ -16,4 +16,7 @@ contextBridge.exposeInMainWorld('miniClock', {
   dismiss: () => ipcRenderer.send('mini-clock-dismiss'),
   dragStart: () => ipcRenderer.send('mini-clock-drag-start'),
   dragMove: (dx, dy) => ipcRenderer.send('mini-clock-drag-move', Number(dx) || 0, Number(dy) || 0),
+  setInteractive: (on) => ipcRenderer.send('mini-clock-set-interactive', Boolean(on)),
+  snapCenter: () => ipcRenderer.send('mini-clock-snap-center'),
+  musicAction: (action) => ipcRenderer.send('mini-clock-music-action', action),
 });

@@ -95,6 +95,17 @@ export const GLASS_PRESETS: Record<Exclude<GlassPresetId, 'custom'>, GlassSettin
     highlights: true,
     readabilityProtection: true,
   },
+  dark_glass: {
+    preset: 'dark_glass',
+    transparency: 0.78,
+    blurPx: 26,
+    dimming: 0.18,
+    tintStrength: 0.28,
+    borderVisibility: 0.94,
+    intensity: 0.94,
+    highlights: true,
+    readabilityProtection: true,
+  },
 };
 
 export const BACKGROUND_GRADIENTS: ReadonlyArray<BackgroundGradientPreset> = [
@@ -157,7 +168,7 @@ export function resolveGlassCssVars(
   hasCustomBg: boolean,
   perfCaps?: Pick<PerformanceCapabilities, 'maxBlurPx' | 'allowGlassSheen'>
 ): Record<string, string> {
-  const transparency = clamp(glass.transparency, 0, 0.85);
+  const transparency = clamp(glass.transparency, 0, 1);
   const intensity = clamp(glass.intensity, 0, 1);
   const tintStrength = clamp(glass.tintStrength, 0, 1);
   const borderVisibility = clamp(glass.borderVisibility, 0, 1);
@@ -165,18 +176,27 @@ export function resolveGlassCssVars(
   const maxBlur = perfCaps ? clamp(perfCaps.maxBlurPx, 0, 40) : 40;
   const blurPx = Math.round(clamp(glass.blurPx * (0.4 + 0.6 * intensity), 0, maxBlur));
 
-  // Base surface opacity inversely follows transparency, boosted gently by tintStrength
-  const rawOpacity = 1 - transparency * (0.85 + 0.35 * intensity) + tintStrength * 0.06;
+  // Base surface opacity inversely follows transparency; >85% tapers smoothly to Apple-clear glass
+  const baseRawOpacity =
+    1 - Math.min(transparency, 0.85) * (0.85 + 0.35 * intensity) + tintStrength * 0.06;
+  const ultraRatio = transparency > 0.85 ? clamp((transparency - 0.85) / 0.15, 0, 1) : 0;
+  const rawOpacity =
+    baseRawOpacity * (1 - ultraRatio) + (0.06 + tintStrength * 0.04) * ultraRatio;
   const preset = glass.preset;
   const isCrystal = preset === 'crystal';
   const isFrosted = preset === 'frosted';
   const isMidnight = preset === 'midnight';
+  const isDarkGlass = preset === 'dark_glass';
 
-  // Enforce luminous readability floor when readabilityProtection is active
-  let minSurfaceOpacity = 0.14;
-  let minStrongOpacity = 0.22;
+  // Enforce luminous readability floor when readabilityProtection is active,
+  // while letting >85% transparency taper smoothly into Apple-grade ultra-clear glass.
+  let minSurfaceOpacity = 0.06;
+  let minStrongOpacity = 0.12;
   if (glass.readabilityProtection) {
-    if (hasCustomBg) {
+    if (isDarkGlass) {
+      minSurfaceOpacity = hasCustomBg ? 0.22 : 0.34;
+      minStrongOpacity = hasCustomBg ? 0.36 : 0.48;
+    } else if (hasCustomBg) {
       if (isCrystal) {
         minSurfaceOpacity = resolvedTheme === 'dark' ? 0.44 : 0.42;
         minStrongOpacity = resolvedTheme === 'dark' ? 0.64 : 0.68;
@@ -194,44 +214,60 @@ export function resolveGlassCssVars(
       minSurfaceOpacity = resolvedTheme === 'dark' ? 0.62 : 0.66;
       minStrongOpacity = resolvedTheme === 'dark' ? 0.76 : 0.84;
     }
+
+    if (transparency > 0.85) {
+      const ultraRatio = clamp((transparency - 0.85) / 0.15, 0, 1);
+      minSurfaceOpacity = minSurfaceOpacity * (1 - ultraRatio) + 0.06 * ultraRatio;
+      minStrongOpacity = minStrongOpacity * (1 - ultraRatio) + 0.12 * ultraRatio;
+    }
   }
 
-  const surfaceAlpha = clamp(Math.max(rawOpacity, minSurfaceOpacity), 0.14, 0.96);
-  const strongAlpha = clamp(Math.max(surfaceAlpha + 0.14, minStrongOpacity), 0.22, 0.98);
-  const hoverAlpha = clamp(surfaceAlpha + 0.06, 0.18, 0.97);
+  const surfaceAlpha = clamp(Math.max(rawOpacity, minSurfaceOpacity), 0.06, 0.96);
+  const strongAlpha = clamp(Math.max(surfaceAlpha + 0.1, minStrongOpacity), 0.12, 0.98);
+  const hoverAlpha = clamp(surfaceAlpha + 0.06, 0.1, 0.97);
 
-  const borderAlpha = isCrystal
-    ? clamp(
-        borderVisibility * (resolvedTheme === 'dark' ? 0.38 : 0.72),
-        0.06,
-        resolvedTheme === 'dark' ? 0.36 : 0.68
-      )
-    : clamp(
-        borderVisibility * (resolvedTheme === 'dark' ? 0.28 : 0.44),
-        0.04,
-        0.65
-      );
+  const borderAlpha = isDarkGlass
+    ? clamp(borderVisibility * 0.28, 0.12, 0.42)
+    : isCrystal
+      ? clamp(
+          borderVisibility * (resolvedTheme === 'dark' ? 0.38 : 0.72),
+          0.06,
+          resolvedTheme === 'dark' ? 0.36 : 0.68
+        )
+      : clamp(
+          borderVisibility * (resolvedTheme === 'dark' ? 0.28 : 0.44),
+          0.04,
+          0.65
+        );
 
   const highlightAlpha = glass.highlights
-    ? clamp(0.16 + 0.36 * intensity * (resolvedTheme === 'dark' ? 0.55 : 1), 0.08, 0.58)
+    ? isDarkGlass
+      ? clamp(0.22 + 0.2 * intensity, 0.16, 0.46)
+      : clamp(0.16 + 0.36 * intensity * (resolvedTheme === 'dark' ? 0.55 : 1), 0.08, 0.58)
     : 0;
   const highlightSoftAlpha = glass.highlights
     ? clamp(highlightAlpha * 0.55, 0.04, 0.34)
     : 0;
 
   const saturateNum =
-    preset === 'crystal'
-      ? 1.72
-      : preset === 'frosted'
-        ? 1.48
-        : preset === 'midnight'
-          ? 1.5
-          : preset === 'soft' || preset === 'original'
-            ? 1.22
-            : 1.12 + 0.6 * intensity;
+    preset === 'dark_glass'
+      ? 1.75
+      : preset === 'crystal'
+        ? 1.72
+        : preset === 'frosted'
+          ? 1.48
+          : preset === 'midnight'
+            ? 1.5
+            : preset === 'soft' || preset === 'original'
+              ? 1.22
+              : 1.12 + 0.6 * intensity;
   const saturateStr = saturateNum.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
 
-  const sheenTop = resolvedTheme === 'dark' ? 0.12 + 0.1 * intensity : 0.24 + 0.18 * intensity;
+  const sheenTop = isDarkGlass
+    ? 0.16 + 0.1 * intensity
+    : resolvedTheme === 'dark'
+      ? 0.12 + 0.1 * intensity
+      : 0.24 + 0.18 * intensity;
   const sheenMid = sheenTop * 0.32;
   const allowSheen = perfCaps ? perfCaps.allowGlassSheen : true;
   const glassSheen =
@@ -239,11 +275,12 @@ export function resolveGlassCssVars(
       ? `linear-gradient(135deg, rgba(255, 255, 255, ${roundAlpha(sheenTop)}) 0%, rgba(255, 255, 255, ${roundAlpha(sheenMid)}) 38%, rgba(255, 255, 255, 0) 72%)`
       : 'none';
 
-  const minScrim = glass.readabilityProtection && hasCustomBg ? 0.14 : 0;
+  const minScrim = glass.readabilityProtection && hasCustomBg && transparency <= 0.85 ? 0.14 : 0;
   const scrimAlpha = clamp(Math.max(dimming, minScrim), 0, 0.75);
 
-  const rgb =
-    resolvedTheme === 'dark'
+  const rgb = isDarkGlass
+    ? '10, 12, 18'
+    : resolvedTheme === 'dark'
       ? isMidnight
         ? '14, 18, 32'
         : '20, 22, 29'

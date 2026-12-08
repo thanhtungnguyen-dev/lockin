@@ -60,18 +60,117 @@ export function parseYouTube(value: string): ParsedYouTube | null {
   }
 }
 
-const CLEAN_EMBED_PARAMS = 'autoplay=1&rel=0&modestbranding=1&iv_load_policy=3';
+const CLEAN_EMBED_PARAMS = 'autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&enablejsapi=1';
+
+function buildEmbedSuffix(): string {
+  if (typeof window !== 'undefined' && /^https?:/.test(window.location.origin)) {
+    return `${CLEAN_EMBED_PARAMS}&origin=${encodeURIComponent(window.location.origin)}`;
+  }
+  return CLEAN_EMBED_PARAMS;
+}
+
+export function youtubeThumbnailUrl(videoId: string): string {
+  const clean = videoId.trim();
+  return clean ? `https://i.ytimg.com/vi/${clean}/mqdefault.jpg` : '';
+}
 
 export function youtubeEmbedUrl(parsed: ParsedYouTube | null): string | null {
   if (!parsed) return null;
+  const suffix = buildEmbedSuffix();
   if (parsed.videoId && parsed.listId) {
-    return `https://www.youtube-nocookie.com/embed/${parsed.videoId}?list=${encodeURIComponent(parsed.listId)}&${CLEAN_EMBED_PARAMS}`;
+    return `https://www.youtube-nocookie.com/embed/${parsed.videoId}?list=${encodeURIComponent(parsed.listId)}&${suffix}`;
   }
   if (parsed.videoId) {
-    return `https://www.youtube-nocookie.com/embed/${parsed.videoId}?${CLEAN_EMBED_PARAMS}&loop=1&playlist=${parsed.videoId}`;
+    return `https://www.youtube-nocookie.com/embed/${parsed.videoId}?${suffix}&loop=1&playlist=${parsed.videoId}`;
   }
   if (parsed.listId) {
-    return `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(parsed.listId)}&${CLEAN_EMBED_PARAMS}`;
+    return `https://www.youtube-nocookie.com/embed/videoseries?list=${encodeURIComponent(parsed.listId)}&${suffix}`;
+  }
+  return null;
+}
+
+export type SpotifyEntityType = 'track' | 'playlist' | 'album' | 'episode' | 'show';
+
+export interface ParsedSpotify {
+  type: SpotifyEntityType;
+  id: string;
+  url: string;
+}
+
+const SPOTIFY_TYPES = new Set<SpotifyEntityType>(['track', 'playlist', 'album', 'episode', 'show']);
+const SPOTIFY_ID_RE = /^[A-Za-z0-9]{10,40}$/;
+
+export function parseSpotify(value: string): ParsedSpotify | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const uriMatch = trimmed.match(/^spotify:(track|playlist|album|episode|show):([A-Za-z0-9]{10,40})$/i);
+  if (uriMatch) {
+    const type = uriMatch[1].toLowerCase() as SpotifyEntityType;
+    const id = uriMatch[2];
+    return { type, id, url: `https://open.spotify.com/${type}/${id}` };
+  }
+
+  const normalized = /^(?:open\.)?spotify\.com\//i.test(trimmed) ? `https://${trimmed}` : trimmed;
+  try {
+    const url = new URL(normalized);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    const host = url.hostname.toLowerCase();
+    if (host !== 'open.spotify.com' && host !== 'play.spotify.com') return null;
+
+    const segments = url.pathname.split('/').filter(Boolean);
+    const offset = segments[0] && /^intl-[a-z-]+$/i.test(segments[0]) ? 1 : 0;
+    const rawType = segments[offset]?.toLowerCase() as SpotifyEntityType | undefined;
+    const rawId = segments[offset + 1];
+    if (!rawType || !SPOTIFY_TYPES.has(rawType) || !rawId || !SPOTIFY_ID_RE.test(rawId)) {
+      return null;
+    }
+    return {
+      type: rawType,
+      id: rawId,
+      url: `https://open.spotify.com/${rawType}/${rawId}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function spotifyEmbedUrl(parsed: ParsedSpotify | null): string | null {
+  if (!parsed) return null;
+  return `https://open.spotify.com/embed/${parsed.type}/${parsed.id}?utm_source=generator&theme=0`;
+}
+
+export interface ParsedMusicEmbed {
+  provider: 'youtube' | 'spotify';
+  embedUrl: string;
+  videoId?: string;
+  listId?: string;
+  spotify?: ParsedSpotify;
+}
+
+export function parseMusicUrl(value: string): ParsedMusicEmbed | null {
+  const yt = parseYouTube(value);
+  if (yt) {
+    const embedUrl = youtubeEmbedUrl(yt);
+    if (embedUrl) {
+      return {
+        provider: 'youtube',
+        embedUrl,
+        videoId: yt.videoId,
+        listId: yt.listId,
+      };
+    }
+  }
+  const sp = parseSpotify(value);
+  if (sp) {
+    const embedUrl = spotifyEmbedUrl(sp);
+    if (embedUrl) {
+      return {
+        provider: 'spotify',
+        embedUrl,
+        spotify: sp,
+      };
+    }
   }
   return null;
 }
