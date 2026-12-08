@@ -15,6 +15,7 @@ import { MOTION_EASE, MOTION_SPRING } from '../motion';
 import type { AppLogoMood } from '../lib/app-logo-mood';
 import type { RankEffectIntensity, RankId } from '../types';
 import { AppLogo } from './AppLogo';
+import { AvatarFrameOverlay } from './ProfileLayers';
 import { RankBadge } from './RankBadge';
 
 interface TitleBarProps {
@@ -44,6 +45,7 @@ interface TitleBarProps {
   logoTooltip?: string;
   profileAvatar?: string | null;
   profileName?: string;
+  equippedFrame?: string;
 }
 
 const DEFAULT_TZ: TzSetting = { mode: 'auto' };
@@ -107,6 +109,7 @@ function TitleBarImpl({
   logoTooltip,
   profileAvatar,
   profileName,
+  equippedFrame,
   leisureRemainingMs = 0,
 }: TitleBarProps) {
   const prefersReduced = useReducedMotion();
@@ -258,7 +261,10 @@ function TitleBarImpl({
               .join(' · ')}
           >
             {profileAvatar && (
-              <img src={profileAvatar} alt="" width={20} height={20} className="titlebar-user-avatar" aria-hidden="true" />
+              <span className="titlebar-avatar-wrap" aria-hidden="true">
+                <img src={profileAvatar} alt="" width={20} height={20} className="titlebar-user-avatar" />
+                <AvatarFrameOverlay frame={equippedFrame} />
+              </span>
             )}
             <RankBadge rankId={rankId} size={18} compact intensity={rankEffectIntensity} />
             <span className="titlebar-rank-label">{rankLabel ?? rankId}</span>

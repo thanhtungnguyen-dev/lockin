@@ -1,10 +1,12 @@
 import { useContext, useEffect, useId, useRef, useState, type Dispatch, type PointerEvent } from "react";
 import {
   AvatarFrame,
+  AvatarFrameOverlay,
   PetAccessory,
   ProfileEffect,
   SupplyIcon,
 } from "./ProfileLayers";
+import { exportSvgWithEmbeddedImages, getShop3dAssetUrl } from "../lib/shop-assets";
 import { PetStyleContext } from "../lib/pet-context";
 import { RollingXP } from "./RewardMotion";
 import { ToggleSwitch } from "./ToggleSwitch";
@@ -14,7 +16,6 @@ import {
   Download,
   Flame,
   Gem,
-  Gift,
   Shield,
   Sparkles,
   Trophy,
@@ -162,34 +163,45 @@ export function CollectionStudio({
 
   useEffect(() => {
     if (phase !== "burst" || !receipt || quiet) return;
-    const burstColors = [colors[receipt.rarity], "#ff7eb6", "#67e8f9", "#fde68a", "#ffffff"];
-    const baseCount = receipt.rarity === "Legendary" ? 56 : 38;
+    const rarity = receipt.rarity;
+    const burstColors =
+      rarity === "Legendary"
+        ? ["#ffd56e", "#fff3b0", "#ff9f43", "#ffffff"]
+        : rarity === "Epic"
+          ? ["#b48cff", "#ff7eb6", "#e0c3fc", "#ffffff"]
+          : rarity === "Rare"
+            ? ["#5bb8ff", "#67e8f9", "#bae6fd", "#ffffff"]
+            : ["#cbd5e1", "#e2e8f0", "#ffffff"];
+    const baseCount =
+      rarity === "Legendary" ? 68 : rarity === "Epic" ? 46 : rarity === "Rare" ? 30 : 16;
     void confetti({
       particleCount: baseCount,
-      spread: 85,
+      spread: rarity === "Legendary" ? 100 : 75,
       colors: burstColors,
       disableForReducedMotion: true,
       zIndex: 80,
     });
-    void confetti({
-      particleCount: 24,
-      angle: 60,
-      spread: 58,
-      origin: { x: 0.12, y: 0.62 },
-      colors: burstColors,
-      disableForReducedMotion: true,
-      zIndex: 80,
-    });
-    void confetti({
-      particleCount: 24,
-      angle: 120,
-      spread: 58,
-      origin: { x: 0.88, y: 0.62 },
-      colors: burstColors,
-      disableForReducedMotion: true,
-      zIndex: 80,
-    });
-    playCollectSound(receipt.rarity === "Legendary" ? "legend" : "chime");
+    if (rarity === "Epic" || rarity === "Legendary") {
+      void confetti({
+        particleCount: rarity === "Legendary" ? 32 : 20,
+        angle: 60,
+        spread: 58,
+        origin: { x: 0.14, y: 0.62 },
+        colors: burstColors,
+        disableForReducedMotion: true,
+        zIndex: 80,
+      });
+      void confetti({
+        particleCount: rarity === "Legendary" ? 32 : 20,
+        angle: 120,
+        spread: 58,
+        origin: { x: 0.86, y: 0.62 },
+        colors: burstColors,
+        disableForReducedMotion: true,
+        zIndex: 80,
+      });
+    }
+    playCollectSound(rarity === "Legendary" ? "legend" : "chime");
     speak("chest_reward");
   }, [phase, receipt, quiet]);
 
@@ -237,50 +249,31 @@ export function CollectionStudio({
 
   async function exportPassport() {
     if (!passport.current) return;
-    const svg = passport.current.cloneNode(true) as SVGSVGElement;
-    svg.setAttribute("width", "720");
-    svg.setAttribute("height", "784");
-    const url = URL.createObjectURL(
-      new Blob([new XMLSerializer().serializeToString(svg)], {
-        type: "image/svg+xml",
-      }),
-    );
     try {
-      const img = new Image();
-      img.src = url;
-      await img.decode();
-      const c = document.createElement("canvas");
-      c.width = 720;
-      c.height = 784;
-      c.getContext("2d")!.drawImage(img, 0, 0);
+      const pngDataUrl = await exportSvgWithEmbeddedImages(passport.current, 720, 784);
       const link = document.createElement("a");
       link.download = "LockIn-Study-Passport.png";
-      link.href = c.toDataURL("image/png");
+      link.href = pngDataUrl;
       link.click();
       setExportStatus("ok");
     } catch {
       setExportStatus("err");
-    } finally {
-      URL.revokeObjectURL(url);
     }
   }
+
+  const chest3dUrl = getShop3dAssetUrl("chest");
 
   const renderArtwork = (i: Item) => {
     if (i.group === "frame") {
       return (
-        <svg viewBox="-8 -8 116 116" aria-hidden="true">
-          <defs>
-            <radialGradient id={`${uid}-${i.id}-disc`} cx="42%" cy="34%" r="75%">
-              <stop offset="0%" stopColor="#3a4766" />
-              <stop offset="100%" stopColor="#161c2b" />
-            </radialGradient>
-          </defs>
-          <circle cx="50" cy="50" r="38" fill={`url(#${uid}-${i.id}-disc)`} />
-          <g transform="translate(19.8 23) scale(0.6)">
-            <Mannequin id={`${uid}-${i.id}`} />
-          </g>
-          <AvatarFrame frame={i.id} />
-        </svg>
+        <span className="collect-discord-frame-stage" aria-hidden="true">
+          <span className="collect-discord-avatar-disc">
+            <svg viewBox="0 0 104 92" className="collect-discord-mannequin">
+              <Mannequin id={`${uid}-${i.id}`} />
+            </svg>
+          </span>
+          <AvatarFrameOverlay frame={i.id} />
+        </span>
       );
     }
     if (i.group === "effect") {
@@ -298,6 +291,18 @@ export function CollectionStudio({
       );
     }
     if (i.group === "pet") {
+      const pet3dUrl = getShop3dAssetUrl("pet", i.id);
+      if (pet3dUrl) {
+        return (
+          <img
+            src={pet3dUrl}
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            className="collect-3d-prop"
+          />
+        );
+      }
       return (
         <svg viewBox="0 0 104 92" aria-hidden="true">
           <PetAccessory skin={i.id} layer="back" />
@@ -486,7 +491,9 @@ export function CollectionStudio({
               </span>
             )}
             <span className="collect-chest-icon" aria-hidden="true">
-              <Gift size={24} strokeWidth={1.9} />
+              {chest3dUrl && (
+                <img src={chest3dUrl} alt="" decoding="async" className="collect-chest-3d-img" />
+              )}
             </span>
             <div>
               <strong>
@@ -514,6 +521,7 @@ export function CollectionStudio({
             <p
               className="collect-reveal"
               role="status"
+              data-rarity={receipt.rarity}
               style={{ "--rarity-color": colors[receipt.rarity] } as Record<string, string>}
             >
               <Sparkles size={15} />{" "}

@@ -186,15 +186,35 @@ export function RankVfxCanvas({
     const minFrameMs = isTinyBadge ? Math.max(baseMinFrameMs, 50) : baseMinFrameMs;
     let visibleCount = count;
 
+    let glowSprite: HTMLCanvasElement | null = null;
+    if (spec.style === 'blazing-flame' || spec.style === 'solar-inferno') {
+      glowSprite = document.createElement('canvas');
+      glowSprite.width = 128;
+      glowSprite.height = 128;
+      const gCtx = glowSprite.getContext('2d');
+      if (gCtx) {
+        const isSolar = spec.style === 'solar-inferno';
+        const grad = gCtx.createRadialGradient(64, 64, 64 * (isSolar ? 0.12 : 0.14), 64, 64, 64);
+        grad.addColorStop(0, isSolar ? 'rgba(255, 251, 235, 0.56)' : 'rgba(255, 247, 237, 0.45)');
+        grad.addColorStop(isSolar ? 0.48 : 0.5, spec.glowColor);
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        gCtx.fillStyle = grad;
+        gCtx.fillRect(0, 0, 128, 128);
+      }
+    }
+
     const drawFrame = (now: number) => {
       if (now - lastDraw < minFrameMs - 1) return;
       const dt = lastDraw === 0 ? 16 : Math.min(48, now - lastDraw);
       lastDraw = now;
       elapsed += dt * 0.001;
 
+      const isDark =
+        document.documentElement.dataset.theme === 'dark'
+        || document.documentElement.dataset.glassPreset === 'dark_glass';
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, size, size);
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
 
       // Style-specific ambient rings / corona / prismatic aura
       if (spec.style === 'electric-orbit') {
@@ -212,25 +232,17 @@ export function RankVfxCanvas({
           ctx.restore();
         }
       } else if (spec.style === 'blazing-flame') {
-        const pulse = 0.88 + Math.sin(elapsed * 3.4) * 0.14;
-        const grad = ctx.createRadialGradient(cx, cy, radius * 0.14, cx, cy, radius * 0.96 * pulse);
-        grad.addColorStop(0, 'rgba(255, 247, 237, 0.45)');
-        grad.addColorStop(0.5, spec.glowColor);
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius * 0.96, 0, Math.PI * 2);
-        ctx.fill();
+        if (glowSprite) {
+          const pulse = 0.88 + Math.sin(elapsed * 3.4) * 0.14;
+          const r = radius * 0.96 * pulse;
+          ctx.drawImage(glowSprite, cx - r, cy - r, r * 2, r * 2);
+        }
       } else if (spec.style === 'solar-inferno') {
-        const pulse = 0.88 + Math.sin(elapsed * 3.2) * 0.16;
-        const grad = ctx.createRadialGradient(cx, cy, radius * 0.12, cx, cy, radius * 0.98 * pulse);
-        grad.addColorStop(0, 'rgba(255, 251, 235, 0.56)');
-        grad.addColorStop(0.48, spec.glowColor);
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius * 0.98, 0, Math.PI * 2);
-        ctx.fill();
+        if (glowSprite) {
+          const pulse = 0.88 + Math.sin(elapsed * 3.2) * 0.16;
+          const r = radius * 0.98 * pulse;
+          ctx.drawImage(glowSprite, cx - r, cy - r, r * 2, r * 2);
+        }
 
         // Solar corona rays
         ctx.save();

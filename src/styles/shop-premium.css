@@ -470,3 +470,112 @@
 html:not([data-theme="dark"]) .collect-rival-head strong {
   color: #a15c07;
 }
+
+
+/* ==========================================================================
+   Blender 3D Discord-Style Assets & 4-Tier Chest Reveal
+   ========================================================================== */
+
+.avatar-frame-3d {
+  position: absolute;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
+  max-width: none;
+  object-fit: contain;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.titlebar-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.wlb-step-avatar,
+.wlb-avatar,
+.frk-avatar {
+  position: relative;
+  overflow: visible;
+}
+
+.wlb-step-avatar > img:first-child,
+.wlb-avatar > img:first-child,
+.frk-avatar > img:first-child {
+  border-radius: 50%;
+}
+
+.collect-discord-frame-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 82px;
+  height: 82px;
+  z-index: 1;
+}
+
+.collect-discord-avatar-disc {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 42% 34%, #3a4766, #161c2b);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.collect-discord-mannequin {
+  width: 48px;
+  height: 44px;
+}
+
+.collect-3d-prop {
+  position: relative;
+  z-index: 1;
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 10px oklch(0% 0 0 / 0.45));
+  transition: transform 0.32s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.collect-item:hover .collect-3d-prop,
+.collect-item:hover .collect-discord-frame-stage {
+  transform: translateY(-4px) scale(1.05);
+}
+
+.collect-chest-3d-img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+}
+
+.collect-reveal[data-rarity="Legendary"] {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 201, 92, 0.45),
+    0 10px 26px -10px rgba(255, 195, 70, 0.55);
+}
+
+.collect-reveal[data-rarity="Epic"] {
+  box-shadow:
+    inset 0 0 0 1px rgba(180, 140, 255, 0.4),
+    0 8px 22px -10px rgba(160, 120, 255, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collect-3d-prop,
+  .collect-discord-frame-stage {
+    transition: none;
+  }
+}

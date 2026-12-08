@@ -74,6 +74,7 @@ import {
   parseSpotifyMessage,
   parseYouTubeMessage,
   sendYouTubeCommand,
+  syncPlaybackTelemetryState,
   type DynamicIslandMusicState,
 } from '../lib/youtube-bridge';
 import { LAYOUT_SPRING, MOTION_EASE } from '../motion';
@@ -154,7 +155,9 @@ interface FocusRoomProps {
   onUpdateSettings: (partial: Partial<AppState['settings']>) => void;
   onYoutubeActiveChange: (active: boolean) => void;
   onMusicStateChange?: (music: DynamicIslandMusicState) => void;
-  musicActionRef?: MutableRefObject<((action: 'music-toggle' | 'music-next' | 'music-prev') => void) | null>;
+  musicActionRef?: MutableRefObject<
+    ((action: 'music-toggle' | 'music-next' | 'music-prev' | { action: 'music-sync-playing'; playing: boolean }) => void) | null
+  >;
   onTogglePlanCheck?: (planId: string, checkId: string) => void;
   /** Pre-selects a Plan item in the task picker each time `nonce` changes (Plan card Focus button). */
   preselect?: { id: string; nonce: number } | null;
@@ -474,6 +477,11 @@ function FocusRoomImpl({
   useEffect(() => {
     if (!musicActionRef) return;
     musicActionRef.current = (action) => {
+      if (action && typeof action === 'object' && action.action === 'music-sync-playing') {
+        setMusicPlaying(action.playing);
+        syncPlaybackTelemetryState(action.playing, activeMusicEmbed?.videoId);
+        return;
+      }
       if (!activeEmbedUrl || activeMusicEmbed?.provider !== 'youtube') return;
       if (ytSlept) {
         if (action === 'music-toggle') {
@@ -484,8 +492,12 @@ function FocusRoomImpl({
       }
       const iframe = musicIframeRef.current;
       if (action === 'music-toggle') {
-        sendYouTubeCommand(iframe, musicPlaying ? 'pauseVideo' : 'playVideo');
-        setMusicPlaying((p) => !p);
+        const snap = getPlaybackTelemetrySnapshot();
+        const currentlyPlaying = snap.hasTelemetry ? snap.playing : musicPlaying;
+        const nextPlaying = !currentlyPlaying;
+        sendYouTubeCommand(iframe, currentlyPlaying ? 'pauseVideo' : 'playVideo');
+        setMusicPlaying(nextPlaying);
+        syncPlaybackTelemetryState(nextPlaying, activeMusicEmbed?.videoId);
       } else if (action === 'music-next') {
         sendYouTubeCommand(iframe, 'nextVideo');
       } else if (action === 'music-prev') {

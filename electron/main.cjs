@@ -1535,12 +1535,63 @@ app.whenReady().then(async () => {
     }
   });
 
-  ipcMain.on('mini-clock-music-action', (_event, action) => {
+  ipcMain.on('mini-clock-music-action', async (_event, action) => {
     if (
       (action === 'music-toggle' || action === 'music-next' || action === 'music-prev') &&
       mainWindow &&
       !mainWindow.isDestroyed()
     ) {
+      // Direct Chromium child-frame <video> control for YouTube so Play/Pause never drops
+      // when YouTube's postMessage handshake lags or tab is switched to Ambient.
+      try {
+        const frames = mainWindow.webContents?.mainFrame?.framesInSubtree ?? [];
+        const ytFrame = frames.find((f) => {
+          try {
+            return /(?:youtube\.com|youtube-nocookie\.com)\/embed\//i.test(f.url || '');
+          } catch {
+            return false;
+          }
+        });
+        if (ytFrame && !ytFrame.detached) {
+          if (action === 'music-toggle') {
+            const res = await ytFrame.executeJavaScript(
+              `(() => {
+                const v = document.querySelector('video');
+                if (!v) return null;
+                if (v.paused) {
+                  const p = v.play();
+                  if (p && p.catch) p.catch(() => {});
+                  return { ok: true, playing: true };
+                }
+                v.pause();
+                return { ok: true, playing: false };
+              })()`,
+              true
+            );
+            if (res && res.ok) {
+              mainWindow.webContents.send('mini-clock-action', {
+                action: 'music-sync-playing',
+                playing: Boolean(res.playing),
+              });
+              return;
+            }
+          } else {
+            const sel = action === 'music-next' ? '.ytp-next-button' : '.ytp-prev-button';
+            const clicked = await ytFrame.executeJavaScript(
+              `(() => {
+                const btn = document.querySelector(${JSON.stringify(sel)});
+                if (!btn) return false;
+                btn.click();
+                return true;
+              })()`,
+              true
+            );
+            if (clicked) return;
+          }
+        }
+      } catch {
+        // Fall back to renderer postMessage bridge
+      }
       mainWindow.webContents.send('mini-clock-action', action);
     }
   });

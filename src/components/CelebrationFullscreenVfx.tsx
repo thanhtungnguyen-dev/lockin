@@ -101,6 +101,38 @@ export const CelebrationFullscreenVfx = memo(function CelebrationFullscreenVfx({
     let lightning: Point[][] = [];
     let lightningTime = -Infinity;
 
+    const isDarkTheme = () =>
+      typeof document === 'undefined'
+      || document.documentElement.dataset.theme === 'dark'
+      || document.documentElement.dataset.glassPreset === 'dark_glass';
+
+    function makeRadialGlowSprite(stops: [number, string][]): HTMLCanvasElement {
+      const sprite = document.createElement('canvas');
+      sprite.width = 64;
+      sprite.height = 64;
+      const gCtx = sprite.getContext('2d');
+      if (gCtx) {
+        const g = gCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+        for (const [offset, color] of stops) g.addColorStop(offset, color);
+        gCtx.fillStyle = g;
+        gCtx.fillRect(0, 0, 64, 64);
+      }
+      return sprite;
+    }
+
+    const haloSprite = makeRadialGlowSprite([
+      [0, `${spec.secondaryColor}44`],
+      [0.45, `${spec.primaryColor}24`],
+      [1, '#0000'],
+    ]);
+    const electricEdgeSprite = electric
+      ? makeRadialGlowSprite([
+          [0, '#ddf6ffe0'],
+          [0.33, '#52bfff75'],
+          [1, '#2e71ff00'],
+        ])
+      : null;
+
     function resize() {
       const surface = canvas!;
       const context = ctx!;
@@ -160,17 +192,12 @@ export const CelebrationFullscreenVfx = memo(function CelebrationFullscreenVfx({
     function drawShockwave(context: CanvasRenderingContext2D) {
       const radius = Math.hypot(width, height) / 2;
       context.save();
-      context.globalCompositeOperation = 'lighter';
+      context.globalCompositeOperation = isDarkTheme() ? 'lighter' : 'source-over';
       if (kind === 'full' && elapsed < IGNITION_MS * 0.65) {
         const flashP = elapsed / (IGNITION_MS * 0.65);
         const flashR = Math.max(40, radius * (0.28 + flashP * 0.45));
-        const halo = context.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, flashR);
-        halo.addColorStop(0, `${spec.secondaryColor}44`);
-        halo.addColorStop(0.45, `${spec.primaryColor}24`);
-        halo.addColorStop(1, '#0000');
-        context.globalAlpha = (1 - flashP) * 0.85;
-        context.fillStyle = halo;
-        context.fillRect(0, 0, width, height);
+        context.globalAlpha = (1 - flashP) * (isDarkTheme() ? 0.85 : 0.6);
+        context.drawImage(haloSprite, width / 2 - flashR, height / 2 - flashR, flashR * 2, flashR * 2);
       }
       const delays = kind === 'full' ? [0, 110, 220] : [0];
       for (const [idx, delay] of delays.entries()) {
@@ -287,14 +314,11 @@ export const CelebrationFullscreenVfx = memo(function CelebrationFullscreenVfx({
       context.strokeStyle = '#f1fdff';
       context.lineWidth = 1.4 * strength;
       context.stroke();
-      for (const [index, edge] of edges.entries()) {
-        const radius = 17 + 12 * (0.5 + 0.5 * Math.sin(t * 5 - index * 1.5));
-        const glow = context.createRadialGradient(edge.x, edge.y, 0, edge.x, edge.y, radius * 2);
-        glow.addColorStop(0, '#ddf6ffe0');
-        glow.addColorStop(0.33, '#52bfff75');
-        glow.addColorStop(1, '#2e71ff00');
-        context.fillStyle = glow;
-        context.fillRect(edge.x - radius * 2, edge.y - radius * 2, radius * 4, radius * 4);
+      if (electricEdgeSprite) {
+        for (const [index, edge] of edges.entries()) {
+          const radius = 17 + 12 * (0.5 + 0.5 * Math.sin(t * 5 - index * 1.5));
+          context.drawImage(electricEdgeSprite, edge.x - radius * 2, edge.y - radius * 2, radius * 4, radius * 4);
+        }
       }
       context.restore();
     }
@@ -320,7 +344,7 @@ export const CelebrationFullscreenVfx = memo(function CelebrationFullscreenVfx({
 
     function drawParticles(context: CanvasRenderingContext2D, dt: number) {
       context.save();
-      context.globalCompositeOperation = 'lighter';
+      context.globalCompositeOperation = isDarkTheme() ? 'lighter' : 'source-over';
       context.lineCap = 'round';
       const drag = Math.exp(-dt * 1.6);
       const P = particles;

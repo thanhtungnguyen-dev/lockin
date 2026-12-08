@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { initials, type FriendStanding, type RivalBadge } from '../lib/friends-leaderboard';
+import { AvatarFrameOverlay } from './ProfileLayers';
 
 const BADGE_ICONS: Record<RivalBadge, LucideIcon> = {
   boss: Skull,
@@ -33,11 +34,13 @@ const BADGE_ICONS: Record<RivalBadge, LucideIcon> = {
 export function RivalAvatar({
   friend,
   meAvatar,
+  meFrame,
   className,
   size = 16,
 }: {
   friend: FriendStanding;
   meAvatar?: string | null;
+  meFrame?: string;
   className: string;
   size?: number;
 }) {
@@ -52,6 +55,7 @@ export function RivalAvatar({
       ) : (
         initials(friend.name)
       )}
+      {friend.isMe && meFrame && <AvatarFrameOverlay frame={meFrame} />}
     </span>
   );
 }

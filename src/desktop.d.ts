@@ -143,6 +143,7 @@ export interface DesktopBridge {
         | 'music-toggle'
         | 'music-next'
         | 'music-prev'
+        | { action: 'music-sync-playing'; playing: boolean }
     ) => void
   ) => () => void;
   onMiniClockQuickNote?: (

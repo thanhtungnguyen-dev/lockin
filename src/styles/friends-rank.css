@@ -638,3 +638,67 @@
     animation: none;
   }
 }
+
+
+/* ---------- 3D Rank Slam Upgrades ---------- */
+.frk-board-inner {
+  transform-style: preserve-3d;
+}
+
+.frk-row[data-lifted='true'] .frk-card {
+  box-shadow:
+    0 28px 50px -12px rgba(0, 0, 0, 0.72),
+    0 0 28px -4px oklch(75% 0.16 285 / 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.frk-speed-streaks {
+  position: absolute;
+  inset: -14px -6px;
+  pointer-events: none;
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, transparent, oklch(82% 0.16 80 / 0.32) 45%, transparent) 4% 0 / 2px 100% no-repeat,
+    linear-gradient(180deg, transparent, oklch(82% 0.16 80 / 0.32) 45%, transparent) 96% 0 / 2px 100% no-repeat;
+  opacity: 0.75;
+}
+
+.frk-me-sheen.is-sweeping::before {
+  animation: frk-sheen 0.85s ease-out 1;
+}
+
+.frk-shock-outer {
+  position: absolute;
+  left: -14%;
+  right: -14%;
+  top: 50%;
+  height: 92px;
+  margin-top: -46px;
+  border-radius: 50%;
+  border: 1.5px solid oklch(85% 0.12 285 / 0.55);
+  pointer-events: none;
+  animation: frk-shock-expand 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+[data-tier='boss'] .frk-shock-outer {
+  border-color: rgba(255, 224, 138, 0.72);
+}
+
+@keyframes frk-shock-expand {
+  0% {
+    transform: scale(0.55, 0.65);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.22, 1.55);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frk-speed-streaks,
+  .frk-shock-outer {
+    display: none;
+    animation: none;
+  }
+}

@@ -208,7 +208,13 @@ export function sendYouTubeCommand(
   const win = iframe?.contentWindow;
   if (!win) return;
   try {
-    win.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*');
+    if (!activeYouTubeWindows.has(win)) {
+      postYouTubeHandshake(win);
+    }
+    win.postMessage(
+      JSON.stringify({ event: 'command', func, args: [], id: 1, channel: 'widget' }),
+      '*'
+    );
   } catch {
     // Ignore cross-origin postMessage errors if iframe is unloading
   }

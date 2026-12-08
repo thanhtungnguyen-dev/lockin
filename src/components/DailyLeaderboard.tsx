@@ -25,12 +25,13 @@ export interface DailyLeaderboardProps {
   myMinutes: number;
   myName?: string;
   myAvatar?: string | null;
+  myFrame?: string;
   still: boolean;
 }
 
 const EASE: [number, number, number, number] = [0.2, 0, 0, 1];
 
-export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still }: DailyLeaderboardProps) {
+export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, myFrame, still }: DailyLeaderboardProps) {
   const prefersReduced = useReducedMotion();
   const isStill = still || Boolean(prefersReduced);
   const en = language === 'en';
@@ -116,7 +117,7 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
                     <Crown size={18} strokeWidth={2.2} />
                   </span>
                 )}
-                <RivalAvatar friend={f} meAvatar={myAvatar} className="wlb-step-avatar" size={place === 1 ? 26 : 22} />
+                <RivalAvatar friend={f} meAvatar={myAvatar} meFrame={myFrame} className="wlb-step-avatar" size={place === 1 ? 26 : 22} />
                 <span className="wlb-step-name">
                   {f.name}
                   {f.isMe && f.name !== youLabel && <em>{youLabel}</em>}
@@ -150,7 +151,7 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
               transition={isStill ? { duration: 0 } : { duration: 0.3, ease: EASE, delay: 0.22 + i * 0.025 }}
             >
               <span className="wlb-rank">{place}</span>
-              <RivalAvatar friend={f} meAvatar={myAvatar} className="wlb-avatar" />
+              <RivalAvatar friend={f} meAvatar={myAvatar} meFrame={myFrame} className="wlb-avatar" />
               <span className="wlb-name">
                 {f.name}
                 {f.isMe && f.name !== youLabel && <em>{youLabel}</em>}

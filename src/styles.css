@@ -4611,8 +4611,18 @@ html.is-focus-immersive .camera-preview.is-room {
   background-color: var(--success);
 }
 
+.focus-sound-card {
+  position: relative;
+}
+
 .focus-yt-panel.is-hidden-tab {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(50%);
 }
 
 .focus-ambient-grid {
@@ -12002,4 +12012,16 @@ html[data-theme='dark'] .qr-retention-pill.is-at_risk {
   .exam-progress-fill {
     transition: none;
   }
+}
+
+.rank-up-card {
+  perspective: 900px;
+}
+
+.rank-up-recoil-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-style: preserve-3d;
 }

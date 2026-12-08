@@ -9,6 +9,12 @@ import { interleavedGradientNoise, simplex2 } from './noise';
 import { ParticlePool, type QualityLevel } from './vfx-engine';
 import type { MusicVfxMode } from '../types';
 
+function isDarkSurface(): boolean {
+  if (typeof document === 'undefined') return true;
+  return document.documentElement.dataset.theme === 'dark'
+    || document.documentElement.dataset.glassPreset === 'dark_glass';
+}
+
 export interface RenderInput {
   ctx: CanvasRenderingContext2D;
   width: number;
@@ -108,7 +114,8 @@ function createAurora(): MusicRenderer {
       if (!lctx) return 0;
       const g = lctx;
       g.clearRect(0, 0, w, h);
-      g.globalCompositeOperation = 'lighter';
+      const dark = isDarkSurface();
+      g.globalCompositeOperation = dark ? 'lighter' : 'source-over';
       breath = smoothAR(breath, frame.bass, input.dt, 80, 380);
       const scale = 1 + Math.min(0.03, breath * 0.03); // bass breathing 1-3%
       const lift = frame.lift;
@@ -179,9 +186,9 @@ function createSilk(): MusicRenderer {
   return {
     draw(input) {
       const { ctx, width, height, t, dt, frame, palette, quality, intensity, alpha } = input;
-      const a = alpha * frame.awake;
+      const a = alpha * frame.awake * (isDarkSurface() ? 1 : 0.78);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = isDarkSurface() ? 'lighter' : 'source-over';
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
@@ -327,9 +334,9 @@ function createBokeh(): MusicRenderer {
       }
       bloom = smoothAR(bloom, frame.pulse, dt, 30, 120);
       const active = Math.max(10, Math.round(N * quality.particleScale * Math.min(1, intensity + 0.2)));
-      const a = alpha * frame.awake;
+      const a = alpha * frame.awake * (isDarkSurface() ? 1 : 0.78);
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalCompositeOperation = isDarkSurface() ? 'lighter' : 'source-over';
       // Pool order is far -> near: draw in order so near discs sit on top.
       for (let i = 0; i < active; i++) {
         const depth = pool.size[i];

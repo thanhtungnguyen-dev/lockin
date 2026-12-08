@@ -190,7 +190,7 @@ export const MusicReactiveBg = memo(function MusicReactiveBg({
       width = rect.width;
       height = rect.height;
       const modeCap = softAmbientMode ? 0.75 : 1;
-      const dpr = Math.min(modeCap, capDpr(window.devicePixelRatio || 1, batterySaver ? 1 : dprCap));
+      const dpr = Math.min(1.5, modeCap, capDpr(window.devicePixelRatio || 1, Math.min(1.5, batterySaver ? 1 : dprCap)));
       canvas.width = Math.max(1, Math.ceil(width * dpr));
       canvas.height = Math.max(1, Math.ceil(height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

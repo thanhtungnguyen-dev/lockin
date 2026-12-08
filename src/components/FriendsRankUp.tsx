@@ -37,11 +37,11 @@ import { playCelebrate, playChime, playRankLift, playRankSlam } from '../lib/sou
 import type { AppLanguage } from '../types';
 import { RivalAvatar } from './RivalAvatar';
 
-type Phase = 'enter' | 'lift' | 'travel' | 'slam' | 'impact' | 'done';
+type Phase = 'enter' | 'lift' | 'travel' | 'hang' | 'slam' | 'impact' | 'done';
 
 const PRISM = ['#ff5e7e', '#ffb547', '#ffe66d', '#4be3a4', '#3fb8ff', '#a77bff', '#ffffff'];
 const GOLD = ['#fff4c2', '#ffe08a', '#ffc44d', '#ff9f43', '#ffffff', '#ffd166'];
-const SLAM_EASE: [number, number, number, number] = [0.7, 0, 1, 0.55];
+const SLAM_EASE: [number, number, number, number] = [0.78, 0, 1, 0.45];
 const SETTLE_SPRING: Transition = { type: 'spring', stiffness: 520, damping: 30, mass: 0.8 };
 
 export interface FriendsRankUpProps {
@@ -52,6 +52,8 @@ export interface FriendsRankUpProps {
   exam: boolean;
   /** Your account picture, if any. */
   meAvatar?: string | null;
+  /** Equipped Discord-style 3D avatar frame id, if any. */
+  meFrame?: string;
   onClose: () => void;
 }
 
@@ -61,7 +63,7 @@ function rand(seed: number) {
   return x - Math.floor(x);
 }
 
-function FriendsRankUpImpl({ open, change, language, tier, exam, meAvatar, onClose }: FriendsRankUpProps) {
+function FriendsRankUpImpl({ open, change, language, tier, exam, meAvatar, meFrame, onClose }: FriendsRankUpProps) {
   const reduced = Boolean(useReducedMotion());
   const gate = resolveEffectGate({ tier, exam, reducedMotion: reduced });
   const still = !gate.allowContinuousMotion || gate.scale < 0.5;
@@ -70,7 +72,7 @@ function FriendsRankUpImpl({ open, change, language, tier, exam, meAvatar, onClo
     <AnimatePresence>
       {show && change && (
         <Board key={`${change.from}-${change.to}`} change={change} language={language} still={still}
-          shake={gate.allowShake} particles={gate.allowParticles} scale={gate.scale} meAvatar={meAvatar} onClose={onClose} />
+          shake={gate.allowShake} particles={gate.allowParticles} scale={gate.scale} meAvatar={meAvatar} meFrame={meFrame} onClose={onClose} />
       )}
     </AnimatePresence>
   );
@@ -86,6 +88,7 @@ function Board({
   particles,
   scale,
   meAvatar,
+  meFrame,
   onClose,
 }: {
   change: RankChange;
@@ -95,6 +98,7 @@ function Board({
   particles: boolean;
   scale: number;
   meAvatar?: string | null;
+  meFrame?: string;
   onClose: () => void;
 }) {
   const en = language === 'en';
@@ -116,26 +120,30 @@ function Board({
   useEffect(() => {
     if (still) return;
     const at = (ms: number, fn: () => void) => window.setTimeout(fn, ms);
-    const lift = 950;
-    const travel = lift + 500;
-    const slam = travel + travelMs;
-    const impact = slam + 170;
+    const lift = 880;
+    const travel = lift + 460;
+    const hang = travel + travelMs;
+    const slam = hang + 110;
+    const impact = slam + 140;
     const timers = [
       at(lift, () => {
         setPhase('lift');
         playRankLift();
       }),
       at(travel, () => setPhase('travel')),
+      at(hang, () => setPhase('hang')),
       at(slam, () => setPhase('slam')),
       at(impact, () => {
         setPhase('impact');
         playRankSlam();
         if (shake) {
           void boardControls.start({
-            x: [0, -11 * scale, 9 * scale, -6 * scale, 4 * scale, -2 * scale, 0],
-            y: [0, 9 * scale, -5 * scale, 3 * scale, -1 * scale, 0],
-            rotate: [0, -0.7 * scale, 0.5 * scale, -0.25 * scale, 0],
-            transition: { duration: 0.52, ease: 'easeOut' },
+            x: [0, -10 * scale, 8 * scale, -5 * scale, 2 * scale, 0],
+            y: [0, 11 * scale, -5 * scale, 3 * scale, -1 * scale, 0],
+            rotateX: [0, -7.5 * scale, 3.8 * scale, -1.6 * scale, 0.5 * scale, 0],
+            rotateY: [0, 2.2 * scale, -1.4 * scale, 0.6 * scale, 0],
+            scale: [1, 0.962, 1.014, 0.996, 1],
+            transition: { duration: 0.54, ease: 'easeOut' },
           });
         }
       }),
@@ -189,10 +197,10 @@ function Board({
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const swapped = phase === 'travel' || phase === 'slam' || phase === 'impact' || phase === 'done';
+  const swapped = phase === 'travel' || phase === 'hang' || phase === 'slam' || phase === 'impact' || phase === 'done';
   const order = swapped ? change.after : change.before;
   const landed = phase === 'impact' || phase === 'done';
-  const lifted = phase === 'lift' || phase === 'travel';
+  const lifted = phase === 'lift' || phase === 'travel' || phase === 'hang';
   const slots = useMemo(() => withGaps(visiblePositions(change.total, change.from, change.to)), [change]);
   const passedIds = useMemo(() => new Set(change.passed.map((f) => f.id)), [change]);
   const beforeMinutes = useMemo(() => new Map(change.before.map((f) => [f.id, f.minutes])), [change]);
@@ -306,7 +314,9 @@ function Board({
                     key={f.id}
                     friend={f}
                     meAvatar={meAvatar}
+                    meFrame={meFrame}
                     knocked={passedIds.has(f.id)}
+                    knockIndex={change.passed.findIndex((p) => p.id === f.id)}
                     startMinutes={beforeMinutes.get(f.id) ?? f.minutes}
                     pos={pos}
                     en={en}
@@ -359,7 +369,9 @@ function Board({
 function Row({
   friend,
   meAvatar,
+  meFrame,
   knocked,
+  knockIndex,
   startMinutes,
   pos,
   en,
@@ -374,7 +386,9 @@ function Row({
 }: {
   friend: FriendStanding;
   meAvatar?: string | null;
+  meFrame?: string;
   knocked: boolean;
+  knockIndex: number;
   startMinutes: number;
   pos: number;
   en: boolean;
@@ -395,27 +409,27 @@ function Row({
   // Everyone's minutes tick up while the card travels; yours land on impact.
   const countNow = me ? landed : phase !== 'enter' && phase !== 'lift';
   const cardAnimate = !me && knocked && !still && phase === 'impact'
-    ? { y: [0, 6, -2, 0], rotate: [0, -1.4, 0.7, 0], scale: [1, 0.97, 1.01, 1] }
+    ? { y: [0, 8, -2.5, 0], rotate: [0, -1.6, 0.8, 0], scale: [1, 0.965, 1.012, 1] }
     : !me || still
-    ? { scale: 1, y: 0, rotateX: 0, rotateY: 0, scaleY: 1 }
+    ? { scale: 1, y: 0, z: 0, rotateX: 0, rotateY: 0, scaleY: 1 }
     : lifted
-      ? { scale: 1.12, y: -18, rotateX: -16, rotateY: 5, scaleY: 1 }
+      ? { scale: 1.15, y: phase === 'hang' ? -24 : -20, z: 65, rotateX: -14, rotateY: 4, scaleY: 1 }
       : phase === 'slam'
-        ? { scale: 1, y: 0, rotateX: 0, rotateY: 0, scaleY: 1 }
+        ? { scale: 1, y: 0, z: 0, rotateX: 0, rotateY: 0, scaleY: 1 }
         : phase === 'impact'
-          ? { scale: [1.04, 1], y: 0, rotateX: 0, rotateY: 0, scaleY: [0.9, 1.03, 1] }
-          : { scale: 1, y: 0, rotateX: 0, rotateY: 0, scaleY: 1 };
+          ? { scale: [1.05, 1], y: 0, z: 0, rotateX: 0, rotateY: 0, scaleY: [0.88, 1.035, 1] }
+          : { scale: 1, y: 0, z: 0, rotateX: 0, rotateY: 0, scaleY: 1 };
 
   const cardTransition: Transition = !me && knocked && phase === 'impact'
-    ? { duration: 0.46, ease: 'easeOut', delay: 0.03 }
+    ? { duration: 0.46, ease: 'easeOut', delay: 0.02 + Math.max(0, knockIndex) * 0.035 }
     : !me
     ? SETTLE_SPRING
     : lifted
-      ? { type: 'spring', stiffness: 280, damping: 15, mass: 0.9 }
+      ? { type: 'spring', stiffness: 300, damping: 16, mass: 0.85 }
       : phase === 'slam'
-        ? { duration: 0.17, ease: SLAM_EASE }
+        ? { duration: 0.14, ease: SLAM_EASE }
         : phase === 'impact'
-          ? { duration: 0.34, ease: [0.2, 0, 0, 1] }
+          ? { duration: 0.36, ease: [0.2, 0, 0, 1] }
           : SETTLE_SPRING;
 
   return (
@@ -428,6 +442,7 @@ function Row({
       aria-current={me ? 'true' : undefined}
     >
       {me && lifted && <span className="frk-ghost-slot" aria-hidden="true" />}
+      {me && lifted && !still && <span className="frk-speed-streaks" aria-hidden="true" />}
       <motion.div className="frk-card" animate={cardAnimate} transition={cardTransition}>
         <span className="frk-rank" aria-label={`${en ? 'Rank' : 'Hạng'} ${shown}`}>
           <AnimatePresence mode="popLayout" initial={false}>
@@ -443,7 +458,7 @@ function Row({
             </motion.span>
           </AnimatePresence>
         </span>
-        <RivalAvatar friend={friend} meAvatar={meAvatar} className="frk-avatar" size={15} />
+        <RivalAvatar friend={friend} meAvatar={meAvatar} meFrame={meFrame} className="frk-avatar" size={15} />
         <span className="frk-name">
           {friend.name}
           {me && friend.name !== (en ? 'You' : 'Bạn') && <em>{en ? 'You' : 'Bạn'}</em>}
@@ -452,9 +467,16 @@ function Row({
           <CountUp from={startMinutes} to={friend.minutes} run={countNow} still={still} en={en} />
         </span>
         {me && !still && phase === 'impact' && <span className="frk-impact-flash" aria-hidden="true" />}
-        {me && top10 && landed && <span className="frk-me-sheen" aria-hidden="true" />}
+        {me && (top10 || landed) && landed && (
+          <span className={`frk-me-sheen${phase === 'impact' && !still ? ' is-sweeping' : ''}`} aria-hidden="true" />
+        )}
       </motion.div>
-      {me && !still && phase === 'impact' && <span className="frk-shock" aria-hidden="true" />}
+      {me && !still && phase === 'impact' && (
+        <>
+          <span className="frk-shock" aria-hidden="true" />
+          <span className="frk-shock-outer" aria-hidden="true" />
+        </>
+      )}
       {me && particles && !still && phase === 'impact' && <Dust />}
     </motion.li>
   );

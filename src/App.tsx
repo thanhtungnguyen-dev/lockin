@@ -1373,7 +1373,9 @@ export function App() {
       window.clearInterval(poll);
     };
   }, [windowGuardShouldRun, state.settings.windowGuardKeywords, state.settings.sound, language, pushToast]);
-  const musicActionRef = useRef<((action: 'music-toggle' | 'music-next' | 'music-prev') => void) | null>(null);
+  const musicActionRef = useRef<
+    ((action: 'music-toggle' | 'music-next' | 'music-prev' | { action: 'music-sync-playing'; playing: boolean }) => void) | null
+  >(null);
   const miniPrefs = useMemo(() => resolveMiniClockPrefs(state.settings.miniClock), [state.settings.miniClock]);
   const miniAvatarSentRef = useRef<string | null | undefined>(undefined);
   const miniBgSentRef = useRef<string | null | undefined>(undefined);
@@ -1460,6 +1462,10 @@ export function App() {
       if (action === 'restore-fullscreen') {
         setFocusRoomOpen(true);
         reenterImmersiveRef.current();
+        return;
+      }
+      if (action && typeof action === 'object' && action.action === 'music-sync-playing') {
+        musicActionRef.current?.(action);
         return;
       }
       if (action === 'music-toggle' || action === 'music-next' || action === 'music-prev') {
@@ -2891,6 +2897,7 @@ export function App() {
         logoTooltip={appLogoState.tooltip}
         profileAvatar={state.settings.profileAvatar}
         profileName={state.settings.profileName}
+        equippedFrame={state.rewards?.equipped.frame}
         leisureRemainingMs={leisureRun ? Math.max(0, leisureRun.endsAt - now) : 0}
       />
 
@@ -3046,7 +3053,7 @@ export function App() {
                     <button className="btn" aria-pressed={rankSection==='board'} onClick={()=>setRankSection('board')}>{language==='en'?'Daily leaderboard':'Bảng xếp hạng ngày'}</button>
                   </nav>
                   {rankSection==='board'?<div className="wlb-scroll"><DailyLeaderboard language={language} myMinutes={dayFocusMin}
-                    myName={state.settings.profileName} myAvatar={state.settings.profileAvatar} still={quietMotion} /></div>:
+                    myName={state.settings.profileName} myAvatar={state.settings.profileAvatar} myFrame={state.rewards?.equipped.frame} still={quietMotion} /></div>:
                   rankSection==='shop'?<div className="collection-scroll"><CollectionStudio state={state} dispatch={dispatch} today={todayKey} streak={streak}
                     rank={s.rank.tiers[rankProgress.currentRank.id].title} still={quietMotion}
                     status={richStatus} /></div>:
@@ -3305,6 +3312,7 @@ export function App() {
             tier={effects.tier}
             exam={exam}
             meAvatar={state.settings.profileAvatar}
+            meFrame={state.rewards?.equipped.frame}
             onClose={closeFriendsRankUp}
           />
         </Suspense>

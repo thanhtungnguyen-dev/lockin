@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { getShop3dAssetUrl } from "../lib/shop-assets";
 
 /*
  * Collection artwork: avatar frames, profile effects, Mochi accessories and supplies.
@@ -51,9 +52,44 @@ const RingGlint = ({ r = 45.5, width = 1.3, opacity = 0.85 }: { r?: number; widt
 /* Avatar frames (100 x 100, avatar disc r~36 centred at 50,50)                                    */
 /* ============================================================================================== */
 
+export function AvatarFrameOverlay({
+  frame,
+  className = "",
+}: {
+  frame?: string;
+  className?: string;
+}) {
+  const src = getShop3dAssetUrl("frame", frame);
+  if (!src) return null;
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden="true"
+      decoding="async"
+      className={`avatar-frame-3d${className ? ` ${className}` : ""}`}
+    />
+  );
+}
+
 export function AvatarFrame({ frame }: { frame?: string }) {
   const uid = useUid();
   if (!frame) return null;
+  const webpSrc = getShop3dAssetUrl("frame", frame);
+  if (webpSrc) {
+    return (
+      <g pointerEvents="none" className={`avatar-frame af-${frame}`}>
+        <image
+          href={webpSrc}
+          x="-11"
+          y="-11"
+          width="122"
+          height="122"
+          preserveAspectRatio="xMidYMid meet"
+        />
+      </g>
+    );
+  }
   const id = (k: string) => `${uid}-${k}`;
   const url = (k: string) => `url(#${id(k)})`;
 
@@ -286,31 +322,42 @@ export function ProfileEffect({ effect }: { effect?: string }) {
   const url = (k: string) => `url(#${id(k)})`;
 
   if (effect === "meteor") {
-    const meteors = [
-      { x: 70, y: 70, len: 96, d: 0 },
-      { x: 150, y: 120, len: 120, d: 1.1 },
-      { x: 232, y: 64, len: 100, d: 0.5 },
-      { x: 300, y: 150, len: 110, d: 1.7 },
-      { x: 112, y: 196, len: 84, d: 2.3 },
-      { x: 250, y: 214, len: 92, d: 0.8 },
+    const farMeteors = [
+      { x: 96, y: 54, len: 68, d: 0.4 },
+      { x: 262, y: 88, len: 74, d: 1.5 },
+      { x: 184, y: 204, len: 62, d: 2.1 },
     ];
-    const stars = [[34, 30], [96, 40], [182, 22], [270, 34], [330, 70], [58, 150], [204, 176], [318, 214], [140, 230], [20, 210]];
+    const meteors = [
+      { x: 70, y: 70, len: 108, d: 0 },
+      { x: 156, y: 118, len: 132, d: 1.0 },
+      { x: 236, y: 60, len: 112, d: 0.45 },
+      { x: 304, y: 154, len: 118, d: 1.65 },
+      { x: 112, y: 196, len: 94, d: 2.25 },
+      { x: 254, y: 214, len: 100, d: 0.85 },
+    ];
+    const stars = [[34, 30], [96, 40], [182, 22], [270, 34], [330, 70], [58, 150], [204, 176], [318, 214], [140, 230], [20, 210], [126, 88], [292, 112]];
     return (
       <g className="passport-effect pe-meteor" pointerEvents="none">
         <defs>
-          <radialGradient id={id("aura")} cx="50%" cy="38%" r="62%">
-            <stop offset="0%" stopColor="#ffb36b" stopOpacity="0.2" />
+          <radialGradient id={id("aura")} cx="50%" cy="32%" r="68%">
+            <stop offset="0%" stopColor="#ffb36b" stopOpacity="0.24" />
+            <stop offset="55%" stopColor="#9c59d1" stopOpacity="0.10" />
             <stop offset="100%" stopColor="#ff7b54" stopOpacity="0" />
           </radialGradient>
           <linearGradient id={id("tail")} x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="12%" stopColor="#ffe7a6" />
-            <stop offset="45%" stopColor="#ff9a4a" stopOpacity="0.55" />
+            <stop offset="14%" stopColor="#ffe7a6" />
+            <stop offset="52%" stopColor="#ff9a4a" stopOpacity="0.48" />
             <stop offset="100%" stopColor="#ff5e7e" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id={id("tailFar")} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#ffe8c2" stopOpacity="0.7" />
+            <stop offset="55%" stopColor="#c084fc" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="#c084fc" stopOpacity="0" />
           </linearGradient>
           <radialGradient id={id("head")} cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="35%" stopColor="#fff1c4" stopOpacity="0.9" />
+            <stop offset="35%" stopColor="#fff1c4" stopOpacity="0.92" />
             <stop offset="100%" stopColor="#ffb347" stopOpacity="0" />
           </radialGradient>
         </defs>
@@ -322,16 +369,24 @@ export function ProfileEffect({ effect }: { effect?: string }) {
             style={{ animationDelay: `${(i % 5) * 0.45}s` }}
             d={`M${sx} ${sy - 2.6}L${sx + 0.7} ${sy - 0.7}L${sx + 2.6} ${sy}L${sx + 0.7} ${sy + 0.7}L${sx} ${sy + 2.6}L${sx - 0.7} ${sy + 0.7}L${sx - 2.6} ${sy}L${sx - 0.7} ${sy - 0.7}Z`}
             fill="#fff4d6"
-            opacity="0.85"
+            opacity={i % 2 === 0 ? "0.9" : "0.52"}
           />
+        ))}
+        {farMeteors.map((m, i) => (
+          <g key={`far-${i}`} transform={`translate(${m.x} ${m.y}) rotate(-45)`} opacity="0.55">
+            <g className="pe-streak" style={{ animationDelay: `${m.d}s` }}>
+              <path d={`M0 -1.4 L${m.len} -0.2 L${m.len} 0.2 L0 1.4 Z`} fill={url("tailFar")} />
+              <circle r="3.5" fill={url("head")} />
+            </g>
+          </g>
         ))}
         {meteors.map((m, i) => (
           <g key={i} transform={`translate(${m.x} ${m.y}) rotate(-45)`}>
             <g className="pe-streak" style={{ animationDelay: `${m.d}s` }}>
-              <path d={`M0 -2.6 L${m.len} -0.3 L${m.len} 0.3 L0 2.6 Z`} fill={url("tail")} />
-              <path d={`M0 -0.9 L${m.len * 0.6} -0.1 L${m.len * 0.6} 0.1 L0 0.9 Z`} fill="#ffffff" opacity="0.9" />
-              <circle r="7" fill={url("head")} />
-              <circle r="1.9" fill="#ffffff" />
+              <path d={`M0 -2.8 L${m.len} -0.3 L${m.len} 0.3 L0 2.8 Z`} fill={url("tail")} />
+              <path d={`M0 -1.0 L${m.len * 0.62} -0.1 L${m.len * 0.62} 0.1 L0 1.0 Z`} fill="#ffffff" opacity="0.92" />
+              <circle r="7.5" fill={url("head")} />
+              <circle r="2" fill="#ffffff" />
             </g>
           </g>
         ))}
@@ -341,41 +396,39 @@ export function ProfileEffect({ effect }: { effect?: string }) {
 
   if (effect === "storm") {
     const bolts = [
-      { x: 40, y: 12, s: 1.05, d: 0 },
-      { x: 128, y: 40, s: 0.85, d: 1.3 },
-      { x: 236, y: 16, s: 1.12, d: 0.6 },
-      { x: 312, y: 56, s: 0.9, d: 1.9 },
-      { x: 84, y: 140, s: 0.92, d: 2.4 },
-      { x: 270, y: 146, s: 1, d: 0.9 },
+      { x: 42, y: 10, s: 1.05, d: 0, main: "M16 0 7 15h8L4 38l19-21h-8L22 0Z", branch: "M11 22 2 28M17 12l8-5" },
+      { x: 142, y: 28, s: 0.88, d: 1.25, main: "M14 0 5 18h7L2 42l18-22h-8L20 0Z", branch: "M9 26 1 33" },
+      { x: 244, y: 14, s: 1.12, d: 0.6, main: "M16 0 6 19h8L3 46l22-25h-9L24 0Z", branch: "M12 29 3 36M20 14l8-6" },
+      { x: 308, y: 58, s: 0.9, d: 1.85, main: "M15 0 6 16h7L4 39l17-20h-8L21 0Z", branch: "M10 24 2 30" },
+      { x: 84, y: 138, s: 0.92, d: 2.35, main: "M15 0 5 17h8L3 41l19-21h-8L21 0Z", branch: "M11 25 3 32" },
     ];
-    const bolt = "M16 0 4 21h10L5 47l23-28H17L24 0Z";
     return (
       <g className="passport-effect pe-storm" pointerEvents="none" strokeLinejoin="round" strokeLinecap="round">
         <defs>
-          <radialGradient id={id("haze")} cx="50%" cy="30%" r="65%">
-            <stop offset="0%" stopColor="#6d7bff" stopOpacity="0.22" />
-            <stop offset="60%" stopColor="#3b2a8c" stopOpacity="0.08" />
+          <radialGradient id={id("haze")} cx="50%" cy="26%" r="68%">
+            <stop offset="0%" stopColor="#6d7bff" stopOpacity="0.26" />
+            <stop offset="55%" stopColor="#3b2a8c" stopOpacity="0.10" />
             <stop offset="100%" stopColor="#1b1446" stopOpacity="0" />
           </radialGradient>
           <radialGradient id={id("cloud")} cx="50%" cy="40%" r="50%">
-            <stop offset="0%" stopColor="#8fa0ff" stopOpacity="0.28" />
+            <stop offset="0%" stopColor="#a5b4fc" stopOpacity="0.32" />
             <stop offset="100%" stopColor="#8fa0ff" stopOpacity="0" />
           </radialGradient>
           <linearGradient id={id("core")} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#bfe8ff" />
+            <stop offset="100%" stopColor="#93e2ff" />
           </linearGradient>
         </defs>
         <rect width="360" height="250" fill={url("haze")} />
-        <ellipse cx="90" cy="6" rx="120" ry="34" fill={url("cloud")} />
-        <ellipse cx="270" cy="2" rx="130" ry="38" fill={url("cloud")} />
+        <ellipse cx="86" cy="8" rx="126" ry="38" fill={url("cloud")} />
+        <ellipse cx="268" cy="4" rx="136" ry="40" fill={url("cloud")} />
         {bolts.map((b, i) => (
           <g key={i} transform={`translate(${b.x} ${b.y}) scale(${b.s})`}>
             <g className="pe-bolt" style={{ animationDelay: `${b.d}s` }}>
-              <path d={bolt} fill="none" stroke="#5ab8ff" strokeOpacity="0.18" strokeWidth="6" />
-              <path d={bolt} fill="none" stroke="#9fdcff" strokeOpacity="0.8" strokeWidth="2.6" />
-              <path d={bolt} fill={url("core")} />
-              <path d="M10 30 2 36M20 12l7-4" stroke="#cfeeff" strokeOpacity="0.7" strokeWidth="1" fill="none" />
+              <path d={b.main} fill="none" stroke="#5ab8ff" strokeOpacity="0.22" strokeWidth="7" />
+              <path d={b.main} fill="none" stroke="#9fdcff" strokeOpacity="0.82" strokeWidth="2.4" />
+              <path d={b.main} fill={url("core")} />
+              <path d={b.branch} stroke="#cfeeff" strokeOpacity="0.72" strokeWidth="1.1" fill="none" />
             </g>
           </g>
         ))}
@@ -383,39 +436,42 @@ export function ProfileEffect({ effect }: { effect?: string }) {
     );
   }
 
-  // matrix
-  const cols = [16, 46, 80, 118, 156, 196, 236, 274, 312, 344];
+  // matrix (multi-depth emerald rain columns)
+  const cols = [16, 42, 72, 104, 138, 174, 210, 246, 282, 316, 344];
   return (
     <g className="passport-effect pe-matrix" pointerEvents="none">
       <defs>
         <linearGradient id={id("fade")} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#0b1f17" stopOpacity="0" />
-          <stop offset="100%" stopColor="#0b1f17" stopOpacity="0.35" />
+          <stop offset="0%" stopColor="#081c14" stopOpacity="0" />
+          <stop offset="100%" stopColor="#081c14" stopOpacity="0.38" />
         </linearGradient>
       </defs>
       {cols.map((x, ci) => {
-        const top = 6 + ((ci * 37) % 70);
-        const n = 6 + (ci % 4);
+        const isFar = ci % 2 === 1;
+        const top = 4 + ((ci * 31) % 64);
+        const n = isFar ? 5 + (ci % 3) : 6 + (ci % 4);
+        const w = isFar ? 3.8 : 5.4;
+        const stepY = isFar ? 9.5 : 11;
         return (
-          <g key={x} transform={`translate(${x} ${top})`}>
-            <g className="pe-rain" style={{ animationDelay: `${(ci % 5) * 0.38}s` }}>
+          <g key={x} transform={`translate(${x} ${top})`} opacity={isFar ? 0.56 : 0.94}>
+            <g className="pe-rain" style={{ animationDelay: `${(ci % 6) * 0.34}s` }}>
               {Array.from({ length: n }, (_, k) => {
                 const lead = k === n - 1;
-                const op = lead ? 1 : 0.12 + (k / n) * 0.62;
+                const op = lead ? 1 : 0.14 + (k / n) * 0.62;
                 return (
                   <rect
                     key={k}
-                    x={-2.6}
-                    y={k * 11}
-                    width={5.2}
-                    height={k % 3 === 0 ? 7.5 : 5.5}
+                    x={-w / 2}
+                    y={k * stepY}
+                    width={w}
+                    height={k % 3 === 0 ? 7.5 : 5.2}
                     rx={1.3}
                     fill={lead ? "#eafff4" : "#3ee6a0"}
                     opacity={op}
                   />
                 );
               })}
-              <circle cy={(n - 1) * 11 + 3} r="7" fill="#3ee6a0" opacity="0.18" />
+              <circle cy={(n - 1) * stepY + 3} r={isFar ? "5" : "7.5"} fill="#3ee6a0" opacity="0.22" />
             </g>
           </g>
         );
@@ -736,6 +792,18 @@ export function PetAccessory({
 
 export function SupplyIcon({ id: itemId }: { id: string }) {
   const uid = useUid();
+  const webpSrc = getShop3dAssetUrl("supply", itemId);
+  if (webpSrc) {
+    return (
+      <img
+        src={webpSrc}
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+        className="collect-3d-prop"
+      />
+    );
+  }
   const id = (k: string) => `${uid}-${k}`;
   const url = (k: string) => `url(#${id(k)})`;
   if (itemId === "freeze") {

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from 'motion/react';
 import { getStrings } from '../lib/i18n';
 import type { RankTier } from '../lib/rank';
 import { getRankVfxSpec } from '../lib/rank-vfx';
-import { MOTION_EASE, MOTION_SPRING, REWARD_SPRING, EASING, RANK_UP_TIMELINE } from '../motion';
+import { MOTION_EASE, MOTION_SPRING, EASING, RANK_UP_TIMELINE } from '../motion';
 import type { AppLanguage, PerformanceProfile, RankEffectIntensity } from '../types';
 import { RankBadge } from './RankBadge';
 import { RankVfxCanvas } from './RankVfxCanvas';
@@ -33,6 +33,7 @@ export function RankUpOverlay({
   const prefersReduced = Boolean(useReducedMotion());
   const s = getStrings(language);
   const instantMode = prefersReduced || intensity === 'off' || intensity === 'minimal';
+  const cardControls = useAnimationControls();
   const [stage, setStage] = useState<'gather' | 'burst' | 'settle'>(
     isPreview ? 'burst' : 'gather',
   );
@@ -41,8 +42,19 @@ export function RankUpOverlay({
     if (!open || instantMode) {
       return;
     }
+    const triggerCardRecoil = () => {
+      void cardControls.start({
+        rotateX: [0, -5.5, 2.8, -1.1, 0],
+        y: [0, 8, -3.5, 1.2, 0],
+        scale: [1, 0.975, 1.01, 1],
+        transition: { duration: 0.46, ease: 'easeOut' },
+      });
+    };
     if (isPreview) {
-      const t0 = window.setTimeout(() => setStage('burst'), 0);
+      const t0 = window.setTimeout(() => {
+        setStage('burst');
+        triggerCardRecoil();
+      }, 0);
       const t1 = window.setTimeout(() => setStage('settle'), 450);
       return () => {
         window.clearTimeout(t0);
@@ -50,14 +62,17 @@ export function RankUpOverlay({
       };
     }
     const t0 = window.setTimeout(() => setStage('gather'), 0);
-    const t1 = window.setTimeout(() => setStage('burst'), prefersReduced ? 120 : RANK_UP_TIMELINE.buildUp);
+    const t1 = window.setTimeout(() => {
+      setStage('burst');
+      triggerCardRecoil();
+    }, prefersReduced ? 120 : RANK_UP_TIMELINE.buildUp);
     const t2 = window.setTimeout(() => setStage('settle'), prefersReduced ? 240 : RANK_UP_TIMELINE.settle);
     return () => {
       window.clearTimeout(t0);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
     };
-  }, [open, instantMode, isPreview, prefersReduced]);
+  }, [open, instantMode, isPreview, prefersReduced, cardControls]);
 
   const activeStage = instantMode ? 'settle' : stage;
 
@@ -105,6 +120,7 @@ export function RankUpOverlay({
             }
             transition={prefersReduced ? { duration: 0.12 } : MOTION_SPRING}
           >
+            <motion.div className="rank-up-recoil-wrap" animate={cardControls}>
             <button
               type="button"
               className="icon-btn rank-up-close"
@@ -153,9 +169,15 @@ export function RankUpOverlay({
                 ) : (
                   <motion.div
                     key={`to-${toRank.id}`}
-                    initial={prefersReduced ? { opacity: 0 } : { scale: 0.65, opacity: 0 }}
-                    animate={{ scale: activeStage === 'burst' ? 1.08 : 1, opacity: 1 }}
-                    transition={prefersReduced ? { duration: 0.12 } : REWARD_SPRING}
+                    initial={prefersReduced ? { opacity: 0 } : { scale: 1.55, y: -28, rotateX: -24, opacity: 0 }}
+                    animate={
+                      prefersReduced
+                        ? { opacity: 1, scale: 1 }
+                        : activeStage === 'burst'
+                          ? { scale: [1.55, 0.92, 1.05, 1], y: 0, rotateX: [-24, 6, 0], opacity: 1 }
+                          : { scale: 1, y: 0, rotateX: 0, opacity: 1 }
+                    }
+                    transition={prefersReduced ? { duration: 0.12 } : { duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
                   >
                     <RankBadge
                       rankId={toRank.id}
@@ -196,6 +218,7 @@ export function RankUpOverlay({
             >
               {s.rank.celebrationDismissBtn}
             </button>
+            </motion.div>
           </motion.div>
         </motion.div>
       )}
