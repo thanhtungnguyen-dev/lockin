@@ -823,23 +823,80 @@ const CHEAP_ASR_SWAPS = new Set([
   'g|k', 'k|g', 'm|n', 'n|m', 'c|k', 'k|c', 'e|i', 'i|e', 'a|o', 'o|a',
 ]);
 
+let levPrev = new Float64Array(64);
+let levCurr = new Float64Array(64);
+
+function isCheapAsrSwap(ca: string, cb: string): boolean {
+  if (ca === 'o' || ca === 'u') return cb === 'u' || cb === 'o' || (ca === 'o' && cb === 'a');
+  if (ca === 'a') return cb === 'o';
+  if (ca === 'd' || ca === 't') return cb === 't' || cb === 'd';
+  if (ca === 'v' || ca === 'f') return cb === 'f' || cb === 'v';
+  if (ca === 'p' || ca === 'b') return cb === 'b' || cb === 'p';
+  if (ca === 'g' || ca === 'k') return cb === 'k' || cb === 'g' || (ca === 'k' && cb === 'c');
+  if (ca === 'c') return cb === 'k';
+  if (ca === 'm' || ca === 'n') return cb === 'n' || cb === 'm';
+  if (ca === 'e' || ca === 'i') return cb === 'i' || cb === 'e';
+  return CHEAP_ASR_SWAPS.has(`${ca}|${cb}`);
+}
+
 function weightedWordLevenshtein(a: string, b: string): number {
   const m = a.length;
   const n = b.length;
   if (m === 0) return n;
   if (n === 0) return m;
-  const dp: Float64Array[] = Array.from({ length: m + 1 }, () => new Float64Array(n + 1));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      const ca = a[i - 1];
-      const cb = b[j - 1];
-      const cost = ca === cb ? 0 : CHEAP_ASR_SWAPS.has(`${ca}|${cb}`) ? 0.35 : 1.0;
-      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
-    }
+  if (n + 1 > levPrev.length) {
+    const cap = n + 32;
+    levPrev = new Float64Array(cap);
+    levCurr = new Float64Array(cap);
   }
-  return dp[m][n];
+  for (let j = 0; j <= n; j++) levPrev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    levCurr[0] = i;
+    const ca = a[i - 1];
+    for (let j = 1; j <= n; j++) {
+      const cb = b[j - 1];
+      const cost = ca === cb ? 0 : isCheapAsrSwap(ca, cb) ? 0.35 : 1.0;
+      const ins = levCurr[j - 1] + 1;
+      const del = levPrev[j] + 1;
+      const sub = levPrev[j - 1] + cost;
+      levCurr[j] = del < ins ? (del < sub ? del : sub) : (ins < sub ? ins : sub);
+    }
+    const tmp = levPrev;
+    levPrev = levCurr;
+    levCurr = tmp;
+  }
+  return levPrev[n];
+}
+
+function toLooseAsrKey(phoneticKey: string): string {
+  return phoneticKey
+    .replace(/u/g, 'o')
+    .replace(/a/g, 'o')
+    .replace(/i/g, 'e')
+    .replace(/t/g, 'd')
+    .replace(/f/g, 'v')
+    .replace(/b/g, 'p')
+    .replace(/[ck]/g, 'g')
+    .replace(/n/g, 'm');
+}
+
+function viWordSimFast(
+  aStrip: string,
+  aKey: string,
+  bStrip: string,
+  bKey: string,
+  simCache: Map<string, number>
+): number {
+  if (!aStrip || !bStrip) return 0;
+  if (aStrip === bStrip) return 1.0;
+  if (aKey === bKey) return 0.92;
+  const cacheKey = `${aKey}|${bKey}`;
+  const cached = simCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const dist = weightedWordLevenshtein(aKey, bKey);
+  const sim = Math.max(0, 1 - dist / Math.max(aKey.length, bKey.length));
+  simCache.set(cacheKey, sim);
+  return sim;
 }
 
 /** Vietnamese/English phonetic word similarity handling singing ASR confusions (đón/đốn, bốt/buốt, đôi/tôi). */
@@ -855,34 +912,84 @@ export function viWordSim(asrRaw: string, offRaw: string): number {
   return Math.max(0, 1 - dist / Math.max(pa.length, pb.length));
 }
 
-function scoreWordStreamSpan(asrWords: readonly string[], offWords: readonly string[]): { score: number; matchedWords: number } {
-  const m = asrWords.length;
-  const n = offWords.length;
-  const dp: Float64Array[] = Array.from({ length: m + 1 }, () => new Float64Array(n + 1));
-  const hit: Int16Array[] = Array.from({ length: m + 1 }, () => new Int16Array(n + 1));
+let wsDpPrev = new Float64Array(40);
+let wsDpCurr = new Float64Array(40);
+let wsHitPrev = new Int16Array(40);
+let wsHitCurr = new Int16Array(40);
+
+function ensureWsRows(cols: number) {
+  if (cols <= wsDpPrev.length) return;
+  const cap = cols + 16;
+  wsDpPrev = new Float64Array(cap);
+  wsDpCurr = new Float64Array(cap);
+  wsHitPrev = new Int16Array(cap);
+  wsHitCurr = new Int16Array(cap);
+}
+
+function scoreWordStreamBestLen(
+  asrStrip: readonly string[],
+  asrKey: readonly string[],
+  offStrip: readonly string[],
+  offKey: readonly string[],
+  start: number,
+  minLen: number,
+  maxLen: number,
+  minWordHits: number,
+  simCache: Map<string, number>
+): { len: number; score: number; matchedWords: number } | null {
+  const m = asrStrip.length;
+  const avail = offStrip.length - start;
+  const maxN = Math.min(maxLen, avail);
+  if (maxN < minLen) return null;
+
+  ensureWsRows(maxN + 1);
+  wsDpPrev.fill(0, 0, maxN + 1);
+  wsHitPrev.fill(0, 0, maxN + 1);
+
   for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      const sim = viWordSim(asrWords[i - 1], offWords[j - 1]);
-      const matchScore = dp[i - 1][j - 1] + sim;
-      const matchHit = hit[i - 1][j - 1] + (sim >= 0.62 ? 1 : 0);
-      let best = dp[i - 1][j];
-      let bestHit = hit[i - 1][j];
-      if (dp[i][j - 1] > best) {
-        best = dp[i][j - 1];
-        bestHit = hit[i][j - 1];
+    const aS = asrStrip[i - 1];
+    const aK = asrKey[i - 1];
+    wsDpCurr[0] = 0;
+    wsHitCurr[0] = 0;
+    for (let j = 1; j <= maxN; j++) {
+      const sim = viWordSimFast(aS, aK, offStrip[start + j - 1], offKey[start + j - 1], simCache);
+      const matchScore = wsDpPrev[j - 1] + sim;
+      const matchHit = wsHitPrev[j - 1] + (sim >= 0.62 ? 1 : 0);
+      let best = wsDpPrev[j];
+      let bestHit = wsHitPrev[j];
+      if (wsDpCurr[j - 1] > best) {
+        best = wsDpCurr[j - 1];
+        bestHit = wsHitCurr[j - 1];
       }
       if (matchScore > best) {
         best = matchScore;
         bestHit = matchHit;
       }
-      dp[i][j] = best;
-      hit[i][j] = bestHit;
+      wsDpCurr[j] = best;
+      wsHitCurr[j] = bestHit;
+    }
+    const tmpD = wsDpPrev;
+    wsDpPrev = wsDpCurr;
+    wsDpCurr = tmpD;
+    const tmpH = wsHitPrev;
+    wsHitPrev = wsHitCurr;
+    wsHitCurr = tmpH;
+  }
+
+  let bestLen = -1;
+  let bestScore = -1;
+  let bestHits = 0;
+  for (let len = minLen; len <= maxN; len++) {
+    const hits = wsHitPrev[len];
+    if (hits < minWordHits) continue;
+    const score = wsDpPrev[len] / Math.max(m, len);
+    if (score > bestScore) {
+      bestLen = len;
+      bestScore = score;
+      bestHits = hits;
     }
   }
-  return {
-    score: dp[m][n] / Math.max(m, n),
-    matchedWords: hit[m][n],
-  };
+  return bestLen > 0 ? { len: bestLen, score: bestScore, matchedWords: bestHits } : null;
 }
 
 function tokenizeOfficialLyricsStream(rawText: string): string[] {
@@ -913,8 +1020,8 @@ export function repairAutoCaptionsWithWordStream(
   asrLines: ReadonlyArray<LyricLine>,
   officialRawText: string
 ): WordStreamRepairReport {
-  const offTokens = tokenizeOfficialLyricsStream(officialRawText);
-  if (asrLines.length === 0 || offTokens.length < 8) {
+  const rawTokens = tokenizeOfficialLyricsStream(officialRawText);
+  if (asrLines.length === 0 || asrLines.length > 260 || rawTokens.length < 8) {
     return {
       accepted: false,
       lines: asrLines.map((l) => ({ ...l })),
@@ -924,7 +1031,33 @@ export function repairAutoCaptionsWithWordStream(
     };
   }
 
+  const offTokens = rawTokens.length > 1500 ? rawTokens.slice(0, 1500) : rawTokens;
+  const offCount = offTokens.length;
+  const offStrip = new Array<string>(offCount);
+  const offKey = new Array<string>(offCount);
+  const looseIndex = new Map<string, number[]>();
+
+  for (let i = 0; i < offCount; i++) {
+    const s = stripWordForPhonetics(offTokens[i]);
+    const k = viPhoneticWordKey(s);
+    const l = toLooseAsrKey(k);
+    offStrip[i] = s;
+    offKey[i] = k;
+    if (l.length > 0) {
+      let bucket = looseIndex.get(l);
+      if (!bucket) {
+        bucket = [];
+        looseIndex.set(l, bucket);
+      }
+      bucket.push(i);
+    }
+  }
+
+  const voteCounts = new Uint16Array(offCount);
+  const simCache = new Map<string, number>();
+
   let cursor = 0;
+  let eligibleSeen = 0;
   let matchedCount = 0;
   let scoreSum = 0;
   const out: LyricLine[] = [];
@@ -937,6 +1070,28 @@ export function repairAutoCaptionsWithWordStream(
       continue;
     }
 
+    eligibleSeen += 1;
+    if (eligibleSeen >= 20 && matchedCount === 0) {
+      return {
+        accepted: false,
+        lines: asrLines.map((l) => ({ ...l })),
+        matchedCount: 0,
+        matchRate: 0,
+        avgScore: 0,
+      };
+    }
+
+    const asrStrip = new Array<string>(m);
+    const asrKey = new Array<string>(m);
+    const asrLoose = new Array<string>(m);
+    for (let i = 0; i < m; i++) {
+      const s = stripWordForPhonetics(asrWords[i]);
+      const k = viPhoneticWordKey(s);
+      asrStrip[i] = s;
+      asrKey[i] = k;
+      asrLoose[i] = toLooseAsrKey(k);
+    }
+
     const minLen = Math.max(2, m - (m >= 7 ? 2 : 1));
     const maxLen = m + (m >= 7 ? 2 : 1);
     const threshold = m <= 3 ? 0.74 : 0.66;
@@ -945,28 +1100,62 @@ export function repairAutoCaptionsWithWordStream(
     const holder: { best: { start: number; len: number; score: number; rank: number } | null } = {
       best: null,
     };
-    const searchRange = (fromStart: number, toStart: number) => {
-      for (let start = fromStart; start <= toStart; start++) {
-        for (let len = minLen; len <= maxLen; len++) {
-          if (start + len > offTokens.length) break;
-          const span = offTokens.slice(start, start + len);
-          const { score, matchedWords } = scoreWordStreamSpan(asrWords, span);
-          if (matchedWords < minWordHits) continue;
-          const proxBonus = Math.abs(start - cursor) <= 3 ? 0.03 : 0;
-          const rank = score + proxBonus;
-          if (!holder.best || rank > holder.best.rank) {
-            holder.best = { start, len, score, rank };
-          }
-        }
+    const evalStart = (start: number) => {
+      const res = scoreWordStreamBestLen(
+        asrStrip,
+        asrKey,
+        offStrip,
+        offKey,
+        start,
+        minLen,
+        maxLen,
+        minWordHits,
+        simCache
+      );
+      if (!res) return;
+      const proxBonus = Math.abs(start - cursor) <= 3 ? 0.03 : 0;
+      const rank = res.score + proxBonus;
+      if (!holder.best || rank > holder.best.rank) {
+        holder.best = { start, len: res.len, score: res.score, rank };
       }
     };
 
     const winStart = Math.max(0, cursor - 3);
-    const winEnd = Math.min(offTokens.length - 2, cursor + 28);
-    if (winStart <= winEnd) searchRange(winStart, winEnd);
+    const winEnd = Math.min(offCount - 2, cursor + 28);
+    for (let start = winStart; start <= winEnd; start++) {
+      evalStart(start);
+    }
 
     if (!holder.best || holder.best.score < 0.72) {
-      searchRange(0, offTokens.length - 2);
+      const touched: number[] = [];
+      for (let i = 0; i < m; i++) {
+        const positions = looseIndex.get(asrLoose[i]);
+        if (!positions) continue;
+        for (let p = 0; p < positions.length; p++) {
+          const base: number = positions[p] - i;
+          for (let d = -1; d <= 1; d++) {
+            const s = base + d;
+            if (s < 0 || s > offCount - 2) continue;
+            if (voteCounts[s] === 0) touched.push(s);
+            voteCounts[s] += 1;
+          }
+        }
+      }
+      const minVotes = m <= 3 ? 1 : 2;
+      if (touched.length > 0) {
+        touched.sort((a, b) => voteCounts[b] - voteCounts[a]);
+        let checked = 0;
+        for (let idx = 0; idx < touched.length && checked < 18; idx++) {
+          const s = touched[idx];
+          if (voteCounts[s] < minVotes) break;
+          if (s >= winStart && s <= winEnd) continue;
+          evalStart(s);
+          checked += 1;
+        }
+        for (let idx = 0; idx < touched.length; idx++) {
+          voteCounts[touched[idx]] = 0;
+        }
+      }
     }
 
     const bestMatch = holder.best;
@@ -981,7 +1170,7 @@ export function repairAutoCaptionsWithWordStream(
     }
   }
 
-  const eligible = asrLines.filter((l) => l.text.split(/\s+/).filter(Boolean).length >= 2).length;
+  const eligible = eligibleSeen;
   const matchRate = eligible > 0 ? matchedCount / eligible : 0;
   const avgScore = matchedCount > 0 ? scoreSum / matchedCount : 0;
   const accepted = matchedCount >= 4 && (matchRate >= 0.25 || matchedCount >= 8) && avgScore >= 0.70;
@@ -1720,6 +1909,13 @@ export interface ChapterRepairResult {
   artist: string;
 }
 
+const yieldToUiThread = (): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+
+const inFlightLyricsMap = new Map<string, Promise<LyricsResult>>();
+
 const chapterRepairCache = new Map<string, ChapterRepairResult>();
 
 /** Fetches official lyrics for a compilation chapter and repairs its Auto-CC lines via Word-Stream while keeping exact video timestamps. */
@@ -1784,12 +1980,16 @@ export async function repairChapterCaptionsWithOfficialLyrics(
 
   let best: { report: WordStreamRepairReport; track: string; artist: string } | null = null;
   for (const cand of textCandidates) {
+    await yieldToUiThread();
     const report = repairAutoCaptionsWithWordStream(chapterAsrLines, cand.text);
     if (
       report.accepted &&
       (!best || report.matchedCount * report.avgScore > best.report.matchedCount * best.report.avgScore)
     ) {
       best = { report, track: cand.track, artist: cand.artist };
+      if (report.matchRate >= 0.55 && report.avgScore >= 0.8 && report.matchedCount >= 8) {
+        break;
+      }
     }
   }
 
@@ -1855,6 +2055,13 @@ export async function fetchLyricsForTrack(
     memoryMissCache.set(missKey, fallback);
     return fallback;
   }
+
+  const inFlightKey = `${safeId}::${rawTitle.trim()}`;
+  const existingInFlight = inFlightLyricsMap.get(inFlightKey);
+  if (existingInFlight) return existingInFlight;
+
+  const work = (async (): Promise<LyricsResult> => {
+    try {
 
   const baseId = safeId.includes('#ch:') ? safeId.split('#ch:')[0] : safeId;
   const searchCandidates = buildLyricsSearchCandidates(rawTitle, channelAuthor);
@@ -2031,12 +2238,16 @@ export async function fetchLyricsForTrack(
 
     let bestStream: { report: WordStreamRepairReport; track: string; artist: string } | null = null;
     for (const cand of candList) {
+      await yieldToUiThread();
       const report = repairAutoCaptionsWithWordStream(ytCaptions.lines, cand.text);
       if (
         report.accepted &&
         (!bestStream || report.matchedCount * report.avgScore > bestStream.report.matchedCount * bestStream.report.avgScore)
       ) {
         bestStream = { report, track: cand.track, artist: cand.artist };
+        if (report.matchRate >= 0.55 && report.avgScore >= 0.8 && report.matchedCount >= 8) {
+          break;
+        }
       }
     }
 
@@ -2175,4 +2386,11 @@ export async function fetchLyricsForTrack(
   // Stage 4: Honest instrumental fallback (session memory only, NEVER localStorage)
   memoryMissCache.set(missKey, fallback);
   return fallback;
+    } finally {
+      inFlightLyricsMap.delete(inFlightKey);
+    }
+  })();
+
+  inFlightLyricsMap.set(inFlightKey, work);
+  return work;
 }

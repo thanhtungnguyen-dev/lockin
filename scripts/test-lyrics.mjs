@@ -715,4 +715,24 @@ await test('v1.2.8: stripCaptionNoise removes [ca hát] & Vietnamese ASR sound-e
   assert.equal(stripCaptionNoise('Đừng khóc nữa em ơi'), 'Đừng khóc nữa em ơi');
 });
 
+await test('v1.2.8: Word-Stream repair completes 6 mismatched candidates (<600ms) with UI yielding & in-flight dedup', () => {
+  const asr = Array.from({ length: 80 }, (_, i) => ({
+    timeSec: i * 3,
+    text: 'giot suong am tham giang may ret doi vai gay',
+  }));
+  const off = Array.from({ length: 350 }, (_, i) => `tuyet roi trang xoa pho dem mua dong lanh gia ${i}`).join(' ');
+  const t0 = performance.now();
+  for (let k = 0; k < 6; k++) {
+    const res = repairAutoCaptionsWithWordStream(asr, off);
+    assert.equal(res.accepted, false);
+  }
+  const elapsedMs = performance.now() - t0;
+  assert.ok(elapsedMs < 600, `expected < 600ms for 6 wrong candidates, got ${elapsedMs.toFixed(1)}ms`);
+
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const lyricsSrc = fs.readFileSync(path.join(root, 'src', 'lib', 'lyrics.ts'), 'utf8');
+  assert.ok(lyricsSrc.includes('yieldToUiThread'), 'expected yieldToUiThread in lyrics.ts');
+  assert.ok(lyricsSrc.includes('inFlightLyricsMap'), 'expected inFlightLyricsMap deduplication in lyrics.ts');
+});
+
 console.log(`\nAll ${passed} lyrics engine tests passed.`);
