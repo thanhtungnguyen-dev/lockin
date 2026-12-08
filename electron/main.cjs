@@ -1543,6 +1543,14 @@ app.whenReady().then(async () => {
         const player = document.getElementById('movie_player');
         const adEl = document.querySelector('.html5-video-player.ad-showing');
         const vd = typeof player?.getVideoData === 'function' ? player.getVideoData() : null;
+        const capSegs = Array.from(document.querySelectorAll('.ytp-caption-segment'));
+        const liveCaption = capSegs
+          .map((s) => (s.textContent || '').trim())
+          .filter(Boolean)
+          .join(' ')
+          .replace(/\\s+/g, ' ')
+          .trim()
+          .slice(0, 180);
         return {
           currentTime: Number.isFinite(v.currentTime) ? v.currentTime : 0,
           duration: Number.isFinite(v.duration) ? v.duration : 0,
@@ -1553,6 +1561,7 @@ app.whenReady().then(async () => {
           videoId: typeof vd?.video_id === 'string' ? vd.video_id : '',
           title: typeof vd?.title === 'string' ? vd.title : '',
           author: typeof vd?.author === 'string' ? vd.author : '',
+          liveCaption,
         };
       })()`);
       return res && typeof res === 'object' ? res : null;
@@ -1684,16 +1693,62 @@ app.whenReady().then(async () => {
     let m;
     while ((m = pRe.exec(xmlText)) !== null) {
       const attrs = m[1] || '';
+      if (/\ba="1"/.test(attrs)) continue;
       const tMatch = attrs.match(/\bt="(\d+(?:\.\d+)?)"/);
       if (!tMatch) continue;
+      const pStartMs = Number(tMatch[1]);
       const dMatch = attrs.match(/\bd="(\d+(?:\.\d+)?)"/);
-      const timeSec = Math.max(0, Number((Number(tMatch[1]) / 1000).toFixed(3)));
-      const durSec = dMatch ? Math.max(0.2, Number(dMatch[1]) / 1000) : 1.5;
-      const text = decodeXmlEntities((m[2] || '').replace(/<[^>]+>/g, ' '))
+      const pDurSec = dMatch ? Math.max(0.2, Number(dMatch[1]) / 1000) : 1.5;
+      const inner = m[2] || '';
+
+      // Split long or paused ASR lines using exact word-level <s t="offsetMs"> timestamps
+      const sRe = /<s\b([^>]*)>([\s\S]*?)<\/s>/gi;
+      const spans = [];
+      let sm;
+      while ((sm = sRe.exec(inner)) !== null) {
+        const offMatch = (sm[1] || '').match(/\bt="(\d+(?:\.\d+)?)"/);
+        const offMs = offMatch ? Number(offMatch[1]) : 0;
+        const word = decodeXmlEntities((sm[2] || '').replace(/<[^>]+>/g, ''))
+          .replace(/\r?\n+/g, ' ')
+          .trim();
+        if (word) spans.push({ offsetMs: offMs, word });
+      }
+
+      if (isAsr && spans.length >= 2) {
+        let chunkWords = [];
+        let chunkStartMs = pStartMs + spans[0].offsetMs;
+        let prevWordOffsetMs = spans[0].offsetMs;
+        for (const sp of spans) {
+          const curLen = chunkWords.join(' ').length;
+          const wordGapMs = sp.offsetMs - prevWordOffsetMs;
+          if (chunkWords.length > 0 && (curLen + 1 + sp.word.length > 64 || wordGapMs > 1800)) {
+            rawEvents.push({
+              timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))),
+              durSec: Math.max(0.4, (sp.offsetMs - (chunkStartMs - pStartMs)) / 1000),
+              text: chunkWords.join(' ').replace(/\s+/g, ' ').trim(),
+            });
+            chunkWords = [];
+            chunkStartMs = pStartMs + sp.offsetMs;
+          }
+          chunkWords.push(sp.word);
+          prevWordOffsetMs = sp.offsetMs;
+        }
+        if (chunkWords.length > 0) {
+          rawEvents.push({
+            timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))),
+            durSec: Math.max(0.4, pDurSec - (chunkStartMs - pStartMs) / 1000),
+            text: chunkWords.join(' ').replace(/\s+/g, ' ').trim(),
+          });
+        }
+        continue;
+      }
+
+      const timeSec = Math.max(0, Number((pStartMs / 1000).toFixed(3)));
+      const text = decodeXmlEntities(inner.replace(/<[^>]+>/g, ' '))
         .replace(/\r?\n+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
-      if (text) rawEvents.push({ timeSec, durSec, text });
+      if (text) rawEvents.push({ timeSec, durSec: pDurSec, text });
     }
     if (rawEvents.length === 0) {
       const tRe = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
@@ -1712,31 +1767,14 @@ app.whenReady().then(async () => {
       }
     }
     const lines = [];
-    let prevEndSec = -1;
     for (const ev of rawEvents) {
       if (YT_CAPTION_NOISE_RE.test(ev.text)) continue;
-      const endSec = ev.timeSec + ev.durSec;
       const cleanText = ev.text.slice(0, 160);
       const prev = lines[lines.length - 1];
       if (prev && prev.text === cleanText && ev.timeSec - prev.timeSec < 0.8) {
-        prevEndSec = Math.max(prevEndSec, endSec);
         continue;
       }
-      const gapFromPrevEnd = prevEndSec >= 0 ? ev.timeSec - prevEndSec : 99;
-      const gapFromPrevStart = prev ? ev.timeSec - prev.timeSec : 99;
-      const shouldMergeAsr =
-        isAsr &&
-        prev &&
-        prev.text.length + 1 + cleanText.length <= 68 &&
-        !/[.!?…]$/.test(prev.text) &&
-        (gapFromPrevStart < 0.45 || (prev.text.length < 24 && gapFromPrevEnd <= 0.35));
-      if (shouldMergeAsr) {
-        prev.text = `${prev.text} ${cleanText}`.replace(/\s+/g, ' ').trim();
-        prevEndSec = Math.max(prevEndSec, endSec);
-      } else {
-        lines.push({ timeSec: ev.timeSec, text: cleanText });
-        prevEndSec = endSec;
-      }
+      lines.push({ timeSec: ev.timeSec, text: cleanText });
     }
     return lines;
   }
@@ -1829,7 +1867,7 @@ app.whenReady().then(async () => {
             break;
           }
         }
-        return (isManual ? 0 : 100) + langRank * 10 + idx * 0.001;
+        return langRank * 40 + (isManual ? 0 : 15) + idx * 0.001;
       };
       candidates.sort((a, b) => scoreCandidate(a) - scoreCandidate(b));
 
@@ -1862,7 +1900,6 @@ app.whenReady().then(async () => {
             continue;
           }
           const events = Array.isArray(capJson?.events) ? capJson.events : [];
-          let prevEndSec = -1;
 
           for (const ev of events) {
             if (!ev || typeof ev.tStartMs !== 'number' || !Array.isArray(ev.segs)) continue;
@@ -1873,35 +1910,40 @@ app.whenReady().then(async () => {
               .replace(/\s+/g, ' ')
               .trim();
             if (!rawText || YT_CAPTION_NOISE_RE.test(rawText)) continue;
-            const timeSec = Math.max(0, Number((ev.tStartMs / 1000).toFixed(3)));
-            const durSec =
-              typeof ev.dDurationMs === 'number' && Number.isFinite(ev.dDurationMs) && ev.dDurationMs > 0
-                ? ev.dDurationMs / 1000
-                : 1.5;
-            const endSec = timeSec + durSec;
-            const cleanText = rawText.slice(0, 160);
-            const prev = lines[lines.length - 1];
-            if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) {
-              prevEndSec = Math.max(prevEndSec, endSec);
+
+            if (isAsr && ev.segs.length >= 2 && rawText.length > 64) {
+              let chunk = [];
+              let chunkStartMs = ev.tStartMs + (typeof ev.segs[0]?.tOffsetMs === 'number' ? ev.segs[0].tOffsetMs : 0);
+              for (const seg of ev.segs) {
+                const w = seg && typeof seg.utf8 === 'string' ? seg.utf8.replace(/\r?\n+/g, ' ').trim() : '';
+                if (!w) continue;
+                const offMs = typeof seg.tOffsetMs === 'number' ? seg.tOffsetMs : 0;
+                if (chunk.length > 0 && chunk.join(' ').length + 1 + w.length > 64) {
+                  const txt = chunk.join(' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+                  if (txt && !YT_CAPTION_NOISE_RE.test(txt)) {
+                    lines.push({ timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))), text: txt });
+                  }
+                  chunk = [];
+                  chunkStartMs = ev.tStartMs + offMs;
+                }
+                chunk.push(w);
+              }
+              if (chunk.length > 0) {
+                const txt = chunk.join(' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+                if (txt && !YT_CAPTION_NOISE_RE.test(txt)) {
+                  lines.push({ timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))), text: txt });
+                }
+              }
               continue;
             }
 
-            const gapFromPrevEnd = prevEndSec >= 0 ? timeSec - prevEndSec : 99;
-            const gapFromPrevStart = prev ? timeSec - prev.timeSec : 99;
-            const shouldMergeAsr =
-              isAsr &&
-              prev &&
-              prev.text.length + 1 + cleanText.length <= 68 &&
-              !/[.!?…]$/.test(prev.text) &&
-              (gapFromPrevStart < 0.45 || (prev.text.length < 24 && gapFromPrevEnd <= 0.35));
-
-            if (shouldMergeAsr) {
-              prev.text = `${prev.text} ${cleanText}`.replace(/\s+/g, ' ').trim();
-              prevEndSec = Math.max(prevEndSec, endSec);
-            } else {
-              lines.push({ timeSec, text: cleanText });
-              prevEndSec = endSec;
+            const timeSec = Math.max(0, Number((ev.tStartMs / 1000).toFixed(3)));
+            const cleanText = rawText.slice(0, 160);
+            const prev = lines[lines.length - 1];
+            if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) {
+              continue;
             }
+            lines.push({ timeSec, text: cleanText });
           }
         } else {
           continue;

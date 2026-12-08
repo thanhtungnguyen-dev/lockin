@@ -11,6 +11,7 @@ export interface DynamicIslandMusicState {
   lyricMode: 'synced' | 'paced' | 'instrumental';
   chapterStartSec?: number;
   chapterTrackKey?: string;
+  liveCaptionActive?: boolean;
 }
 
 export interface YouTubePlaybackState {
@@ -108,6 +109,12 @@ export function getPlaybackTelemetrySnapshot(): PlaybackTelemetrySnapshot {
   return { ...telemetrySnapshot };
 }
 
+let lastDirectTelemetryAtMs = 0;
+
+export function hasDirectVideoTelemetry(nowMs = Date.now()): boolean {
+  return lastDirectTelemetryAtMs > 0 && nowMs - lastDirectTelemetryAtMs <= 2500;
+}
+
 export function resetPlaybackTelemetry(videoId = '', playing = false, nowMs = Date.now()): void {
   telemetrySnapshot = {
     videoId: videoId.trim(),
@@ -142,6 +149,7 @@ export function updateDirectVideoTelemetry(
     !sample.paused &&
     !sample.adShowing &&
     (sample.readyState === undefined || sample.readyState >= 2);
+  lastDirectTelemetryAtMs = nowMs;
   telemetrySnapshot = {
     videoId: nextId,
     playing,
@@ -198,6 +206,10 @@ export function syncPlaybackTelemetryState(
 }
 
 function recordTelemetryUpdate(update: YouTubeMessageUpdate, nowMs = Date.now()): void {
+  // When Electron is directly polling <video>, never let slower postMessage ticks overwrite clock/playing
+  if (hasDirectVideoTelemetry(nowMs)) {
+    return;
+  }
   const currentExtrapolated = extrapolatePlaybackTime(
     telemetrySnapshot.currentTime,
     telemetrySnapshot.updatedAtMs,

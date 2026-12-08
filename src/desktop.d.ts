@@ -147,6 +147,7 @@ export interface DesktopBridge {
     videoId: string;
     title: string;
     author: string;
+    liveCaption?: string;
   } | null>;
   fetchYoutubeChapters?: (videoId: string) => Promise<{
     chapters: Array<{ startSec: number; endSec: number; title: string }>;

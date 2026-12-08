@@ -46,7 +46,7 @@ interface LrcLibCandidate {
   syncedLyrics?: string | null;
 }
 
-export const CACHE_KEY = 'lockin_lyrics_cache_v5';
+export const CACHE_KEY = 'lockin_lyrics_cache_v6';
 export const LYRIC_OFFSET_KEY = 'lockin_lyric_offsets_v1';
 const MAX_CACHE_ENTRIES = 60;
 const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -656,7 +656,7 @@ export function getTrackLyricOffset(videoId: string): number {
     const map = JSON.parse(raw) as Record<string, unknown>;
     const val = Number(map?.[safeId]);
     if (Number.isFinite(val)) {
-      const clamped = Math.max(-30, Math.min(30, Math.round(val * 10) / 10));
+      const clamped = Math.max(-30, Math.min(30, Math.round(val * 4) / 4));
       memoryOffsetMap.set(safeId, clamped);
       return clamped;
     }
@@ -668,7 +668,7 @@ export function getTrackLyricOffset(videoId: string): number {
 
 export function setTrackLyricOffset(videoId: string, offsetSec: number): number {
   const safeId = (videoId || '').trim();
-  const clamped = Math.max(-30, Math.min(30, Math.round((Number.isFinite(offsetSec) ? offsetSec : 0) * 10) / 10));
+  const clamped = Math.max(-30, Math.min(30, Math.round((Number.isFinite(offsetSec) ? offsetSec : 0) * 4) / 4));
   if (!safeId) return clamped;
   if (clamped === 0) memoryOffsetMap.delete(safeId);
   else memoryOffsetMap.set(safeId, clamped);
@@ -1081,8 +1081,8 @@ export function alignLyricsWithCaptions(
   if (finalResidual > 1.8) {
     return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: activeInliers.length, gapFilledCount: 0, aligned: false };
   }
-  // Guard against spurious negative shifts (lyrics jumping ahead) unless strongly corroborated
-  if (finalOffset < -2.5 && (activeInliers.length < 5 || finalResidual > 1.0)) {
+  // Allow clean negative shifts (e.g. playlists that trim 2-8s of intro), reject noisy/huge ones
+  if (finalOffset < -12 || (finalOffset < 0 && finalResidual > 1.0)) {
     return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: activeInliers.length, gapFilledCount: 0, aligned: false };
   }
 
@@ -1092,12 +1092,12 @@ export function alignLyricsWithCaptions(
   }));
   shifted.sort((a, b) => a.timeSec - b.timeSec);
 
-  // Gap-fill surgery: splice missing caption lines into >12s gaps
+  // Gap-fill surgery: splice missing caption lines into >10s gaps
   const additions: LyricLine[] = [];
   for (let i = 1; i < shifted.length; i++) {
     const gapStart = shifted[i - 1].timeSec;
     const gapEnd = shifted[i].timeSec;
-    if (gapEnd - gapStart <= 12) continue;
+    if (gapEnd - gapStart <= 10) continue;
 
     const missing = captionLines.filter(
       (c) => c.timeSec > gapStart + 2.5 && c.timeSec < gapEnd - 2.5
@@ -1285,24 +1285,26 @@ export async function fetchLyricsForTrack(
           .catch(() => null)
       : Promise.resolve(null);
 
-  // Compilation/mix videos without chapters: only use real YouTube captions if present, never force a 3-min track onto a 45-min mix
+  // Stage 0 (#1 Priority): YouTube Timed Captions (both Manual & Auto-ASR match exact video audio)
+  const ytCaptions = await captionsPromise;
+  if (ytCaptions && ytCaptions.lines.length >= 3) {
+    const result: LyricsResult = {
+      mode: 'synced',
+      lines: ytCaptions.lines,
+      track: parsed.track,
+      artist: parsed.artist,
+      source: 'youtube-captions',
+      durationSec: durationSec || undefined,
+      videoDurationSec: hasDurationNow ? durationSec : undefined,
+      alignedWithVideo: true,
+      qualityScore: ytCaptions.isAuto ? 92 : 98,
+    };
+    writePersistentCache(safeId, result);
+    return result;
+  }
+
+  // Compilation/mix videos without YouTube captions & without chapter split: never force a 3-min track onto a 45-min mix
   if (!opts?.isChapter && isCompilationTitle(rawTitle, durationSec)) {
-    const ytCapOnly = await captionsPromise;
-    if (ytCapOnly && ytCapOnly.lines.length >= 3) {
-      const result: LyricsResult = {
-        mode: 'synced',
-        lines: ytCapOnly.lines,
-        track: parsed.track,
-        artist: parsed.artist,
-        source: 'youtube-captions',
-        durationSec: durationSec || undefined,
-        videoDurationSec: hasDurationNow ? durationSec : undefined,
-        alignedWithVideo: true,
-        qualityScore: ytCapOnly.isAuto ? 82 : 94,
-      };
-      writePersistentCache(safeId, result);
-      return result;
-    }
     return fallback;
   }
 
@@ -1400,30 +1402,6 @@ export async function fetchLyricsForTrack(
   const neteaseRows = await neteasePromise;
   for (const row of neteaseRows) {
     considerRow(row, primaryNeteaseQuery, 'netease');
-  }
-
-  const ytCaptions = await captionsPromise;
-
-  // Prefer full manual YouTube captions over an incomplete (<14 line) LRCLIB/NetEase draft
-  if (
-    ytCaptions &&
-    !ytCaptions.isAuto &&
-    ytCaptions.lines.length >= 20 &&
-    (!state.bestSynced || state.bestSynced.scored.parsedLines.length < 14)
-  ) {
-    const result: LyricsResult = {
-      mode: 'synced',
-      lines: ytCaptions.lines,
-      track: parsed.track,
-      artist: parsed.artist,
-      source: 'youtube-captions',
-      durationSec: durationSec || undefined,
-      videoDurationSec: hasDurationNow ? durationSec : undefined,
-      alignedWithVideo: true,
-      qualityScore: 95,
-    };
-    writePersistentCache(safeId, result);
-    return result;
   }
 
   if (state.bestSynced) {

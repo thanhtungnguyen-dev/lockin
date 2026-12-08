@@ -60,6 +60,7 @@ import { ensureAudio, playPop } from '../lib/sound';
 import { addDays, formatCountdown, formatHm, getZonedParts } from '../lib/time';
 import {
   fetchLyricsForTrack,
+  filterCaptionLines,
   getActiveChapter,
   getActiveLyricLine,
   getTrackLyricOffset,
@@ -263,7 +264,9 @@ function FocusRoomImpl({
   const [musicDurationSec, setMusicDurationSec] = useState(0);
   const [activeVideoId, setActiveVideoId] = useState('');
   const [videoChapters, setVideoChapters] = useState<VideoChapter[]>([]);
-  const [lyricsResult, setLyricsResult] = useState<LyricsResult | null>(null);
+  const [wholeVideoLyrics, setWholeVideoLyrics] = useState<LyricsResult | null>(null);
+  const [chapterLyricsResult, setChapterLyricsResult] = useState<LyricsResult | null>(null);
+  const [liveDomCaption, setLiveDomCaption] = useState('');
   const [showLyrics, setShowLyrics] = useState(true);
   const [liveLyricTimeSec, setLiveLyricTimeSec] = useState(0);
   const [lyricOffsetSec, setLyricOffsetSec] = useState(0);
@@ -352,7 +355,9 @@ function FocusRoomImpl({
       setMusicDurationSec(0);
       setActiveVideoId('');
       setVideoChapters([]);
-      setLyricsResult(null);
+      setWholeVideoLyrics(null);
+      setChapterLyricsResult(null);
+      setLiveDomCaption('');
       return;
     }
 
@@ -361,6 +366,9 @@ function FocusRoomImpl({
     setLiveLyricTimeSec(0);
     setMusicPlaying(false);
     setVideoChapters([]);
+    setWholeVideoLyrics(null);
+    setChapterLyricsResult(null);
+    setLiveDomCaption('');
     prefetchedChapterKeyRef.current = '';
 
     if (activeMusicEmbed.provider === 'youtube' && activeMusicEmbed.videoId) {
@@ -445,6 +453,13 @@ function FocusRoomImpl({
           setActiveVideoId((prev) => (p.videoId !== prev ? p.videoId : prev));
           setMusicThumb(youtubeThumbnailUrl(p.videoId));
         }
+        const rawCap = typeof p.liveCaption === 'string' ? p.liveCaption.trim() : '';
+        if (rawCap && nextPlaying) {
+          const filtered = filterCaptionLines([{ timeSec: 0, text: rawCap }]);
+          setLiveDomCaption(filtered[0]?.text ?? '');
+        } else {
+          setLiveDomCaption('');
+        }
       } finally {
         inFlight = false;
       }
@@ -459,7 +474,7 @@ function FocusRoomImpl({
     };
   }, [activeEmbedUrl, ytSlept, activeMusicEmbed]);
 
-  // Fetch synced lyrics from LRCLIB / NetEase / YouTube captions for active track or compilation chapter
+  // Fetch whole-video lyrics first (YouTube Auto/Manual Captions #1 priority, even for compilations)
   const baseTrackCacheKey =
     activeVideoId ||
     activeMusicEmbed?.videoId ||
@@ -468,45 +483,59 @@ function FocusRoomImpl({
     () => getActiveChapter(videoChapters, liveLyricTimeSec),
     [videoChapters, liveLyricTimeSec]
   );
-  const trackCacheKey = activeChapter && baseTrackCacheKey
-    ? `${baseTrackCacheKey}#ch:${activeChapter.startSec}`
-    : baseTrackCacheKey;
-  const effectiveTrackTitle = activeChapter ? activeChapter.title : musicTitle;
-  const effectiveTrackArtist = activeChapter ? '' : musicArtist;
-  const effectiveTrackDurationSec = activeChapter
-    ? Math.max(30, activeChapter.endSec - activeChapter.startSec)
-    : musicDurationSec || undefined;
+
+  useEffect(() => {
+    if (!baseTrackCacheKey || !musicTitle) return;
+    let cancelled = false;
+    void fetchLyricsForTrack(
+      baseTrackCacheKey,
+      musicTitle,
+      musicArtist,
+      musicDurationSec || undefined
+    ).then((res) => {
+      if (!cancelled) setWholeVideoLyrics(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [baseTrackCacheKey, musicTitle, musicArtist, musicDurationSec]);
+
+  const useChapterMode = Boolean(
+    activeChapter && wholeVideoLyrics && wholeVideoLyrics.source !== 'youtube-captions'
+  );
+  const trackCacheKey =
+    useChapterMode && activeChapter && baseTrackCacheKey
+      ? `${baseTrackCacheKey}#ch:${activeChapter.startSec}`
+      : baseTrackCacheKey;
 
   useEffect(() => {
     setLyricOffsetSec(trackCacheKey ? getTrackLyricOffset(trackCacheKey) : 0);
   }, [trackCacheKey]);
 
   useEffect(() => {
-    if (!trackCacheKey || !effectiveTrackTitle) return;
+    if (!useChapterMode || !activeChapter || !baseTrackCacheKey) {
+      setChapterLyricsResult(null);
+      return;
+    }
     let cancelled = false;
+    const chKey = `${baseTrackCacheKey}#ch:${activeChapter.startSec}`;
     void fetchLyricsForTrack(
-      trackCacheKey,
-      effectiveTrackTitle,
-      effectiveTrackArtist,
-      effectiveTrackDurationSec,
-      { isChapter: Boolean(activeChapter), skipYouTubeCaptions: Boolean(activeChapter) }
+      chKey,
+      activeChapter.title,
+      '',
+      Math.max(30, activeChapter.endSec - activeChapter.startSec),
+      { isChapter: true, skipYouTubeCaptions: true }
     ).then((res) => {
-      if (!cancelled) setLyricsResult(res);
+      if (!cancelled) setChapterLyricsResult(res);
     });
     return () => {
       cancelled = true;
     };
-  }, [
-    trackCacheKey,
-    effectiveTrackTitle,
-    effectiveTrackArtist,
-    effectiveTrackDurationSec,
-    activeChapter,
-  ]);
+  }, [useChapterMode, activeChapter, baseTrackCacheKey]);
 
   // Prefetch next compilation chapter 18s before it starts so track switches are instant
   useEffect(() => {
-    if (!activeChapter || !baseTrackCacheKey || videoChapters.length < 2) return;
+    if (!useChapterMode || !activeChapter || !baseTrackCacheKey || videoChapters.length < 2) return;
     if (activeChapter.endSec - liveLyricTimeSec > 18) return;
     const idx = videoChapters.findIndex((c) => c.startSec === activeChapter.startSec);
     const nextCh = idx >= 0 ? videoChapters[idx + 1] : undefined;
@@ -518,7 +547,10 @@ function FocusRoomImpl({
       isChapter: true,
       skipYouTubeCaptions: true,
     });
-  }, [activeChapter, baseTrackCacheKey, videoChapters, liveLyricTimeSec]);
+  }, [useChapterMode, activeChapter, baseTrackCacheKey, videoChapters, liveLyricTimeSec]);
+
+  const lyricsResult = useChapterMode ? chapterLyricsResult : wholeVideoLyrics;
+  const effectiveTrackTitle = useChapterMode && activeChapter ? activeChapter.title : musicTitle;
 
   // Video-locked 150ms lyric clock honoring playbackRate, buffering & ads (capped extrapolation)
   useEffect(() => {
@@ -555,13 +587,17 @@ function FocusRoomImpl({
     setLyricOffsetSec(setTrackLyricOffset(trackCacheKey, next));
   };
 
-  const chapterElapsedSec = activeChapter
+  const chapterElapsedSec = useChapterMode && activeChapter
     ? Math.max(0, liveLyricTimeSec - activeChapter.startSec)
     : liveLyricTimeSec;
-  const activeLyric =
+  const computedLyric =
     lyricsResult && lyricsResult.lines.length > 0
       ? getActiveLyricLine(lyricsResult.lines, chapterElapsedSec, lyricOffsetSec)
       : { current: '', next: '', index: -1 };
+  const hasLiveDomCaption = Boolean(liveDomCaption);
+  const activeLyric = hasLiveDomCaption
+    ? { current: liveDomCaption, next: computedLyric.next, index: computedLyric.index }
+    : computedLyric;
 
   // Emit live music + lyric telemetry to App / Dynamic Island
   useEffect(() => {
@@ -583,13 +619,14 @@ function FocusRoomImpl({
       active: true,
       playing: musicPlaying,
       title: effectiveTrackTitle || (activeMusicEmbed?.provider === 'spotify' ? 'Spotify' : 'YouTube Music'),
-      artist: activeChapter ? musicTitle || musicArtist : musicArtist,
+      artist: useChapterMode && activeChapter ? musicTitle || musicArtist : musicArtist,
       thumbnail: musicThumb,
       lyric: activeLyric.current,
       nextLyric: activeLyric.next,
-      lyricMode: lyricsResult?.mode ?? 'instrumental',
-      chapterStartSec: activeChapter?.startSec ?? 0,
+      lyricMode: hasLiveDomCaption ? 'synced' : (lyricsResult?.mode ?? 'instrumental'),
+      chapterStartSec: useChapterMode && activeChapter ? activeChapter.startSec : 0,
       chapterTrackKey: trackCacheKey,
+      liveCaptionActive: hasLiveDomCaption,
     });
   }, [
     onMusicStateChange,
@@ -597,12 +634,14 @@ function FocusRoomImpl({
     activeMusicEmbed,
     musicPlaying,
     effectiveTrackTitle,
+    useChapterMode,
     activeChapter,
     musicTitle,
     musicArtist,
     musicThumb,
     activeLyric.current,
     activeLyric.next,
+    hasLiveDomCaption,
     lyricsResult?.mode,
     trackCacheKey,
   ]);
@@ -1794,11 +1833,11 @@ function FocusRoomImpl({
                     <button
                       type="button"
                       className="focus-lyric-nudge-btn"
-                      onClick={() => nudgeLyricOffset(-0.5)}
-                      title={lang === 'en' ? 'Delay lyrics 0.5s' : 'Làm lời chậm lại 0.5s'}
-                      aria-label={lang === 'en' ? 'Delay lyrics 0.5 seconds' : 'Làm lời chậm lại 0.5 giây'}
+                      onClick={() => nudgeLyricOffset(-0.25)}
+                      title={lang === 'en' ? 'Delay lyrics 0.25s' : 'Làm lời chậm lại 0.25s'}
+                      aria-label={lang === 'en' ? 'Delay lyrics 0.25 seconds' : 'Làm lời chậm lại 0.25 giây'}
                     >
-                      −0.5s
+                      −0.25s
                     </button>
                     <button
                       type="button"
@@ -1813,16 +1852,16 @@ function FocusRoomImpl({
                             ? 'Synced'
                             : 'Đã khớp'
                           : 'Sync'
-                        : `${lyricOffsetSec > 0 ? '+' : ''}${lyricOffsetSec.toFixed(1)}s`}
+                        : `${lyricOffsetSec > 0 ? '+' : ''}${lyricOffsetSec.toFixed(2)}s`}
                     </button>
                     <button
                       type="button"
                       className="focus-lyric-nudge-btn"
-                      onClick={() => nudgeLyricOffset(0.5)}
-                      title={lang === 'en' ? 'Advance lyrics 0.5s' : 'Đẩy lời nhanh hơn 0.5s'}
-                      aria-label={lang === 'en' ? 'Advance lyrics 0.5 seconds' : 'Đẩy lời nhanh hơn 0.5 giây'}
+                      onClick={() => nudgeLyricOffset(0.25)}
+                      title={lang === 'en' ? 'Advance lyrics 0.25s' : 'Đẩy lời nhanh hơn 0.25s'}
+                      aria-label={lang === 'en' ? 'Advance lyrics 0.25 seconds' : 'Đẩy lời nhanh hơn 0.25 giây'}
                     >
-                      +0.5s
+                      +0.25s
                     </button>
                   </div>
                 )}

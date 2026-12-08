@@ -445,6 +445,8 @@ await test('playback & offset: extrapolatePlaybackTime honors playbackRate, sync
   try {
     assert.equal(setTrackLyricOffset('vid_test_01', -1.54), -1.5);
     assert.equal(getTrackLyricOffset('vid_test_01'), -1.5);
+    assert.equal(setTrackLyricOffset('vid_test_01', -0.25), -0.25);
+    assert.equal(getTrackLyricOffset('vid_test_01'), -0.25);
     assert.equal(setTrackLyricOffset('vid_test_01', 0), 0);
     assert.equal(getTrackLyricOffset('vid_test_01'), 0);
   } finally {
@@ -453,7 +455,7 @@ await test('playback & offset: extrapolatePlaybackTime honors playbackRate, sync
 });
 
 await test('Plan A+: compilation chapters, 12s gap-fill, negative-shift guard, direct telemetry & maxExtrapolateSec', () => {
-  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v5');
+  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v6');
 
   const desc = [
     '00:00 Nơi Này Có Anh - Sơn Tùng M-TP',
@@ -540,6 +542,64 @@ await test('Plan A+: compilation chapters, 12s gap-fill, negative-shift guard, d
   assert.ok(mainCjs.includes('https://music.163.com/api/search/get') && mainCjs.includes('appver=1.5.0.75771'), 'expected NetEase POST endpoint + Cookie');
   const focusRoom = fs.readFileSync(path.join(root, 'src', 'components', 'FocusRoom.tsx'), 'utf8');
   assert.ok(focusRoom.includes('activeVideoId') && focusRoom.includes('musicTimeSecRef'), 'expected playlist activeVideoId & non-churning timer ref');
+  assert.ok(focusRoom.includes('liveDomCaption'), 'expected Live CC Mirror wiring in FocusRoom.tsx');
+  assert.ok(mainCjs.includes('.ytp-caption-segment') && !mainCjs.includes('shouldMergeAsr'), 'expected Live CC read & zero backward ASR merge');
+
+  // Clean negative shift for trimmed straight-into-music playlists
+  const trimmedLrc = [
+    { timeSec: 12, text: 'First verse straight into music' },
+    { timeSec: 18, text: 'Second verse straight into music' },
+    { timeSec: 24, text: 'Third verse straight into music' },
+  ];
+  const trimmedCap = [
+    { timeSec: 8, text: 'First verse straight into music' },
+    { timeSec: 14, text: 'Second verse straight into music' },
+    { timeSec: 20, text: 'Third verse straight into music' },
+  ];
+  const negAligned = alignLyricsWithCaptions(trimmedLrc, trimmedCap);
+  assert.equal(negAligned.aligned, true);
+  assert.equal(negAligned.offsetSec, -4);
+});
+
+await test('Priority #1: fetchLyricsForTrack returns YouTube Auto-Captions over LRCLIB automatically', async () => {
+  const origWindow = globalThis.window;
+  const origStorage = globalThis.localStorage;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+  };
+  try {
+    clearLyricsSessionCache();
+    globalThis.window = {
+      desktop: {
+        fetchLyrics: async () => [
+          {
+            trackName: 'Tuyển tập Lofi',
+            artistName: 'Chill',
+            duration: 210,
+            syncedLyrics: '[00:05.00] Wrong LRC line one\n[00:10.00] Wrong LRC line two\n[00:15.00] Wrong LRC line three',
+          },
+        ],
+        fetchYoutubeCaptions: async () => ({
+          lang: 'vi',
+          isAuto: true,
+          lines: [
+            { timeSec: 3.2, text: 'Phụ đề tự động câu một' },
+            { timeSec: 7.4, text: 'Phụ đề tự động câu hai' },
+            { timeSec: 12.1, text: 'Phụ đề tự động câu ba' },
+          ],
+        }),
+      },
+    };
+    const res = await fetchLyricsForTrack('ytauto12345', 'Tuyển tập nhạc Chill 1 giờ', 'Chill Channel', 3600);
+    assert.equal(res.source, 'youtube-captions');
+    assert.equal(res.lines[0].text, 'Phụ đề tự động câu một');
+  } finally {
+    globalThis.window = origWindow;
+    globalThis.localStorage = origStorage;
+  }
 });
 
 console.log(`\nAll ${passed} lyrics engine tests passed.`);

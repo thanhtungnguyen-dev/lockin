@@ -1259,7 +1259,7 @@ export function App() {
 
   // Wall-clock lyric extrapolation locked to real YouTube/Spotify telemetry + playbackRate + user nudge
   useEffect(() => {
-    if (!islandMusic.active || !islandMusic.playing) return;
+    if (!islandMusic.active || !islandMusic.playing || islandMusic.liveCaptionActive) return;
     const tick = () => {
       const snap = getPlaybackTelemetrySnapshot();
       if (!snap.hasTelemetry || !snap.playing) return;
@@ -1279,11 +1279,14 @@ export function App() {
         snap.playbackRate,
         2.5
       );
-      const trackLocalSec = Math.max(0, liveTimeSec - (islandMusic.chapterStartSec ?? 0));
+      const trackLocalSec =
+        cached.source === 'youtube-captions'
+          ? liveTimeSec
+          : Math.max(0, liveTimeSec - (islandMusic.chapterStartSec ?? 0));
       const userOffsetSec = getTrackLyricOffset(cacheKey);
       const activeLine = getActiveLyricLine(cached.lines, trackLocalSec, userOffsetSec);
       setIslandMusic((prev) => {
-        if (!prev.active || !prev.playing) return prev;
+        if (!prev.active || !prev.playing || prev.liveCaptionActive) return prev;
         if (
           prev.lyric === activeLine.current &&
           prev.nextLyric === activeLine.next &&
@@ -1309,6 +1312,7 @@ export function App() {
   }, [
     islandMusic.active,
     islandMusic.playing,
+    islandMusic.liveCaptionActive,
     islandMusic.chapterTrackKey,
     islandMusic.chapterStartSec,
     activeMusicTrackKey,
