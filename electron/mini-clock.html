@@ -1637,7 +1637,39 @@
       let hoverLeaveTimer = null;
       let pulseTimer = null;
       let glowRaf = 0;
+      let activeDistractionLabel = '';
+      let activeDistractionSince = 0;
+      let activeDistractionLang = 'vi';
+      let distractionTimerId = null;
       const marqueeTimers = new Map();
+
+      function formatDistractionElapsed(sec, en) {
+        const s = Math.max(0, Math.floor(sec));
+        if (s < 60) return s + 's';
+        const m = Math.floor(s / 60);
+        const rem = s % 60;
+        return en
+          ? (rem > 0 ? `${m}m ${rem}s` : `${m}m`)
+          : (rem > 0 ? `${m}p ${rem}s` : `${m}p`);
+      }
+
+      function renderDistractionLabel() {
+        if (!activeDistractionLabel) return;
+        const en = activeDistractionLang === 'en';
+        const elapsedSec = activeDistractionSince > 0
+          ? Math.max(0, Math.floor((Date.now() - activeDistractionSince) / 1000))
+          : 0;
+        const alertText = elapsedSec >= 20
+          ? (en
+              ? `On ${activeDistractionLabel} for ${formatDistractionElapsed(elapsedSec, true)} · Back to Focus!`
+              : `Đã lướt ${activeDistractionLabel} ${formatDistractionElapsed(elapsedSec, false)} · Về học thôi!`)
+          : (en
+              ? `Distraction: ${activeDistractionLabel}`
+              : `Đang mở ${activeDistractionLabel} · Quay lại học thôi!`);
+        if (distractionText.textContent !== alertText) {
+          distractionText.textContent = alertText;
+        }
+      }
 
       function scheduleMarquee(containerEl, innerEl, key) {
         if (!containerEl || !innerEl) return;
@@ -2113,15 +2145,23 @@
         const hasDistraction = Boolean(st.distractionAlert && st.distractionAlert.trim());
         island.classList.toggle('has-distraction', hasDistraction);
         if (hasDistraction) {
-          const alertText = en
-            ? `Distraction: ${st.distractionAlert}`
-            : `Đang mở ${st.distractionAlert} · Quay lại học thôi!`;
-          if (distractionText.textContent !== alertText) {
-            distractionText.textContent = alertText;
+          activeDistractionLabel = st.distractionAlert.trim();
+          activeDistractionSince = Number(st.distractionSince) > 0 ? Number(st.distractionSince) : Date.now();
+          activeDistractionLang = en ? 'en' : 'vi';
+          renderDistractionLabel();
+          if (!distractionTimerId) {
+            distractionTimerId = setInterval(renderDistractionLabel, 1000);
           }
           const backLabel = en ? 'Back to Focus' : 'Về Focus';
           if (btnDistractionBack.textContent !== backLabel) {
             btnDistractionBack.textContent = backLabel;
+          }
+        } else {
+          activeDistractionLabel = '';
+          activeDistractionSince = 0;
+          if (distractionTimerId) {
+            clearInterval(distractionTimerId);
+            distractionTimerId = null;
           }
         }
 

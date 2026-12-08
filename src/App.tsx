@@ -1320,6 +1320,7 @@ export function App() {
     };
   }, [islandMusic.active, islandMusic.playing, activeMusicTrackKey]);
   const [windowDistractionAlert, setWindowDistractionAlert] = useState('');
+  const [windowDistractionSince, setWindowDistractionSince] = useState(0);
   const windowGuardDwellRef = useRef<{ label: string; since: number; lastNotified: number } | null>(null);
   const isFocusRunningForWindowGuard = Boolean(
     activeSession && activeSession.status === 'active' && activeSession.phase === 'focus' && !exam
@@ -1331,6 +1332,7 @@ export function App() {
     if (!windowGuardShouldRun) {
       windowGuardDwellRef.current = null;
       setWindowDistractionAlert('');
+      setWindowDistractionSince(0);
     }
   }, [windowGuardShouldRun]);
 
@@ -1338,10 +1340,11 @@ export function App() {
     if (!windowGuardShouldRun || !window.desktop?.onActiveWindow) return;
     const customKws = parseDistractionKeywords(state.settings.windowGuardKeywords);
     const unsub = window.desktop.onActiveWindow((info) => {
-      const m = matchDistractingWindow(info.proc, info.title, customKws);
+      const m = matchDistractingWindow(info.proc, info.title, customKws, info.url || '');
       if (!m.matched) {
         windowGuardDwellRef.current = null;
         setWindowDistractionAlert('');
+        setWindowDistractionSince(0);
         return;
       }
       const cur = windowGuardDwellRef.current;
@@ -1357,6 +1360,7 @@ export function App() {
       if (nowMs - cur.since >= 6000 && nowMs - cur.lastNotified >= 30_000) {
         cur.lastNotified = nowMs;
         setWindowDistractionAlert(cur.label);
+        setWindowDistractionSince(cur.since);
         if (state.settings.sound) playFocusNudge();
         pushToast(
           language === 'en'
@@ -1451,9 +1455,10 @@ export function App() {
         alwaysOnMinimize: miniPrefs.alwaysOnMinimize,
       },
       distractionAlert: windowDistractionAlert,
+      distractionSince: windowDistractionSince,
     });
   }, [activeSession, now, miniGuardStatus, language, exam, state.settings.focusPetEnabled,
-    state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic, windowDistractionAlert]);
+    state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic, windowDistractionAlert, windowDistractionSince]);
 
   useEffect(() => {
     const onMiniAction = window.desktop?.onMiniClockAction;

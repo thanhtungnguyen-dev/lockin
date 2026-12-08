@@ -396,6 +396,10 @@ function sanitizeMiniClockPayload(payload) {
       typeof p.distractionAlert === 'string'
         ? p.distractionAlert.replace(/[\u0000-\u001f]/g, ' ').slice(0, 80)
         : '',
+    distractionSince:
+      Number.isFinite(Number(p.distractionSince)) && Number(p.distractionSince) > 0
+        ? Math.floor(Number(p.distractionSince))
+        : 0,
   };
 }
 
@@ -1662,23 +1666,100 @@ app.whenReady().then(async () => {
   function startWindowGuard() {
     if (process.platform !== 'win32' || windowGuardProc) return;
     const psScript = [
-      "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; using System.Text; public class Win32FG { [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow(); [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int m); [DllImport(\"user32.dll\")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }';",
+      '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;',
+      "Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes -TypeDefinition @'",
+      'using System;',
+      'using System.Collections.Generic;',
+      'using System.Runtime.InteropServices;',
+      'using System.Text;',
+      'using System.Windows.Automation;',
+      'public class Win32FG {',
+      '  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
+      '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int m);',
+      '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);',
+      '  private static bool LooksLikeAddressBar(AutomationElement el, string val) {',
+      '    try {',
+      '      var aid = (el.Current.AutomationId ?? "").ToLowerInvariant();',
+      '      var name = (el.Current.Name ?? "").ToLowerInvariant();',
+      '      var ak = (el.Current.AccessKey ?? "").ToLowerInvariant();',
+      '      if (aid.Contains("urlbar") || aid.Contains("address") || aid.Contains("omnibox")) return true;',
+      '      if (ak.Contains("l") && (name.Contains("address") || name.Contains("url") || name.Contains("search") || name.Contains("địa chỉ") || name.Contains("tìm"))) return true;',
+      '      if (name.Contains("address and search") || name.Contains("địa chỉ và tìm kiếm") || name.Contains("address bar") || name.Contains("thanh địa chỉ")) return true;',
+      '    } catch {}',
+      '    if (val.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || val.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return true;',
+      '    return val.Length >= 4 && val.Length <= 512 && val.Contains(".") && !val.Contains(" ");',
+      '  }',
+      '  public static string GetBrowserUrl(IntPtr hwnd) {',
+      '    try {',
+      '      var root = AutomationElement.FromHandle(hwnd);',
+      '      if (root == null) return "";',
+      '      var walker = TreeWalker.ControlViewWalker;',
+      '      var q = new Queue<KeyValuePair<AutomationElement, int>>();',
+      '      q.Enqueue(new KeyValuePair<AutomationElement, int>(root, 0));',
+      '      int visited = 0;',
+      '      while (q.Count > 0 && visited < 180) {',
+      '        var item = q.Dequeue();',
+      '        var el = item.Key;',
+      '        int depth = item.Value;',
+      '        visited++;',
+      '        ControlType ct = null;',
+      '        try { ct = el.Current.ControlType; } catch { continue; }',
+      '        if (ct == ControlType.Document) continue;',
+      '        if (ct == ControlType.Edit) {',
+      '          object patObj = null;',
+      '          if (el.TryGetCurrentPattern(ValuePattern.Pattern, out patObj)) {',
+      '            var vp = patObj as ValuePattern;',
+      '            if (vp != null) {',
+      '              var val = (vp.Current.Value ?? "").Trim();',
+      '              if (val.Length > 0 && LooksLikeAddressBar(el, val)) return val;',
+      '            }',
+      '          }',
+      '        }',
+      '        if (depth >= 8) continue;',
+      '        AutomationElement child = null;',
+      '        try { child = walker.GetFirstChild(el); } catch { child = null; }',
+      '        while (child != null && visited + q.Count < 220) {',
+      '          q.Enqueue(new KeyValuePair<AutomationElement, int>(child, depth + 1));',
+      '          try { child = walker.GetNextSibling(child); } catch { break; }',
+      '        }',
+      '      }',
+      '    } catch {}',
+      '    return "";',
+      '  }',
+      '}',
+      "'@;",
+      '$browsers = @("chrome","msedge","brave","firefox","opera","vivaldi","browser","coccoc","arc","waterfox","zen");',
+      '$lastHwnd = [IntPtr]::Zero; $lastTitle = ""; $lastUrl = "";',
       'while ($true) {',
       '  try {',
       '    $h = [Win32FG]::GetForegroundWindow();',
       '    if ($h -ne [IntPtr]::Zero) {',
       '      $sb = New-Object System.Text.StringBuilder 512;',
       '      [void][Win32FG]::GetWindowText($h, $sb, 512);',
+      '      $title = $sb.ToString();',
       '      $pidOut = 0;',
       '      [void][Win32FG]::GetWindowThreadProcessId($h, [ref]$pidOut);',
       '      $pname = "";',
       '      if ($pidOut -gt 0) { $pname = (Get-Process -Id $pidOut -ErrorAction SilentlyContinue).ProcessName }',
-      '      [Console]::Out.WriteLine(($pname + "|" + $sb.ToString()));',
+      '      $url = "";',
+      '      $pl = if ($pname) { $pname.ToLowerInvariant() } else { "" };',
+      '      if ($browsers -contains $pl) {',
+      '        if ($h -ne $lastHwnd -or $title -ne $lastTitle) {',
+      '          $url = [Win32FG]::GetBrowserUrl($h);',
+      '        } else {',
+      '          $url = $lastUrl;',
+      '        }',
+      '      }',
+      '      $lastHwnd = $h; $lastTitle = $title; $lastUrl = $url;',
+      '      $cProc = ($pname -replace "[\\r\\n\\t]+", " ");',
+      '      $cTitle = ($title -replace "[\\r\\n\\t]+", " ");',
+      '      $cUrl = ($url -replace "[\\r\\n\\t]+", " ");',
+      '      [Console]::Out.WriteLine(($cProc + "`t" + $cTitle + "`t" + $cUrl));',
       '    }',
       '  } catch {}',
-      '  Start-Sleep -Milliseconds 2500;',
+      '  Start-Sleep -Milliseconds 2000;',
       '}',
-    ].join(' ');
+    ].join('\n');
     try {
       windowGuardProc = spawn(
         'powershell.exe',
@@ -1691,15 +1772,16 @@ app.whenReady().then(async () => {
         const lines = buf.split(/\r?\n/);
         buf = lines.pop() || '';
         for (const line of lines) {
-          const sep = line.indexOf('|');
-          if (sep === -1) continue;
-          const proc = line.slice(0, sep).trim();
-          const title = line.slice(sep + 1).trim();
-          const key = `${proc}|${title}`;
+          if (!line.includes('\t')) continue;
+          const [rawProc = '', rawTitle = '', rawUrl = ''] = line.split('\t');
+          const proc = rawProc.trim();
+          const title = rawTitle.trim();
+          const url = rawUrl.trim();
+          const key = `${proc}\t${title}\t${url}`;
           if (key === lastWindowKey) continue;
           lastWindowKey = key;
           if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('active-window-changed', { proc, title });
+            mainWindow.webContents.send('active-window-changed', { proc, title, url });
           }
         }
       });

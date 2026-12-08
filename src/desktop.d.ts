@@ -63,6 +63,8 @@ export interface MiniClockPayload {
   };
   /** Active distraction alert when user switches to a blocked site/app during Focus. */
   distractionAlert?: string;
+  /** Epoch ms when the user switched to the current distracting window. */
+  distractionSince?: number;
 }
 
 export interface AutoBackupEntry {
@@ -160,7 +162,7 @@ export interface DesktopBridge {
   readAutoBackup?: (fileName: string) => Promise<string | null>;
   onGlobalAction?: (cb: (action: DesktopGlobalAction) => void) => () => void;
   setWindowGuard?: (enabled: boolean) => void;
-  onActiveWindow?: (cb: (info: { proc: string; title: string }) => void) => () => void;
+  onActiveWindow?: (cb: (info: { proc: string; title: string; url?: string }) => void) => () => void;
   getSyncConfig?: () => Promise<{ folderPath: string }>;
   pickSyncFolder?: () => Promise<{ ok: boolean; folderPath: string }>;
   pushSyncFile?: (jsonString: string) => Promise<{ ok: boolean; path?: string; updatedAt?: string; error?: string }>;

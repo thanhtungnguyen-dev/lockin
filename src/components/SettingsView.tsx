@@ -1083,8 +1083,8 @@ export const SettingsView = memo(function SettingsView({
                           </label>
                           <p className="settings-hint">
                             {lang === 'en'
-                              ? 'Works without a webcam — flashes Dynamic Island & Mochi nudge after 6s.'
-                              : 'Hoạt động không cần webcam — chớp Dynamic Island & Mochi nhắc quay lại sau 6 giây.'}
+                              ? 'Detects browser URLs (Chrome, Edge, Brave, Cốc Cốc, Firefox) & desktop apps without a webcam — nudges with a live timer on Dynamic Island.'
+                              : 'Tự đọc URL trình duyệt (Chrome, Edge, Brave, Cốc Cốc, Firefox) & app — nhắc nhẹ kèm bộ đếm trên Dynamic Island, không cần webcam.'}
                           </p>
                         </div>
                         <ToggleSwitch
@@ -1102,8 +1102,8 @@ export const SettingsView = memo(function SettingsView({
                             </label>
                             <p className="settings-hint">
                               {lang === 'en'
-                                ? 'Comma-separated app or tab titles (e.g. shopee, bilibili)'
-                                : 'Ngăn cách bằng dấu phẩy (ví dụ: shopee, bilibili)'}
+                                ? 'Comma-separated URLs or titles (e.g. youtube, bilibili, truyen)'
+                                : 'Ngăn cách bằng dấu phẩy, hỗ trợ tiếng Việt có dấu (vd: youtube, truyện, bóng đá)'}
                             </p>
                           </div>
                           <input
