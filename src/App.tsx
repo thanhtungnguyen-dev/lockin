@@ -22,7 +22,12 @@ import {
   syncPlaybackTelemetryState,
   type DynamicIslandMusicState,
 } from './lib/youtube-bridge';
-import { getActiveLyricLine, getCachedLyrics } from './lib/lyrics';
+import {
+  getActiveLyricLine,
+  getCachedLyrics,
+  getTrackLyricOffset,
+  subscribeLyricOffsetChanges,
+} from './lib/lyrics';
 import { parseMusicUrl } from './lib/youtube';
 import { useImmersiveFocus } from './hooks/useImmersiveFocus';
 import { useFocusGuard, type FocusGuardAutoPauseEvent } from './hooks/useFocusGuard';
@@ -1267,12 +1272,12 @@ export function App() {
     syncPlaybackTelemetryState(islandMusic.playing, activeMusicTrackKey || undefined);
   }, [islandMusic.active, islandMusic.playing, activeMusicTrackKey]);
 
-  // Wall-clock lyric extrapolation so Dynamic Island lyrics keep advancing smoothly even if
-  // YouTube iframe infoDelivery pauses or background timers throttle while minimized.
+  // Wall-clock lyric extrapolation locked to real YouTube/Spotify telemetry + playbackRate + user nudge
   useEffect(() => {
     if (!islandMusic.active || !islandMusic.playing) return;
     const tick = () => {
       const snap = getPlaybackTelemetrySnapshot();
+      if (!snap.hasTelemetry || !snap.playing) return;
       const cacheKey = snap.videoId || activeMusicTrackKey;
       if (!cacheKey) return;
       const cached = getCachedLyrics(cacheKey);
@@ -1282,9 +1287,11 @@ export function App() {
         snap.updatedAtMs,
         Date.now(),
         true,
-        snap.duration || undefined
+        snap.duration || undefined,
+        snap.playbackRate
       );
-      const activeLine = getActiveLyricLine(cached.lines, liveTimeSec);
+      const userOffsetSec = getTrackLyricOffset(cacheKey);
+      const activeLine = getActiveLyricLine(cached.lines, liveTimeSec, userOffsetSec);
       setIslandMusic((prev) => {
         if (!prev.active || !prev.playing) return prev;
         if (
@@ -1303,8 +1310,12 @@ export function App() {
       });
     };
     tick();
-    const id = window.setInterval(tick, 400);
-    return () => window.clearInterval(id);
+    const unsubOffset = subscribeLyricOffsetChanges(tick);
+    const id = window.setInterval(tick, 120);
+    return () => {
+      unsubOffset();
+      window.clearInterval(id);
+    };
   }, [islandMusic.active, islandMusic.playing, activeMusicTrackKey]);
   const [windowDistractionAlert, setWindowDistractionAlert] = useState('');
   const windowGuardDwellRef = useRef<{ label: string; since: number; lastNotified: number } | null>(null);

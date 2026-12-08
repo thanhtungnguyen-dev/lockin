@@ -29,6 +29,7 @@ export interface YouTubeMessageUpdate {
   playerState?: number;
   currentTime?: number;
   duration?: number;
+  playbackRate?: number;
   videoId?: string;
   title?: string;
   author?: string;
@@ -37,8 +38,10 @@ export interface YouTubeMessageUpdate {
 export interface PlaybackTelemetrySnapshot {
   videoId: string;
   playing: boolean;
+  playerState?: number;
   currentTime: number;
   duration: number;
+  playbackRate: number;
   updatedAtMs: number;
   hasTelemetry: boolean;
 }
@@ -58,29 +61,35 @@ const handshakeTimers = new WeakMap<HTMLIFrameElement, number[]>();
 let telemetrySnapshot: PlaybackTelemetrySnapshot = {
   videoId: '',
   playing: false,
+  playerState: undefined,
   currentTime: 0,
   duration: 0,
+  playbackRate: 1,
   updatedAtMs: 0,
   hasTelemetry: false,
 };
 
 /**
  * Pure wall-clock playback time extrapolation: keeps lyrics advancing smoothly
- * between iframe telemetry ticks (or if YouTube postMessage infoDelivery pauses/throttles).
+ * between iframe telemetry ticks (or if YouTube postMessage infoDelivery pauses/throttles),
+ * honoring active playbackRate (e.g. 0.75x, 1.25x, 1.5x).
  */
 export function extrapolatePlaybackTime(
   anchorTimeSec: number,
   anchorWallMs: number,
   nowWallMs: number,
   playing: boolean,
-  durationSec?: number
+  durationSec?: number,
+  playbackRate = 1
 ): number {
   const safeAnchor = Number.isFinite(anchorTimeSec) && anchorTimeSec >= 0 ? anchorTimeSec : 0;
   if (!playing) return safeAnchor;
   if (!Number.isFinite(anchorWallMs) || anchorWallMs <= 0 || !Number.isFinite(nowWallMs)) {
     return safeAnchor;
   }
-  const elapsedSec = Math.max(0, (nowWallMs - anchorWallMs) / 1000);
+  const safeRate =
+    Number.isFinite(playbackRate) && playbackRate >= 0.25 && playbackRate <= 3 ? playbackRate : 1;
+  const elapsedSec = Math.max(0, (nowWallMs - anchorWallMs) / 1000) * safeRate;
   const raw = safeAnchor + elapsedSec;
   if (typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 5 && raw > durationSec) {
     return raw % durationSec;
@@ -96,8 +105,10 @@ export function resetPlaybackTelemetry(videoId = '', playing = false, nowMs = Da
   telemetrySnapshot = {
     videoId: videoId.trim(),
     playing,
+    playerState: undefined,
     currentTime: 0,
     duration: 0,
+    playbackRate: 1,
     updatedAtMs: nowMs,
     hasTelemetry: false,
   };
@@ -110,7 +121,18 @@ export function syncPlaybackTelemetryState(
 ): void {
   const nextId = typeof videoId === 'string' ? videoId.trim() : telemetrySnapshot.videoId;
   if (nextId && telemetrySnapshot.videoId && nextId !== telemetrySnapshot.videoId) {
-    resetPlaybackTelemetry(nextId, playing, nowMs);
+    resetPlaybackTelemetry(nextId, false, nowMs);
+    return;
+  }
+  // Never rush ahead before YouTube/Spotify sends real playback telemetry
+  if (!telemetrySnapshot.hasTelemetry) {
+    telemetrySnapshot = {
+      ...telemetrySnapshot,
+      videoId: nextId || telemetrySnapshot.videoId,
+      playing: false,
+      currentTime: 0,
+      updatedAtMs: nowMs,
+    };
     return;
   }
   const current = extrapolatePlaybackTime(
@@ -118,7 +140,8 @@ export function syncPlaybackTelemetryState(
     telemetrySnapshot.updatedAtMs,
     nowMs,
     telemetrySnapshot.playing,
-    telemetrySnapshot.duration || undefined
+    telemetrySnapshot.duration || undefined,
+    telemetrySnapshot.playbackRate
   );
   telemetrySnapshot = {
     ...telemetrySnapshot,
@@ -135,15 +158,24 @@ function recordTelemetryUpdate(update: YouTubeMessageUpdate, nowMs = Date.now())
     telemetrySnapshot.updatedAtMs,
     nowMs,
     telemetrySnapshot.playing,
-    telemetrySnapshot.duration || undefined
+    telemetrySnapshot.duration || undefined,
+    telemetrySnapshot.playbackRate
   );
 
   const nextVideoId = update.videoId || telemetrySnapshot.videoId;
   const switchedTrack = Boolean(update.videoId && telemetrySnapshot.videoId && update.videoId !== telemetrySnapshot.videoId);
+  const nextPlayerState =
+    typeof update.playerState === 'number' ? update.playerState : telemetrySnapshot.playerState;
   const nextPlaying =
     typeof update.playerState === 'number'
       ? update.playerState === 1
       : telemetrySnapshot.playing;
+  const nextRate =
+    typeof update.playbackRate === 'number' && Number.isFinite(update.playbackRate)
+      ? Math.max(0.25, Math.min(3, update.playbackRate))
+      : switchedTrack
+        ? 1
+        : telemetrySnapshot.playbackRate;
   const nextTime =
     typeof update.currentTime === 'number'
       ? update.currentTime
@@ -160,8 +192,10 @@ function recordTelemetryUpdate(update: YouTubeMessageUpdate, nowMs = Date.now())
   telemetrySnapshot = {
     videoId: nextVideoId,
     playing: nextPlaying,
+    playerState: nextPlayerState,
     currentTime: nextTime,
     duration: nextDuration,
+    playbackRate: nextRate,
     updatedAtMs: nowMs,
     hasTelemetry: true,
   };
@@ -268,6 +302,9 @@ export function parseYouTubeMessage(event: MessageEvent): YouTubeMessageUpdate |
   }
   if (typeof rec.duration === 'number' && Number.isFinite(rec.duration)) {
     update.duration = Math.max(0, rec.duration);
+  }
+  if (typeof rec.playbackRate === 'number' && Number.isFinite(rec.playbackRate)) {
+    update.playbackRate = Math.max(0.25, Math.min(3, rec.playbackRate));
   }
 
   const videoData = rec.videoData;

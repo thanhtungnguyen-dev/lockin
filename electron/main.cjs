@@ -1275,9 +1275,10 @@ app.whenReady().then(async () => {
 
   const YT_CAPTION_UA =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-  const YT_CAPTION_LANG_PREF = ['vi', 'en', 'ja', 'ko'];
+  const YT_CAPTION_LANG_PREF_VI = ['vi', 'en', 'ja', 'ko'];
+  const YT_CAPTION_LANG_PREF_EN = ['en', 'vi', 'ja', 'ko'];
   const YT_CAPTION_NOISE_RE =
-    /^(?:[\[(]\s*(?:music|âm\s*nhạc|nhạc|nhạc\s*nền|applause|vỗ\s*tay|tiếng\s*vỗ\s*tay|laughter|cười|cheering|instrumental|singing|foreign|inaudible|silence|intro|outro|beat|sfx|sound|tiếng\s*động|♪+|♫+)\s*[\])]|[♪♫♩♬\s._~-]+)$/i;
+    /^(?:[\[(【]\s*(?:music|âm\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời))?|tiếng\s*nhạc|applause|vỗ\s*tay|tiếng\s*vỗ\s*tay|laughter|cười|cheering|instrumental|singing|humming|foreign|inaudible|silence|im\s*lặng|intro|outro|beat|sfx|sound(?:\s*effects?)?|tiếng\s*động|♪+|♫+)\s*[\])】]|[♪♫♩♬\s._~-]+)$/iu;
 
   function extractJsonArrayAfter(source, marker) {
     const idx = source.indexOf(marker);
@@ -1317,13 +1318,27 @@ app.whenReady().then(async () => {
     return null;
   }
 
-  ipcMain.handle('fetch-youtube-captions', async (_event, videoId) => {
+  ipcMain.handle('fetch-youtube-captions', async (_event, videoIdOrOpts) => {
     try {
-      if (typeof videoId !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
-      const watchResp = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
+      const rawId =
+        typeof videoIdOrOpts === 'string'
+          ? videoIdOrOpts
+          : videoIdOrOpts && typeof videoIdOrOpts === 'object'
+            ? videoIdOrOpts.videoId
+            : '';
+      const langHint =
+        videoIdOrOpts && typeof videoIdOrOpts === 'object' && videoIdOrOpts.langHint === 'en'
+          ? 'en'
+          : 'vi';
+      if (typeof rawId !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(rawId)) return null;
+
+      const langPref = langHint === 'en' ? YT_CAPTION_LANG_PREF_EN : YT_CAPTION_LANG_PREF_VI;
+      const acceptLang = langHint === 'en' ? 'en-US,en;q=0.9,vi;q=0.8' : 'vi,en-US;q=0.9,en;q=0.8';
+
+      const watchResp = await fetch(`https://www.youtube.com/watch?v=${rawId}`, {
         headers: {
           'User-Agent': YT_CAPTION_UA,
-          'Accept-Language': 'vi,en-US;q=0.9,en;q=0.8',
+          'Accept-Language': acceptLang,
         },
         signal: AbortSignal.timeout(5500),
       });
@@ -1345,9 +1360,9 @@ app.whenReady().then(async () => {
       const scoreCandidate = ({ track, idx }) => {
         const isManual = track.kind !== 'asr';
         const lc = typeof track.languageCode === 'string' ? track.languageCode.toLowerCase() : '';
-        let langRank = YT_CAPTION_LANG_PREF.length;
-        for (let i = 0; i < YT_CAPTION_LANG_PREF.length; i++) {
-          if (lc === YT_CAPTION_LANG_PREF[i] || lc.startsWith(`${YT_CAPTION_LANG_PREF[i]}-`)) {
+        let langRank = langPref.length;
+        for (let i = 0; i < langPref.length; i++) {
+          if (lc === langPref[i] || lc.startsWith(`${langPref[i]}-`)) {
             langRank = i;
             break;
           }
@@ -1356,6 +1371,7 @@ app.whenReady().then(async () => {
       };
       candidates.sort((a, b) => scoreCandidate(a) - scoreCandidate(b));
       const chosen = candidates[0].track;
+      const isAsr = chosen.kind === 'asr';
 
       const captionUrl = chosen.baseUrl.includes('fmt=')
         ? chosen.baseUrl.replace(/([?&])fmt=[^&]*/i, '$1fmt=json3')
@@ -1364,7 +1380,7 @@ app.whenReady().then(async () => {
       const capResp = await fetch(captionUrl, {
         headers: {
           'User-Agent': YT_CAPTION_UA,
-          'Accept-Language': 'vi,en-US;q=0.9,en;q=0.8',
+          'Accept-Language': acceptLang,
         },
         signal: AbortSignal.timeout(4500),
       });
@@ -1372,6 +1388,8 @@ app.whenReady().then(async () => {
       const capJson = await capResp.json();
       const events = Array.isArray(capJson?.events) ? capJson.events : [];
       const lines = [];
+      let prevEndSec = -1;
+
       for (const ev of events) {
         if (!ev || typeof ev.tStartMs !== 'number' || !Array.isArray(ev.segs)) continue;
         const rawText = ev.segs
@@ -1382,15 +1400,40 @@ app.whenReady().then(async () => {
           .trim();
         if (!rawText || YT_CAPTION_NOISE_RE.test(rawText)) continue;
         const timeSec = Math.max(0, Number((ev.tStartMs / 1000).toFixed(3)));
+        const durSec =
+          typeof ev.dDurationMs === 'number' && Number.isFinite(ev.dDurationMs) && ev.dDurationMs > 0
+            ? ev.dDurationMs / 1000
+            : 1.5;
+        const endSec = timeSec + durSec;
         const cleanText = rawText.slice(0, 160);
         const prev = lines[lines.length - 1];
-        if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) continue;
-        lines.push({ timeSec, text: cleanText });
+        if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) {
+          prevEndSec = Math.max(prevEndSec, endSec);
+          continue;
+        }
+
+        // Merge fragmented ASR word-chunks into natural readable lyric phrases
+        const gapFromPrevEnd = prevEndSec >= 0 ? timeSec - prevEndSec : 99;
+        const gapFromPrevStart = prev ? timeSec - prev.timeSec : 99;
+        const shouldMergeAsr =
+          isAsr &&
+          prev &&
+          prev.text.length + 1 + cleanText.length <= 68 &&
+          !/[.!?…]$/.test(prev.text) &&
+          (gapFromPrevStart < 0.45 || (prev.text.length < 24 && gapFromPrevEnd <= 0.35));
+
+        if (shouldMergeAsr) {
+          prev.text = `${prev.text} ${cleanText}`.replace(/\s+/g, ' ').trim();
+          prevEndSec = Math.max(prevEndSec, endSec);
+        } else {
+          lines.push({ timeSec, text: cleanText });
+          prevEndSec = endSec;
+        }
       }
       if (lines.length < 3) return null;
       return {
         lang: typeof chosen.languageCode === 'string' ? chosen.languageCode : 'und',
-        isAuto: chosen.kind === 'asr',
+        isAuto: isAsr,
         lines,
       };
     } catch {

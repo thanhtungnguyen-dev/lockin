@@ -401,7 +401,7 @@
       justify-content: space-between;
       gap: 10px;
       width: max-content;
-      max-width: 392px;
+      max-width: 440px;
       height: 34px;
       padding: 5px 14px 5px 6px;
       transform: translate3d(-50%, 0, 0);
@@ -476,7 +476,7 @@
       align-items: center;
       gap: 7px;
       min-width: 0;
-      max-width: 244px;
+      max-width: 292px;
     }
 
     .island.has-music .compact-music {
@@ -501,10 +501,16 @@
       color: rgba(241, 245, 249, 0.92);
       white-space: nowrap;
       overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 192px;
-      mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
-      -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+      max-width: 248px;
+      mask-image: linear-gradient(90deg, #000 90%, transparent 100%);
+      -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent 100%);
+    }
+
+    .marquee-text {
+      display: inline-block;
+      white-space: nowrap;
+      will-change: transform;
+      transform: translate3d(0, 0, 0);
     }
 
     /* 5-bar symmetrical glowing waveform (GPU scaleY only) */
@@ -866,7 +872,8 @@
       color: color-mix(in srgb, var(--di-accent) 24%, #ffffff);
       white-space: nowrap;
       overflow: hidden;
-      text-overflow: ellipsis;
+      mask-image: linear-gradient(90deg, #000 92%, transparent 100%);
+      -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent 100%);
       transition: opacity 240ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1), filter 240ms ease;
     }
 
@@ -1292,7 +1299,7 @@
           <span class="compact-time" id="compact-time">25:00</span>
         </div>
         <div class="compact-music" id="compact-music">
-          <span class="compact-verse" id="compact-verse"></span>
+          <span class="compact-verse" id="compact-verse"><span class="marquee-text" id="compact-verse-text"></span></span>
           <span class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
         </div>
       </div>
@@ -1333,7 +1340,7 @@
                   <span class="track-artist" id="track-artist">LockIn Music</span>
                 </div>
                 <div class="lyric-box" id="lyric-box">
-                  <span class="lyric-current" id="lyric-current">♪ ...</span>
+                  <span class="lyric-current" id="lyric-current"><span class="marquee-text" id="lyric-current-text">♪ ...</span></span>
                   <span class="lyric-next" id="lyric-next"></span>
                 </div>
               </div>
@@ -1390,10 +1397,12 @@
       const expTime = document.getElementById('exp-time');
       const expStatus = document.getElementById('exp-status');
       const compactVerse = document.getElementById('compact-verse');
+      const compactVerseText = document.getElementById('compact-verse-text');
       const albumArt = document.getElementById('album-art');
       const trackTitle = document.getElementById('track-title');
       const trackArtist = document.getElementById('track-artist');
       const lyricCurrent = document.getElementById('lyric-current');
+      const lyricCurrentText = document.getElementById('lyric-current-text');
       const lyricNext = document.getElementById('lyric-next');
       const distractionText = document.getElementById('distraction-text');
       const btnDistractionBack = document.getElementById('btn-distraction-back');
@@ -1465,6 +1474,32 @@
       let hoverLeaveTimer = null;
       let pulseTimer = null;
       let glowRaf = 0;
+      const marqueeTimers = new Map();
+
+      function scheduleMarquee(containerEl, innerEl, key) {
+        if (!containerEl || !innerEl) return;
+        const prev = marqueeTimers.get(key);
+        if (prev) {
+          clearTimeout(prev);
+          marqueeTimers.delete(key);
+        }
+        innerEl.style.transition = 'none';
+        innerEl.style.transform = 'translate3d(0, 0, 0)';
+        if (prefersReducedMotion()) return;
+        requestAnimationFrame(() => {
+          const overflow = innerEl.scrollWidth - containerEl.clientWidth;
+          if (overflow <= 4) return;
+          const waitId = setTimeout(() => {
+            marqueeTimers.delete(key);
+            const curOverflow = innerEl.scrollWidth - containerEl.clientWidth;
+            if (curOverflow <= 4 || prefersReducedMotion()) return;
+            const duration = Math.min(4800, Math.max(1800, Math.round(curOverflow * 28)));
+            innerEl.style.transition = `transform ${duration}ms linear`;
+            innerEl.style.transform = `translate3d(-${Math.ceil(curOverflow + 4)}px, 0, 0)`;
+          }, 650);
+          marqueeTimers.set(key, waitId);
+        });
+      }
 
       let isDragging = false;
       let isPointerInside = false;
@@ -1676,7 +1711,7 @@
 
         const rawCompactW = Math.ceil(compactRow.offsetWidth) + 2;
         const rawCompactH = Math.max(36, Math.ceil(compactRow.offsetHeight) + 2);
-        let nextCompactW = Math.max(96, Math.min(396, rawCompactW));
+        let nextCompactW = Math.max(96, Math.min(444, rawCompactW));
         if (nextCompactW % 2 !== 0) nextCompactW += 1;
 
         // Prevent subtle 1-3px width jitter when compact structure hasn't changed
@@ -1960,8 +1995,9 @@
             : (activeLyric ? `♪ ${activeLyric}` : `♪ ${artist}`);
 
           nextCompactVerse = activeLyric ? `♪ ${activeLyric}` : `♪ ${title}`;
-          if (compactVerse.textContent !== nextCompactVerse) {
-            compactVerse.textContent = nextCompactVerse;
+          if (compactVerseText.textContent !== nextCompactVerse) {
+            compactVerseText.textContent = nextCompactVerse;
+            scheduleMarquee(compactVerse, compactVerseText, 'compact');
           }
 
           if (fallbackVerse !== lastLyricText) {
@@ -1971,14 +2007,16 @@
               lyricSwapTimer = null;
             }
             if (prefersReducedMotion() || !hasInitializedLayout || (opts && opts.instant)) {
-              lyricCurrent.textContent = fallbackVerse;
+              lyricCurrentText.textContent = fallbackVerse;
               lyricCurrent.classList.remove('is-swap');
+              scheduleMarquee(lyricCurrent, lyricCurrentText, 'expanded');
             } else {
               lyricCurrent.classList.add('is-swap');
               lyricSwapTimer = setTimeout(() => {
                 lyricSwapTimer = null;
-                lyricCurrent.textContent = fallbackVerse;
+                lyricCurrentText.textContent = fallbackVerse;
                 lyricCurrent.classList.remove('is-swap');
+                scheduleMarquee(lyricCurrent, lyricCurrentText, 'expanded');
               }, 120);
             }
           }

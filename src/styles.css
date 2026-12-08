@@ -10780,9 +10780,61 @@ html.is-focus-immersive .camera-preview.is-room {
 
 .focus-lyric-toggle-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+.focus-lyric-sync-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.16));
+  background: rgba(14, 17, 24, 0.48);
+  backdrop-filter: blur(12px) saturate(1.4);
+}
+
+.focus-lyric-nudge-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.focus-lyric-nudge-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.focus-lyric-nudge-btn:active {
+  transform: scale(0.93);
+}
+
+.focus-lyric-nudge-btn:focus-visible {
+  outline: 2px solid var(--accent, #ea580c);
+  outline-offset: 1px;
+}
+
+.focus-lyric-nudge-btn.is-adjusted {
+  background: rgba(251, 146, 60, 0.22);
+  color: #fed7aa;
 }
 
 .focus-lyric-toggle-btn {
@@ -10886,6 +10938,7 @@ html.is-focus-immersive .camera-preview.is-room {
   :root[data-glass-preset='dark_glass'] .settings-card,
   :root[data-glass-preset='dark_glass'] .learning-card,
   .focus-lyric-toggle-btn,
+  .focus-lyric-nudge-btn,
   .qr-flip-card {
     transition: none;
     transform: none;

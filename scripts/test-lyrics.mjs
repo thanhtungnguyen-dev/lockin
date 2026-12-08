@@ -1,22 +1,31 @@
 import assert from 'node:assert/strict';
 import {
   CACHE_KEY,
+  alignLyricsWithCaptions,
   buildLyricsSearchCandidates,
   clearLyricsSessionCache,
   fetchLyricsForTrack,
   filterCaptionLines,
   getActiveLyricLine,
+  getTrackLyricOffset,
   isGenericMusicChannel,
   pacePlainLyrics,
   parseLrc,
   parseYouTubeTitle,
+  scoreLrcCandidate,
+  setTrackLyricOffset,
 } from '../src/lib/lyrics.ts';
 import {
   parseMusicUrl,
   parseSpotify,
   spotifyEmbedUrl,
 } from '../src/lib/youtube.ts';
-import { extrapolatePlaybackTime } from '../src/lib/youtube-bridge.ts';
+import {
+  extrapolatePlaybackTime,
+  getPlaybackTelemetrySnapshot,
+  resetPlaybackTelemetry,
+  syncPlaybackTelemetryState,
+} from '../src/lib/youtube-bridge.ts';
 
 let passed = 0;
 async function test(name, fn) {
@@ -265,6 +274,175 @@ await test('music: parseSpotify, spotifyEmbedUrl, and parseMusicUrl support Spot
   const unifiedYt = parseMusicUrl('https://youtu.be/dQw4w9WgXcQ');
   assert.equal(unifiedYt?.provider, 'youtube');
   assert.equal(unifiedYt?.videoId, 'dQw4w9WgXcQ');
+});
+
+await test('lyrics: bilingual completeness scoring prefers full 40-line VN LRC over 10-line draft and rewards VN diacritics', () => {
+  const makeLines = (n, start, step, withDiacritics = true) =>
+    Array.from({ length: n }, (_, i) => {
+      const t = start + i * step;
+      const m = String(Math.floor(t / 60)).padStart(2, '0');
+      const s = (t % 60).toFixed(2).padStart(5, '0');
+      const text = withDiacritics
+        ? `Rồi mùa yêu thương dần đang đến đoạn ${i + 1}`
+        : `Roi mua yeu thuong dan dang den doan ${i + 1}`;
+      return `[${m}:${s}]${text}`;
+    }).join('\n');
+
+  const draft = {
+    trackName: 'Sao Mình Chưa Nắm Tay Nhau',
+    artistName: 'Yan Nguyễn',
+    duration: 240,
+    syncedLyrics: makeLines(8, 12, 5, true),
+  };
+  const asciiStripped = {
+    trackName: 'Sao Mình Chưa Nắm Tay Nhau',
+    artistName: 'Yan Nguyễn',
+    duration: 240,
+    syncedLyrics: makeLines(36, 12, 5.8, false),
+  };
+  const completeVi = {
+    trackName: 'Sao Mình Chưa Nắm Tay Nhau',
+    artistName: 'Yan Nguyễn',
+    duration: 240,
+    syncedLyrics: makeLines(40, 12, 5.3, true),
+  };
+
+  const opts = {
+    durationSec: 240,
+    queryHint: 'Sao Mình Chưa Nắm Tay Nhau Yan Nguyễn',
+    rawTitle: 'Sao Mình Chưa Nắm Tay Nhau - Yan Nguyễn',
+  };
+  const sDraft = scoreLrcCandidate(draft, opts);
+  const sAscii = scoreLrcCandidate(asciiStripped, opts);
+  const sComplete = scoreLrcCandidate(completeVi, opts);
+
+  assert.ok(sComplete.score > sDraft.score + 50, '40-line full LRC must beat 8-line draft');
+  assert.ok(sComplete.score > sAscii.score + 20, 'accented Vietnamese lyrics must beat ASCII-stripped text');
+});
+
+await test('lyrics: English hit scoring prioritizes exact duration & rejects mismatched Remix/Speed Up', () => {
+  const mkEn = (n) =>
+    Array.from({ length: n }, (_, i) => `[00:${String(10 + i * 4).padStart(2, '0')}.00]Cruel summer nights fading out ${i}`).join('\n');
+
+  const studio = {
+    trackName: 'Cruel Summer',
+    artistName: 'Taylor Swift',
+    duration: 178,
+    syncedLyrics: mkEn(34),
+  };
+  const spedUpRemix = {
+    trackName: 'Cruel Summer (Speed Up Remix)',
+    artistName: 'Taylor Swift',
+    duration: 142,
+    syncedLyrics: mkEn(34),
+  };
+
+  const opts = {
+    durationSec: 179,
+    queryHint: 'Cruel Summer Taylor Swift',
+    rawTitle: 'Taylor Swift - Cruel Summer (Official Audio)',
+  };
+  assert.ok(scoreLrcCandidate(studio, opts).score > scoreLrcCandidate(spedUpRemix, opts).score + 40);
+});
+
+await test('lyrics: alignLyricsWithCaptions recovers MV +4.2s intro offset & 1.12x tempo drift + gap-fill surgery', () => {
+  // Base LRC has 8 lines across 120s AND a 38s hole between t=40 and t=78
+  const baseLrc = [
+    { timeSec: 10, text: 'Fever dream high in the quiet of the night' },
+    { timeSec: 20, text: 'You know that I caught it' },
+    { timeSec: 30, text: 'Bad bad boy shiny toy with a price' },
+    { timeSec: 40, text: 'You know that I bought it' },
+    { timeSec: 78, text: 'It is cool that is what I tell them' },
+    { timeSec: 90, text: 'No rules in breakable heaven' },
+    { timeSec: 102, text: 'But ooh whoa oh it is a cruel summer' },
+    { timeSec: 115, text: 'With you my love forever' },
+  ];
+
+  // Video captions have +4.2s intro delay + 1.12x tempo + 2 missing lines inside the gap
+  const offset = 4.2;
+  const rate = 1.12;
+  const captions = [
+    ...baseLrc.map((l) => ({
+      timeSec: Number((l.timeSec * rate + offset).toFixed(2)),
+      text: l.text,
+    })),
+    { timeSec: Number((54 * rate + offset).toFixed(2)), text: 'Missing bridge line one in the chorus' },
+    { timeSec: Number((64 * rate + offset).toFixed(2)), text: 'Missing bridge line two never sung before' },
+  ].sort((a, b) => a.timeSec - b.timeSec);
+
+  const report = alignLyricsWithCaptions(baseLrc, captions, 150);
+  assert.equal(report.aligned, true);
+  assert.ok(Math.abs(report.offsetSec - offset) < 0.25, `expected offset ~${offset}, got ${report.offsetSec}`);
+  assert.ok(Math.abs(report.rate - rate) < 0.03, `expected rate ~${rate}, got ${report.rate}`);
+  assert.equal(report.gapFilledCount, 2, 'must splice the 2 missing lines into the >28s gap');
+  assert.equal(report.lines.length, 10);
+});
+
+await test('lyrics: parseLrc strips enhanced <mm:ss.xx> word tags and honors [offset:ms]', () => {
+  const sample = [
+    '[offset:500]',
+    '[00:10.00]<00:10.00>Rồi <00:10.40>mùa <00:10.80>yêu thương',
+    '[00:15.50]Sao mình chưa nắm tay nhau',
+  ].join('\n');
+  const parsed = parseLrc(sample);
+  assert.equal(parsed.length, 2);
+  assert.equal(parsed[0].text, 'Rồi mùa yêu thương');
+  assert.equal(parsed[0].timeSec, 9.5);
+  assert.equal(parsed[1].timeSec, 15);
+});
+
+await test('lyrics: getActiveLyricLine uses exact 0.0s video sync (zero rush) and clears long >16s instrumental gaps', () => {
+  const lines = [
+    { timeSec: 10, text: 'Verse one' },
+    { timeSec: 32, text: 'Verse two after solo' },
+  ];
+  // At 9.95s, must NOT rush ahead to 10s line!
+  const before = getActiveLyricLine(lines, 9.95);
+  assert.equal(before.index, -1);
+  assert.equal(before.current, '');
+  assert.equal(before.next, 'Verse one');
+
+  // Exact match at 10.0s
+  const exact = getActiveLyricLine(lines, 10.0);
+  assert.equal(exact.current, 'Verse one');
+
+  // Inside 22s instrumental solo at t=20s (>7.5s past verse 1, >2.5s before verse 2)
+  const solo = getActiveLyricLine(lines, 20.0);
+  assert.equal(solo.current, '');
+  assert.equal(solo.next, 'Verse two after solo');
+
+  // User sync offset nudge (+0.5s advances to next line at 31.5s)
+  const nudged = getActiveLyricLine(lines, 31.5, 0.5);
+  assert.equal(nudged.current, 'Verse two after solo');
+});
+
+await test('playback & offset: extrapolatePlaybackTime honors playbackRate, sync freezes without telemetry, and per-track offset persists', () => {
+  const t0 = 2_000_000;
+  assert.equal(extrapolatePlaybackTime(10, t0, t0 + 4000, true, 240, 1.25), 15);
+  assert.equal(extrapolatePlaybackTime(10, t0, t0 + 4000, true, 240, 0.75), 13);
+
+  resetPlaybackTelemetry('vid_test_01', false, t0);
+  syncPlaybackTelemetryState(true, 'vid_test_01', t0 + 2000);
+  const snap = getPlaybackTelemetrySnapshot();
+  assert.equal(snap.hasTelemetry, false);
+  assert.equal(snap.playing, false);
+  assert.equal(snap.currentTime, 0);
+
+  const origStorage = globalThis.localStorage;
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+  };
+  try {
+    assert.equal(setTrackLyricOffset('vid_test_01', -1.54), -1.5);
+    assert.equal(getTrackLyricOffset('vid_test_01'), -1.5);
+    assert.equal(setTrackLyricOffset('vid_test_01', 0), 0);
+    assert.equal(getTrackLyricOffset('vid_test_01'), 0);
+  } finally {
+    globalThis.localStorage = origStorage;
+  }
 });
 
 console.log(`\nAll ${passed} lyrics engine tests passed.`);

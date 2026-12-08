@@ -64,12 +64,16 @@ import { addDays, formatCountdown, formatHm, getZonedParts } from '../lib/time';
 import {
   fetchLyricsForTrack,
   getActiveLyricLine,
+  getTrackLyricOffset,
+  setTrackLyricOffset,
   type LyricsResult,
 } from '../lib/lyrics';
 import { parseMusicUrl, youtubeThumbnailUrl, type ParsedMusicEmbed } from '../lib/youtube';
 import {
+  extrapolatePlaybackTime,
   fetchSpotifyOEmbed,
   fetchYouTubeOEmbed,
+  getPlaybackTelemetrySnapshot,
   parseSpotifyMessage,
   parseYouTubeMessage,
   sendYouTubeCommand,
@@ -253,6 +257,8 @@ function FocusRoomImpl({
   const [musicDurationSec, setMusicDurationSec] = useState(0);
   const [lyricsResult, setLyricsResult] = useState<LyricsResult | null>(null);
   const [showLyrics, setShowLyrics] = useState(true);
+  const [liveLyricTimeSec, setLiveLyricTimeSec] = useState(0);
+  const [lyricOffsetSec, setLyricOffsetSec] = useState(0);
   const lastTelemetrySyncRef = useRef(0);
 
   useEffect(() => {
@@ -329,7 +335,8 @@ function FocusRoomImpl({
 
     let cancelled = false;
     setMusicTimeSec(0);
-    setMusicPlaying(activeMusicEmbed.provider === 'youtube');
+    setLiveLyricTimeSec(0);
+    setMusicPlaying(false);
 
     if (activeMusicEmbed.provider === 'youtube' && activeMusicEmbed.videoId) {
       const vid = activeMusicEmbed.videoId;
@@ -353,10 +360,14 @@ function FocusRoomImpl({
     };
   }, [activeMusicEmbed]);
 
-  // Fetch synced lyrics from LRCLIB once track metadata is known
+  // Fetch synced lyrics from LRCLIB / YouTube captions once track metadata is known
   const trackCacheKey =
     activeMusicEmbed?.videoId ||
     (activeMusicEmbed?.spotify ? `sp:${activeMusicEmbed.spotify.id}` : '');
+  useEffect(() => {
+    setLyricOffsetSec(trackCacheKey ? getTrackLyricOffset(trackCacheKey) : 0);
+  }, [trackCacheKey]);
+
   useEffect(() => {
     if (!trackCacheKey || !musicTitle) return;
     let cancelled = false;
@@ -370,9 +381,43 @@ function FocusRoomImpl({
     };
   }, [trackCacheKey, musicTitle, musicArtist, musicDurationSec]);
 
+  // Video-locked 150ms lyric clock honoring playbackRate & buffering freezes
+  useEffect(() => {
+    if (!activeEmbedUrl) {
+      setLiveLyricTimeSec(0);
+      return;
+    }
+    const updateClock = () => {
+      const snap = getPlaybackTelemetrySnapshot();
+      if (snap.hasTelemetry) {
+        setLiveLyricTimeSec(
+          extrapolatePlaybackTime(
+            snap.currentTime,
+            snap.updatedAtMs,
+            Date.now(),
+            snap.playing,
+            snap.duration || undefined,
+            snap.playbackRate
+          )
+        );
+      } else {
+        setLiveLyricTimeSec(musicTimeSec);
+      }
+    };
+    updateClock();
+    const id = window.setInterval(updateClock, 150);
+    return () => window.clearInterval(id);
+  }, [activeEmbedUrl, musicTimeSec, musicPlaying]);
+
+  const nudgeLyricOffset = (deltaSec: number) => {
+    if (!trackCacheKey) return;
+    const next = deltaSec === 0 ? 0 : lyricOffsetSec + deltaSec;
+    setLyricOffsetSec(setTrackLyricOffset(trackCacheKey, next));
+  };
+
   const activeLyric =
     lyricsResult && lyricsResult.lines.length > 0
-      ? getActiveLyricLine(lyricsResult.lines, musicTimeSec)
+      ? getActiveLyricLine(lyricsResult.lines, liveLyricTimeSec, lyricOffsetSec)
       : { current: '', next: '', index: -1 };
 
   // Emit live music + lyric telemetry to App / Dynamic Island
@@ -1524,6 +1569,54 @@ function FocusRoomImpl({
                         : 'Hiện lời nhạc'}
                   </span>
                 </button>
+                {showLyrics && lyricsResult && lyricsResult.mode !== 'instrumental' && (
+                  <div
+                    className="focus-lyric-sync-group"
+                    role="group"
+                    aria-label={lang === 'en' ? 'Lyric timing sync adjustment' : 'Chỉnh nhịp đồng bộ lời nhạc'}
+                    title={
+                      lyricsResult.alignedWithVideo
+                        ? lang === 'en'
+                          ? 'Auto-aligned to video captions'
+                          : 'Đã tự động khớp nhịp theo video'
+                        : undefined
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="focus-lyric-nudge-btn"
+                      onClick={() => nudgeLyricOffset(-0.5)}
+                      title={lang === 'en' ? 'Delay lyrics 0.5s' : 'Làm lời chậm lại 0.5s'}
+                      aria-label={lang === 'en' ? 'Delay lyrics 0.5 seconds' : 'Làm lời chậm lại 0.5 giây'}
+                    >
+                      −0.5s
+                    </button>
+                    <button
+                      type="button"
+                      className={`focus-lyric-nudge-btn${lyricOffsetSec !== 0 ? ' is-adjusted' : ''}`}
+                      onClick={() => nudgeLyricOffset(0)}
+                      title={lang === 'en' ? 'Reset lyric sync offset to 0s' : 'Đưa lệch nhịp lời về 0s'}
+                      aria-label={lang === 'en' ? 'Reset lyric sync offset' : 'Đưa lệch nhịp lời về 0 giây'}
+                    >
+                      {lyricOffsetSec === 0
+                        ? lyricsResult.alignedWithVideo
+                          ? lang === 'en'
+                            ? 'Synced'
+                            : 'Đã khớp'
+                          : 'Sync'
+                        : `${lyricOffsetSec > 0 ? '+' : ''}${lyricOffsetSec.toFixed(1)}s`}
+                    </button>
+                    <button
+                      type="button"
+                      className="focus-lyric-nudge-btn"
+                      onClick={() => nudgeLyricOffset(0.5)}
+                      title={lang === 'en' ? 'Advance lyrics 0.5s' : 'Đẩy lời nhanh hơn 0.5s'}
+                      aria-label={lang === 'en' ? 'Advance lyrics 0.5 seconds' : 'Đẩy lời nhanh hơn 0.5 giây'}
+                    >
+                      +0.5s
+                    </button>
+                  </div>
+                )}
               </div>
               <AnimatePresence initial={false}>
                 {showLyrics && (

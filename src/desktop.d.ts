@@ -127,7 +127,9 @@ export interface DesktopBridge {
     q: string;
     durationSec?: number;
   }) => Promise<unknown[]>;
-  fetchYoutubeCaptions?: (videoId: string) => Promise<{
+  fetchYoutubeCaptions?: (
+    videoIdOrOpts: string | { videoId: string; langHint?: 'vi' | 'en' }
+  ) => Promise<{
     lang: string;
     isAuto: boolean;
     lines: Array<{ timeSec: number; text: string }>;

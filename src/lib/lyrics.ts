@@ -11,6 +11,10 @@ export interface LyricsResult {
   track: string;
   artist: string;
   source: 'lrclib' | 'youtube-captions' | 'lyrics-ovh' | 'fallback';
+  durationSec?: number;
+  autoOffsetSec?: number;
+  alignedWithVideo?: boolean;
+  qualityScore?: number;
 }
 
 export interface ParsedTrackQuery {
@@ -35,9 +39,12 @@ interface LrcLibCandidate {
   syncedLyrics?: string | null;
 }
 
-export const CACHE_KEY = 'lockin_lyrics_cache_v2';
+export const CACHE_KEY = 'lockin_lyrics_cache_v3';
+export const LYRIC_OFFSET_KEY = 'lockin_lyric_offsets_v1';
 const MAX_CACHE_ENTRIES = 60;
 const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+const CJK_OR_NON_LATIN_RE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0400-\u04ff]/;
+const MODIFIER_RE = /\b(speed\s*up|sped\s*up|slowed|remix|nightcore|live|acoustic|karaoke|instrumental|cover)\b/gi;
 
 // Confirmed synced/paced hits keyed by videoId; session misses keyed by track+title+author so retries work.
 const memoryHitCache = new Map<string, LyricsResult>();
@@ -304,15 +311,29 @@ export function buildLyricsSearchCandidates(
 }
 
 const LRC_TIMESTAMP_RE = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
-const LRC_META_RE = /^\[[a-zA-Z]{1,12}:.*\]$/;
+const ENHANCED_WORD_TAG_RE = /<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g;
+const LRC_META_RE = /^\[([a-zA-Z]{1,16}):([^\]]*)\]$/;
 
 export function parseLrc(lrcText: string): LyricLine[] {
   if (!lrcText || typeof lrcText !== 'string') return [];
-  const entries: LyricLine[] = [];
+  const rawEntries: LyricLine[] = [];
+  let offsetSec = 0;
 
   for (const rawLine of lrcText.split(/\r?\n/)) {
     const trimmed = rawLine.trim();
     if (!trimmed) continue;
+
+    const metaMatch = trimmed.match(LRC_META_RE);
+    if (metaMatch) {
+      const tag = metaMatch[1].toLowerCase();
+      if (tag === 'offset') {
+        const ms = Number(metaMatch[2].trim());
+        if (Number.isFinite(ms)) {
+          offsetSec = ms / 1000;
+        }
+      }
+      continue;
+    }
 
     LRC_TIMESTAMP_RE.lastIndex = 0;
     const timestamps: number[] = [];
@@ -327,21 +348,41 @@ export function parseLrc(lrcText: string): LyricLine[] {
       }
     }
 
-    if (timestamps.length === 0) {
-      if (LRC_META_RE.test(trimmed)) continue;
-      continue;
-    }
+    if (timestamps.length === 0) continue;
 
-    const text = trimmed.replace(LRC_TIMESTAMP_RE, '').trim();
+    const text = trimmed
+      .replace(LRC_TIMESTAMP_RE, '')
+      .replace(ENHANCED_WORD_TAG_RE, '')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (!text) continue;
+    // Drop standalone LRC credit/tag lines at 0s if formatted like "ti:..."
+    if (/^(?:ti|ar|al|au|by|length|re|ve|tool):/i.test(text)) continue;
 
     for (const timeSec of timestamps) {
-      entries.push({ timeSec, text });
+      rawEntries.push({ timeSec, text });
     }
   }
 
-  entries.sort((a, b) => a.timeSec - b.timeSec);
-  return entries;
+  const shifted = rawEntries.map((e) => ({
+    timeSec: Math.max(0, Number((e.timeSec - offsetSec).toFixed(3))),
+    text: e.text,
+  }));
+  shifted.sort((a, b) => a.timeSec - b.timeSec);
+
+  const deduped: LyricLine[] = [];
+  for (const entry of shifted) {
+    const prev = deduped[deduped.length - 1];
+    if (
+      prev &&
+      prev.text.toLowerCase() === entry.text.toLowerCase() &&
+      Math.abs(entry.timeSec - prev.timeSec) < 0.35
+    ) {
+      continue;
+    }
+    deduped.push(entry);
+  }
+  return deduped;
 }
 
 const SECTION_HEADER_RE = /^\[(?:verse|chorus|bridge|intro|outro|pre-chorus|hook|refrain|solo|instrumental)[^\]]*\]$/i;
@@ -420,13 +461,16 @@ export function filterCaptionLines(rawLines: ReadonlyArray<LyricLine>): LyricLin
 
 export function getActiveLyricLine(
   lines: ReadonlyArray<LyricLine>,
-  currentTimeSec: number
+  currentTimeSec: number,
+  offsetSec = 0
 ): { current: string; next: string; index: number } {
   if (!lines || lines.length === 0) {
     return { current: '', next: '', index: -1 };
   }
 
-  const target = (Number.isFinite(currentTimeSec) ? currentTimeSec : 0) + 0.15;
+  const base = Number.isFinite(currentTimeSec) ? currentTimeSec : 0;
+  const shift = Number.isFinite(offsetSec) ? offsetSec : 0;
+  const target = base + shift;
   let activeIdx = -1;
   for (let i = 0; i < lines.length; i += 1) {
     if (lines[i].timeSec <= target) {
@@ -440,9 +484,26 @@ export function getActiveLyricLine(
     return { current: '', next: lines[0]?.text ?? '', index: -1 };
   }
 
+  const activeLine = lines[activeIdx];
+  const nextLine = lines[activeIdx + 1];
+  // Clear stale line cleanly during long (>16s) instrumental solos while previewing upcoming verse
+  if (
+    activeLine &&
+    nextLine &&
+    nextLine.timeSec - activeLine.timeSec > 16 &&
+    target - activeLine.timeSec > 7.5 &&
+    nextLine.timeSec - target > 2.5
+  ) {
+    return {
+      current: '',
+      next: nextLine.text,
+      index: activeIdx,
+    };
+  }
+
   return {
-    current: lines[activeIdx]?.text ?? '',
-    next: lines[activeIdx + 1]?.text ?? '',
+    current: activeLine?.text ?? '',
+    next: nextLine?.text ?? '',
     index: activeIdx,
   };
 }
@@ -500,6 +561,64 @@ export function clearLyricsSessionCache(): void {
   memoryMissCache.clear();
 }
 
+const offsetListeners = new Set<() => void>();
+const memoryOffsetMap = new Map<string, number>();
+
+export function getTrackLyricOffset(videoId: string): number {
+  const safeId = (videoId || '').trim();
+  if (!safeId) return 0;
+  if (memoryOffsetMap.has(safeId)) return memoryOffsetMap.get(safeId) ?? 0;
+  if (typeof localStorage === 'undefined') return 0;
+  try {
+    const raw = localStorage.getItem(LYRIC_OFFSET_KEY);
+    if (!raw) return 0;
+    const map = JSON.parse(raw) as Record<string, unknown>;
+    const val = Number(map?.[safeId]);
+    if (Number.isFinite(val)) {
+      const clamped = Math.max(-15, Math.min(15, Math.round(val * 10) / 10));
+      memoryOffsetMap.set(safeId, clamped);
+      return clamped;
+    }
+  } catch {
+    // Ignore storage parse errors
+  }
+  return 0;
+}
+
+export function setTrackLyricOffset(videoId: string, offsetSec: number): number {
+  const safeId = (videoId || '').trim();
+  const clamped = Math.max(-15, Math.min(15, Math.round((Number.isFinite(offsetSec) ? offsetSec : 0) * 10) / 10));
+  if (!safeId) return clamped;
+  if (clamped === 0) memoryOffsetMap.delete(safeId);
+  else memoryOffsetMap.set(safeId, clamped);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(LYRIC_OFFSET_KEY);
+      const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+      if (clamped === 0) delete map[safeId];
+      else map[safeId] = clamped;
+      localStorage.setItem(LYRIC_OFFSET_KEY, JSON.stringify(map));
+    } catch {
+      // Ignore quota errors
+    }
+  }
+  for (const fn of offsetListeners) {
+    try {
+      fn();
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+  return clamped;
+}
+
+export function subscribeLyricOffsetChanges(fn: () => void): () => void {
+  offsetListeners.add(fn);
+  return () => {
+    offsetListeners.delete(fn);
+  };
+}
+
 function normalizeTokens(str: string): Set<string> {
   const tokens = str
     .toLowerCase()
@@ -512,49 +631,320 @@ function normalizeTokens(str: string): Set<string> {
   return new Set(tokens);
 }
 
-function pickBestCandidate(
-  candidates: LrcLibCandidate[],
-  durationSec?: number,
-  queryHint?: string
-): LrcLibCandidate | null {
-  if (!Array.isArray(candidates) || candidates.length === 0) return null;
-  const hasDur = Number.isFinite(durationSec) && (durationSec ?? 0) > 15;
-  const hintTokens = queryHint ? normalizeTokens(queryHint) : new Set<string>();
-  let best: LrcLibCandidate | null = null;
-  let bestScore = -1;
+function extractModifierTags(str: string): Set<string> {
+  const tags = new Set<string>();
+  const matches = str.toLowerCase().match(MODIFIER_RE);
+  if (!matches) return tags;
+  for (const m of matches) {
+    const norm = m.replace(/\s+/g, '');
+    tags.add(norm === 'spedup' ? 'speedup' : norm);
+  }
+  return tags;
+}
 
-  for (const item of candidates) {
-    if (!item || typeof item !== 'object') continue;
-    if (item.instrumental === true) continue;
+export interface LrcCandidateScore {
+  score: number;
+  parsedLines: LyricLine[];
+  durationDiffSec: number | null;
+}
 
-    let score = 0;
-    if (item.syncedLyrics && item.syncedLyrics.trim().length > 0) score += 100;
-    else if (item.plainLyrics && item.plainLyrics.trim().length > 0) score += 40;
-    else continue;
+/**
+ * Bilingual (Vietnamese + English) LRC candidate scorer across 5 dimensions:
+ * 1. Title/Artist + modifier match
+ * 2. Duration proximity
+ * 3. Line completeness, time-span coverage & zero large blank gaps
+ * 4. Language script fidelity (VN diacritics vs clean EN Latin)
+ * 5. Synced preference over plain lyrics
+ */
+export function scoreLrcCandidate(
+  item: LrcLibCandidate,
+  opts: { durationSec?: number; queryHint?: string; rawTitle?: string } = {}
+): LrcCandidateScore {
+  if (!item || typeof item !== 'object' || item.instrumental === true) {
+    return { score: -1, parsedLines: [], durationDiffSec: null };
+  }
 
-    if (hintTokens.size > 0) {
-      const candTokens = normalizeTokens(`${item.trackName || ''} ${item.artistName || ''}`);
-      let overlap = 0;
-      for (const tok of hintTokens) {
-        if (candTokens.has(tok)) overlap += 1;
+  const hasSynced = Boolean(item.syncedLyrics && item.syncedLyrics.trim().length > 0);
+  const hasPlain = Boolean(item.plainLyrics && item.plainLyrics.trim().length > 0);
+  if (!hasSynced && !hasPlain) {
+    return { score: -1, parsedLines: [], durationDiffSec: null };
+  }
+
+  const parsedLines = hasSynced && item.syncedLyrics ? parseLrc(item.syncedLyrics) : [];
+  if (hasSynced && parsedLines.length < 2 && !hasPlain) {
+    return { score: -1, parsedLines: [], durationDiffSec: null };
+  }
+
+  let score = hasSynced && parsedLines.length >= 2 ? 100 : 40;
+  const queryTitle = opts.rawTitle || opts.queryHint || '';
+  const hintTokens = opts.queryHint ? normalizeTokens(opts.queryHint) : new Set<string>();
+  const candMeta = `${item.trackName || ''} ${item.artistName || ''}`;
+
+  // 1. Title/Artist token match + modifier mismatch guard
+  if (hintTokens.size > 0) {
+    const candTokens = normalizeTokens(candMeta);
+    let overlap = 0;
+    for (const tok of hintTokens) {
+      if (candTokens.has(tok)) overlap += 1;
+    }
+    if (overlap === 0) {
+      return { score: -1, parsedLines, durationDiffSec: null };
+    }
+    score += Math.min(28, Math.round((overlap / hintTokens.size) * 28));
+  }
+
+  if (queryTitle) {
+    const queryMods = extractModifierTags(queryTitle);
+    const candMods = extractModifierTags(candMeta);
+    for (const mod of candMods) {
+      if (!queryMods.has(mod) && mod !== 'cover') {
+        score -= 22;
       }
-      if (overlap === 0) continue;
-      score += Math.min(25, Math.round((overlap / hintTokens.size) * 25));
-    }
-
-    if (hasDur && typeof item.duration === 'number' && item.duration > 0) {
-      const diff = Math.abs(item.duration - (durationSec as number));
-      if (diff <= 5) score += 30;
-      else if (diff <= 15) score += 15;
-      else if (diff > 45) score -= 20;
-    }
-
-    if (score > bestScore) {
-      bestScore = score;
-      best = item;
     }
   }
-  return best;
+
+  // 2. Duration proximity
+  const hasDur = Number.isFinite(opts.durationSec) && (opts.durationSec ?? 0) > 15;
+  let durationDiffSec: number | null = null;
+  if (hasDur && typeof item.duration === 'number' && item.duration > 0) {
+    durationDiffSec = Math.abs(item.duration - (opts.durationSec as number));
+    if (durationDiffSec <= 3) score += 36;
+    else if (durationDiffSec <= 8) score += 24;
+    else if (durationDiffSec <= 15) score += 12;
+    else if (durationDiffSec > 60) score -= 55;
+    else if (durationDiffSec > 30) score -= 25;
+  }
+
+  // 3. Completeness & zero-missing-segments
+  if (parsedLines.length >= 2) {
+    const count = parsedLines.length;
+    if (count >= 30) score += 28;
+    else if (count >= 20) score += 18;
+    else if (count >= 12) score += 8;
+    else if (count < 10) score -= 35;
+
+    const refDur =
+      hasDur && (opts.durationSec ?? 0) > 20
+        ? (opts.durationSec as number)
+        : typeof item.duration === 'number' && item.duration > 20
+          ? item.duration
+          : 0;
+    if (refDur > 20) {
+      const spanRatio =
+        (parsedLines[parsedLines.length - 1].timeSec - parsedLines[0].timeSec) / refDur;
+      if (spanRatio >= 0.62) score += 22;
+      else if (spanRatio >= 0.48) score += 10;
+      else if (spanRatio < 0.4) score -= 28;
+    }
+
+    let maxGap = 0;
+    for (let i = 1; i < parsedLines.length; i++) {
+      const gap = parsedLines[i].timeSec - parsedLines[i - 1].timeSec;
+      if (gap > maxGap) maxGap = gap;
+    }
+    if (maxGap > 55) score -= 24;
+    else if (maxGap > 40) score -= 12;
+
+    // 4. Language script fidelity (Vietnamese vs English)
+    const sample = parsedLines.slice(0, 30);
+    if (VIETNAMESE_DIACRITICS_RE.test(queryTitle)) {
+      let viLines = 0;
+      for (const l of sample) {
+        if (VIETNAMESE_DIACRITICS_RE.test(l.text)) viLines += 1;
+      }
+      const viRatio = viLines / Math.max(1, sample.length);
+      if (viRatio >= 0.35) score += 18;
+      else if (viRatio < 0.1) score -= 18;
+    } else if (queryTitle && !CJK_OR_NON_LATIN_RE.test(queryTitle)) {
+      let nonLatinLines = 0;
+      for (const l of sample) {
+        if (CJK_OR_NON_LATIN_RE.test(l.text)) nonLatinLines += 1;
+      }
+      const nonLatinRatio = nonLatinLines / Math.max(1, sample.length);
+      if (nonLatinRatio <= 0.1) score += 12;
+      else if (nonLatinRatio > 0.35) score -= 14;
+    }
+  }
+
+  return { score, parsedLines, durationDiffSec };
+}
+
+function medianOf(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+export interface LyricAlignmentReport {
+  lines: LyricLine[];
+  offsetSec: number;
+  rate: number;
+  matchedAnchors: number;
+  gapFilledCount: number;
+  aligned: boolean;
+}
+
+/**
+ * Cross-correlates LRC lines against real YouTube timed captions to recover MV intro offsets
+ * & slight speed/tempo differences, plus splices missing caption verses into >28s LRC gaps.
+ */
+export function alignLyricsWithCaptions(
+  lrcLines: ReadonlyArray<LyricLine>,
+  captionLines: ReadonlyArray<LyricLine>,
+  _videoDurationSec?: number
+): LyricAlignmentReport {
+  const baseLines = lrcLines.map((l) => ({ timeSec: l.timeSec, text: l.text }));
+  if (baseLines.length < 3 || captionLines.length < 3) {
+    return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: 0, gapFilledCount: 0, aligned: false };
+  }
+
+  const capTokenSets = captionLines.map((c) => normalizeTokens(c.text));
+  const rawAnchors: Array<{ lrcTime: number; capTime: number; score: number }> = [];
+
+  for (const lrc of baseLines) {
+    const lrcTokens = normalizeTokens(lrc.text);
+    if (lrcTokens.size < 2) continue;
+
+    let bestScore = 0;
+    let bestCapTime = -1;
+    for (let j = 0; j < captionLines.length; j++) {
+      const cap = captionLines[j];
+      if (Math.abs(cap.timeSec - lrc.timeSec) > 28) continue;
+      const capTokens = capTokenSets[j];
+      if (capTokens.size < 2) continue;
+
+      let overlap = 0;
+      for (const tok of lrcTokens) {
+        if (capTokens.has(tok)) overlap += 1;
+      }
+      if (overlap < 2) continue;
+
+      const contain = overlap / Math.min(lrcTokens.size, capTokens.size);
+      const jaccard = overlap / (lrcTokens.size + capTokens.size - overlap);
+      const sim = contain * 0.65 + jaccard * 0.35;
+      if (sim > bestScore) {
+        bestScore = sim;
+        bestCapTime = cap.timeSec;
+      }
+    }
+
+    if (bestScore >= 0.4 && bestCapTime >= 0) {
+      rawAnchors.push({ lrcTime: lrc.timeSec, capTime: bestCapTime, score: bestScore });
+    }
+  }
+
+  if (rawAnchors.length < 3) {
+    return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: 0, gapFilledCount: 0, aligned: false };
+  }
+
+  // Enforce monotonic capTime order across matched anchors
+  const ordered: typeof rawAnchors = [];
+  for (const a of rawAnchors) {
+    const prev = ordered[ordered.length - 1];
+    if (!prev || a.capTime >= prev.capTime - 0.5) {
+      ordered.push(a);
+    }
+  }
+  if (ordered.length < 3) {
+    return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: 0, gapFilledCount: 0, aligned: false };
+  }
+
+  // Model A: constant shift only
+  const constMedian = medianOf(ordered.map((a) => a.capTime - a.lrcTime));
+  const constInliers = ordered.filter(
+    (a) => Math.abs(a.capTime - a.lrcTime - constMedian) <= 3.5
+  );
+  const constOffset = constInliers.length >= 3 ? medianOf(constInliers.map((a) => a.capTime - a.lrcTime)) : constMedian;
+  const constMad = medianOf(
+    (constInliers.length >= 3 ? constInliers : ordered).map((a) => Math.abs(a.capTime - (a.lrcTime + constOffset)))
+  );
+
+  // Model B: Theil-Sen tempo scaling + shift (when >= 6 anchors span > 55s)
+  let rate = 1;
+  let finalOffset = constOffset;
+  let activeInliers = constInliers;
+  const span = ordered[ordered.length - 1].lrcTime - ordered[0].lrcTime;
+
+  if (ordered.length >= 6 && span > 55) {
+    const slopes: number[] = [];
+    for (let i = 0; i < ordered.length; i++) {
+      for (let j = i + 1; j < ordered.length; j++) {
+        const dt = ordered[j].lrcTime - ordered[i].lrcTime;
+        if (dt >= 20) {
+          slopes.push((ordered[j].capTime - ordered[i].capTime) / dt);
+        }
+      }
+    }
+    if (slopes.length >= 3) {
+      const candRate = Math.max(0.85, Math.min(1.22, medianOf(slopes)));
+      if (Math.abs(candRate - 1) >= 0.015) {
+        const candOffset = medianOf(ordered.map((a) => a.capTime - candRate * a.lrcTime));
+        const linInliers = ordered.filter(
+          (a) => Math.abs(a.capTime - (candRate * a.lrcTime + candOffset)) <= 3.5
+        );
+        if (linInliers.length >= 5) {
+          const linMad = medianOf(
+            linInliers.map((a) => Math.abs(a.capTime - (candRate * a.lrcTime + candOffset)))
+          );
+          if (
+            linMad <= 1.5 &&
+            (linInliers.length > constInliers.length || linMad <= constMad * 0.75)
+          ) {
+            rate = candRate;
+            finalOffset = medianOf(linInliers.map((a) => a.capTime - candRate * a.lrcTime));
+            activeInliers = linInliers;
+          }
+        }
+      }
+    }
+  }
+
+  if (activeInliers.length < 3) {
+    return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: 0, gapFilledCount: 0, aligned: false };
+  }
+
+  const finalResidual = medianOf(
+    activeInliers.map((a) => Math.abs(a.capTime - (rate * a.lrcTime + finalOffset)))
+  );
+  if (finalResidual > 1.8) {
+    return { lines: baseLines, offsetSec: 0, rate: 1, matchedAnchors: activeInliers.length, gapFilledCount: 0, aligned: false };
+  }
+
+  const shifted: LyricLine[] = baseLines.map((l) => ({
+    timeSec: Math.max(0, Number((l.timeSec * rate + finalOffset).toFixed(3))),
+    text: l.text,
+  }));
+  shifted.sort((a, b) => a.timeSec - b.timeSec);
+
+  // Gap-fill surgery: splice missing caption lines into >28s gaps
+  const additions: LyricLine[] = [];
+  for (let i = 1; i < shifted.length; i++) {
+    const gapStart = shifted[i - 1].timeSec;
+    const gapEnd = shifted[i].timeSec;
+    if (gapEnd - gapStart <= 28) continue;
+
+    const missing = captionLines.filter(
+      (c) => c.timeSec > gapStart + 3 && c.timeSec < gapEnd - 3
+    );
+    if (missing.length >= 2) {
+      for (const m of missing) {
+        additions.push({ timeSec: m.timeSec, text: m.text });
+      }
+    }
+  }
+
+  const merged = additions.length > 0 ? [...shifted, ...additions] : shifted;
+  merged.sort((a, b) => a.timeSec - b.timeSec);
+
+  return {
+    lines: merged,
+    offsetSec: Number(finalOffset.toFixed(3)),
+    rate: Number(rate.toFixed(4)),
+    matchedAnchors: activeInliers.length,
+    gapFilledCount: additions.length,
+    aligned: true,
+  };
 }
 
 async function queryLrcLib(params: {
@@ -631,14 +1021,24 @@ export async function fetchLyricsForTrack(
 
   if (!safeId || !parsed.track) return fallback;
 
+  const hasDurationNow = Number.isFinite(durationSec) && (durationSec ?? 0) > 15;
+  const shouldUpgradeCached = (hit: LyricsResult | undefined) =>
+    Boolean(hit && hasDurationNow && !hit.durationSec && !hit.alignedWithVideo);
+
   const memHit = memoryHitCache.get(safeId);
-  if (memHit && memHit.mode !== 'instrumental' && memHit.lines.length > 0) {
+  if (memHit && memHit.mode !== 'instrumental' && memHit.lines.length > 0 && !shouldUpgradeCached(memHit)) {
     return memHit;
   }
 
   const diskCache = readPersistentCache();
   const diskHit = diskCache[safeId];
-  if (diskHit && diskHit.mode !== 'instrumental' && Array.isArray(diskHit.lines) && diskHit.lines.length > 0) {
+  if (
+    diskHit &&
+    diskHit.mode !== 'instrumental' &&
+    Array.isArray(diskHit.lines) &&
+    diskHit.lines.length > 0 &&
+    !shouldUpgradeCached(diskHit)
+  ) {
     memoryHitCache.set(safeId, diskHit);
     return diskHit;
   }
@@ -653,15 +1053,40 @@ export async function fetchLyricsForTrack(
   }
 
   const searchCandidates = buildLyricsSearchCandidates(rawTitle, channelAuthor);
+  const langHint: 'vi' | 'en' = VIETNAMESE_DIACRITICS_RE.test(rawTitle) ? 'vi' : 'en';
+
+  // Fetch YouTube timed captions in parallel with LRCLIB when available
+  const captionsPromise: Promise<{ lang: string; isAuto: boolean; lines: LyricLine[] } | null> =
+    YOUTUBE_VIDEO_ID_RE.test(safeId) &&
+    typeof window !== 'undefined' &&
+    typeof window.desktop?.fetchYoutubeCaptions === 'function'
+      ? window.desktop
+          .fetchYoutubeCaptions({ videoId: safeId, langHint })
+          .then((res) => {
+            if (!res || !Array.isArray(res.lines)) return null;
+            const cleaned = filterCaptionLines(res.lines);
+            return cleaned.length >= 3 ? { lang: res.lang, isAuto: res.isAuto, lines: cleaned } : null;
+          })
+          .catch(() => null)
+      : Promise.resolve(null);
+
+  let bestSynced: {
+    candidate: LrcLibCandidate;
+    scored: LrcCandidateScore;
+    track: string;
+    artist: string;
+  } | null = null;
   let bestPlainFallback: {
     plainLyrics: string;
     track: string;
     artist: string;
     duration?: number;
+    score: number;
   } | null = null;
 
-  // Stage 1: LRCLIB prioritized search cascade (prefer syncedLyrics; remember best plainLyrics)
-  for (const cand of searchCandidates) {
+  // Stage 1: Multi-query LRCLIB search cascade (collect across top queries for completeness)
+  for (let idx = 0; idx < searchCandidates.length; idx++) {
+    const cand = searchCandidates[idx];
     const trackParam = cand.track || '';
     const artistParam = cand.artist || '';
     const qParam = cand.q || '';
@@ -674,59 +1099,105 @@ export async function fetchLyricsForTrack(
       durationSec,
     });
 
-    const best = pickBestCandidate(rows, durationSec, hint);
-    if (!best) continue;
+    for (const row of rows) {
+      const scored = scoreLrcCandidate(row, { durationSec, queryHint: hint, rawTitle });
+      if (scored.score < 0) continue;
 
-    if (best.syncedLyrics) {
-      const syncedLines = parseLrc(best.syncedLyrics);
-      if (syncedLines.length >= 2) {
-        const result: LyricsResult = {
-          mode: 'synced',
-          lines: syncedLines,
-          track: best.trackName?.trim() || parsed.track,
-          artist: best.artistName?.trim() || parsed.artist,
-          source: 'lrclib',
+      if (scored.parsedLines.length >= 2) {
+        if (!bestSynced || scored.score > bestSynced.scored.score) {
+          bestSynced = {
+            candidate: row,
+            scored,
+            track: row.trackName?.trim() || parsed.track,
+            artist: row.artistName?.trim() || parsed.artist,
+          };
+        }
+      } else if (row.plainLyrics && (!bestPlainFallback || scored.score > bestPlainFallback.score)) {
+        bestPlainFallback = {
+          plainLyrics: row.plainLyrics,
+          track: row.trackName?.trim() || parsed.track,
+          artist: row.artistName?.trim() || parsed.artist,
+          duration: row.duration,
+          score: scored.score,
         };
-        writePersistentCache(safeId, result);
-        return result;
       }
     }
 
-    if (best.plainLyrics && !bestPlainFallback) {
-      bestPlainFallback = {
-        plainLyrics: best.plainLyrics,
-        track: best.trackName?.trim() || parsed.track,
-        artist: best.artistName?.trim() || parsed.artist,
-        duration: best.duration,
-      };
+    // Stop early only when we have an unambiguously complete, duration-matched hit
+    if (
+      bestSynced &&
+      bestSynced.scored.score >= 185 &&
+      bestSynced.scored.parsedLines.length >= 20 &&
+      (bestSynced.scored.durationDiffSec === null || bestSynced.scored.durationDiffSec <= 6)
+    ) {
+      break;
     }
   }
 
-  // Stage 2: YouTube timed captions (real lyric/subtitle tracks via Electron IPC)
+  const ytCaptions = await captionsPromise;
+
+  // Prefer full manual YouTube captions over an incomplete (<14 line) LRCLIB draft
   if (
-    YOUTUBE_VIDEO_ID_RE.test(safeId) &&
-    typeof window !== 'undefined' &&
-    typeof window.desktop?.fetchYoutubeCaptions === 'function'
+    ytCaptions &&
+    !ytCaptions.isAuto &&
+    ytCaptions.lines.length >= 20 &&
+    (!bestSynced || bestSynced.scored.parsedLines.length < 14)
   ) {
-    try {
-      const captions = await window.desktop.fetchYoutubeCaptions(safeId);
-      if (captions && Array.isArray(captions.lines)) {
-        const cleanedLines = filterCaptionLines(captions.lines);
-        if (cleanedLines.length >= 3) {
-          const result: LyricsResult = {
-            mode: 'synced',
-            lines: cleanedLines,
-            track: parsed.track,
-            artist: parsed.artist,
-            source: 'youtube-captions',
-          };
-          writePersistentCache(safeId, result);
-          return result;
-        }
+    const result: LyricsResult = {
+      mode: 'synced',
+      lines: ytCaptions.lines,
+      track: parsed.track,
+      artist: parsed.artist,
+      source: 'youtube-captions',
+      durationSec: durationSec || undefined,
+      alignedWithVideo: true,
+      qualityScore: 95,
+    };
+    writePersistentCache(safeId, result);
+    return result;
+  }
+
+  if (bestSynced) {
+    let finalLines = bestSynced.scored.parsedLines;
+    let autoOffsetSec = 0;
+    let alignedWithVideo = false;
+    if (ytCaptions && ytCaptions.lines.length >= 4) {
+      const report = alignLyricsWithCaptions(finalLines, ytCaptions.lines, durationSec);
+      if (report.aligned) {
+        finalLines = report.lines;
+        autoOffsetSec = report.offsetSec;
+        alignedWithVideo = true;
       }
-    } catch {
-      // Fall through to plain lyrics
     }
+    const result: LyricsResult = {
+      mode: 'synced',
+      lines: finalLines,
+      track: bestSynced.track,
+      artist: bestSynced.artist,
+      source: 'lrclib',
+      durationSec: durationSec || bestSynced.candidate.duration || undefined,
+      autoOffsetSec,
+      alignedWithVideo,
+      qualityScore: Math.min(100, Math.round((bestSynced.scored.score / 200) * 100)),
+    };
+    writePersistentCache(safeId, result);
+    return result;
+  }
+
+  // Stage 2: YouTube timed captions fallback
+  if (ytCaptions && ytCaptions.lines.length >= 3) {
+    const result: LyricsResult = {
+      mode: 'synced',
+      lines: ytCaptions.lines,
+      track: parsed.track,
+      artist: parsed.artist,
+      source: 'youtube-captions',
+      durationSec: durationSec || undefined,
+      alignedWithVideo: true,
+      qualityScore: ytCaptions.isAuto ? 82 : 94,
+    };
+    writePersistentCache(safeId, result);
+    return result;
   }
 
   // Stage 3: Plain lyrics -> paced smooth scrolling (LRCLIB plain first, then lyrics.ovh)
@@ -742,6 +1213,8 @@ export async function fetchLyricsForTrack(
         track: bestPlainFallback.track,
         artist: bestPlainFallback.artist,
         source: 'lrclib',
+        durationSec: durationSec ?? bestPlainFallback.duration ?? undefined,
+        qualityScore: 68,
       };
       writePersistentCache(safeId, result);
       return result;
@@ -760,6 +1233,8 @@ export async function fetchLyricsForTrack(
           track: pairCand.track,
           artist: pairCand.artist,
           source: 'lyrics-ovh',
+          durationSec: durationSec || undefined,
+          qualityScore: 65,
         };
         writePersistentCache(safeId, result);
         return result;
