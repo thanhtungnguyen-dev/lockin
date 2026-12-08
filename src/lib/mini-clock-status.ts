@@ -5,6 +5,9 @@
 import type { AppLanguage } from '../types';
 
 export type MiniClockStatusMode = 'fun' | 'calm' | 'custom' | 'off';
+export type IslandStyleId = 'dark_glass' | 'liquid_clear' | 'obsidian' | 'aurora_edge';
+export type IslandSizeId = 'compact' | 'standard' | 'wide';
+export type IslandAccentId = 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
 
 export interface MiniClockPrefs {
   /** Show your account avatar (or Mochi) inside the progress ring. */
@@ -12,22 +15,59 @@ export interface MiniClockPrefs {
   statusMode: MiniClockStatusMode;
   /** Used when statusMode is 'custom'. */
   customStatus: string;
+  /** Dynamic Island visual material preset. */
+  style: IslandStyleId;
+  /** Dynamic Island expanded width preset. */
+  size: IslandSizeId;
+  /** Dynamic Island accent hue. */
+  accent: IslandAccentId;
+  /** Show compact synced lyric snippet on the resting pill. */
+  showCompactLyrics: boolean;
+  /** Show 5-bar music waveform on the resting pill. */
+  showWaveform: boolean;
+  /** Expand automatically on mouse hover. */
+  hoverExpand: boolean;
+  /** Always show Dynamic Island when app is minimized (even when Focus is idle). */
+  alwaysOnMinimize: boolean;
 }
 
 export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   showAvatar: true,
   statusMode: 'fun',
   customStatus: '',
+  style: 'dark_glass',
+  size: 'standard',
+  accent: 'auto',
+  showCompactLyrics: true,
+  showWaveform: true,
+  hoverExpand: true,
+  alwaysOnMinimize: true,
 };
 
 export const MINI_CLOCK_CUSTOM_MAX = 48;
 
 export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | null): MiniClockPrefs {
   const mode = p?.statusMode;
+  const style = p?.style;
+  const size = p?.size;
+  const accent = p?.accent;
   return {
     showAvatar: p?.showAvatar ?? DEFAULT_MINI_CLOCK_PREFS.showAvatar,
     statusMode: mode === 'calm' || mode === 'custom' || mode === 'off' || mode === 'fun' ? mode : 'fun',
     customStatus: typeof p?.customStatus === 'string' ? p.customStatus.slice(0, MINI_CLOCK_CUSTOM_MAX) : '',
+    style:
+      style === 'dark_glass' || style === 'liquid_clear' || style === 'obsidian' || style === 'aurora_edge'
+        ? style
+        : 'dark_glass',
+    size: size === 'compact' || size === 'standard' || size === 'wide' ? size : 'standard',
+    accent:
+      accent === 'auto' || accent === 'ice' || accent === 'amber' || accent === 'cyan' || accent === 'lavender'
+        ? accent
+        : 'auto',
+    showCompactLyrics: p?.showCompactLyrics ?? DEFAULT_MINI_CLOCK_PREFS.showCompactLyrics,
+    showWaveform: p?.showWaveform ?? DEFAULT_MINI_CLOCK_PREFS.showWaveform,
+    hoverExpand: p?.hoverExpand ?? DEFAULT_MINI_CLOCK_PREFS.hoverExpand,
+    alwaysOnMinimize: p?.alwaysOnMinimize ?? DEFAULT_MINI_CLOCK_PREFS.alwaysOnMinimize,
   };
 }
 

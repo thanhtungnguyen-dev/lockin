@@ -30,13 +30,16 @@
     }
 
     .island {
+      --di-accent: #fb923c;
+      --mx: 50%;
+      --my: 20%;
       pointer-events: auto;
       position: relative;
       display: flex;
       flex-direction: column;
       width: auto;
-      min-width: 186px;
-      max-width: 348px;
+      min-width: 182px;
+      max-width: 356px;
       padding: 7px 14px 7px 9px;
       border-radius: 999px;
       background-color: var(--di-bg, rgba(10, 12, 18, var(--g-alpha, 0.56)));
@@ -60,16 +63,94 @@
       overflow: hidden;
       transform-origin: top center;
       transition:
-        width 360ms cubic-bezier(0.22, 1.15, 0.36, 1),
-        max-width 360ms cubic-bezier(0.22, 1.15, 0.36, 1),
-        padding 320ms cubic-bezier(0.22, 1.15, 0.36, 1),
-        border-radius 320ms cubic-bezier(0.22, 1.15, 0.36, 1),
+        width 380ms cubic-bezier(0.22, 1.16, 0.36, 1),
+        max-width 380ms cubic-bezier(0.22, 1.16, 0.36, 1),
+        padding 320ms cubic-bezier(0.22, 1.16, 0.36, 1),
+        border-radius 320ms cubic-bezier(0.22, 1.16, 0.36, 1),
+        border-color 260ms ease,
         box-shadow 260ms ease,
-        background-color 220ms ease;
+        background-color 240ms ease;
     }
 
     .island:active { cursor: grabbing; }
 
+    /* VisionOS cursor-tracking specular glow */
+    .island::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(
+        180px circle at var(--mx) var(--my),
+        rgba(255, 255, 255, 0.16) 0%,
+        rgba(255, 255, 255, 0.04) 42%,
+        transparent 72%
+      );
+      transition: opacity 240ms ease;
+    }
+
+    .island:hover::after {
+      opacity: 1;
+    }
+
+    /* Micro-pulse on state / track transition */
+    .island.is-pulse {
+      border-color: color-mix(in srgb, var(--di-accent) 68%, rgba(255, 255, 255, 0.5));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.38),
+        0 0 24px color-mix(in srgb, var(--di-accent) 34%, transparent),
+        0 18px 44px rgba(0, 0, 0, 0.5);
+    }
+
+    /* 4 Material Styles */
+    .island[data-style='liquid_clear'] {
+      background-color: rgba(12, 16, 26, 0.24);
+      border-color: rgba(255, 255, 255, 0.34);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.38),
+        inset 1px 0 0 rgba(255, 255, 255, 0.16),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+        0 16px 38px rgba(0, 0, 0, 0.36);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    .island[data-style='obsidian'] {
+      background-color: rgba(5, 6, 10, 0.94);
+      background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 45%);
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    .island[data-style='aurora_edge'] {
+      border-color: color-mix(in srgb, var(--di-accent) 52%, rgba(255, 255, 255, 0.3));
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.3),
+        0 0 20px color-mix(in srgb, var(--di-accent) 26%, transparent),
+        0 16px 40px rgba(0, 0, 0, 0.48);
+    }
+
+    .island[data-style='aurora_edge'].is-music-playing,
+    .island[data-style='aurora_edge'][data-status='active'] {
+      animation: diAuroraBreath 4.2s ease-in-out infinite;
+    }
+
+    @keyframes diAuroraBreath {
+      0%, 100% {
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.28),
+          0 0 16px color-mix(in srgb, var(--di-accent) 22%, transparent),
+          0 16px 40px rgba(0, 0, 0, 0.46);
+      }
+      50% {
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.38),
+          0 0 28px color-mix(in srgb, var(--di-accent) 42%, transparent),
+          0 18px 46px rgba(0, 0, 0, 0.52);
+      }
+    }
+
+    /* Expanded sizing presets */
     .island.is-expanded {
       width: 408px;
       max-width: 408px;
@@ -83,6 +164,16 @@
         0 4px 16px rgba(0, 0, 0, 0.34);
     }
 
+    .island.is-expanded[data-size='compact'] {
+      width: 364px;
+      max-width: 364px;
+    }
+
+    .island.is-expanded[data-size='wide'] {
+      width: 432px;
+      max-width: 432px;
+    }
+
     /* Compact Pill Row */
     .compact-row {
       display: flex;
@@ -90,8 +181,6 @@
       justify-content: space-between;
       gap: 10px;
       min-height: 26px;
-      opacity: 1;
-      transition: opacity 180ms ease;
     }
 
     .island.is-expanded .compact-row {
@@ -114,6 +203,11 @@
       place-items: center;
     }
 
+    .island.no-avatar .compact-avatar-wrap,
+    .island.no-avatar .exp-avatar-wrap {
+      display: none;
+    }
+
     .compact-ring {
       position: absolute;
       inset: 0;
@@ -134,7 +228,9 @@
       font-weight: 700;
     }
 
-    .compact-avatar img {
+    .compact-avatar img,
+    .exp-avatar img,
+    .album-art img {
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -155,17 +251,25 @@
       align-items: center;
       gap: 7px;
       min-width: 0;
-      max-width: 184px;
+      max-width: 196px;
     }
 
     .island.has-music .compact-music {
       display: flex;
     }
 
+    .island.no-compact-lyrics .compact-verse {
+      display: none;
+    }
+
+    .island.no-waveform .wave {
+      display: none;
+    }
+
     .compact-verse {
       font-size: 11.5px;
       font-weight: 500;
-      color: rgba(241, 245, 249, 0.82);
+      color: rgba(241, 245, 249, 0.84);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -174,57 +278,69 @@
       -webkit-mask-image: linear-gradient(90deg, #000 84%, transparent 100%);
     }
 
-    /* Animated 4-bar waveform (GPU scaleY only) */
+    /* 5-bar symmetrical glowing waveform (GPU scaleY only) */
     .wave {
       display: inline-flex;
       align-items: center;
       gap: 2px;
-      height: 13px;
+      height: 14px;
       flex-shrink: 0;
     }
 
     .wave span {
       display: block;
       width: 2.2px;
-      height: 12px;
+      height: 13px;
       border-radius: 2px;
-      background: #fb923c;
-      transform-origin: center bottom;
-      transform: scaleY(0.32);
-      transition: transform 200ms ease, opacity 200ms ease;
+      background: var(--di-accent);
+      transform-origin: center center;
+      transform: scaleY(0.28);
+      transition: transform 220ms ease, opacity 220ms ease;
       opacity: 0.55;
     }
 
     .island.is-music-playing .wave span {
       opacity: 1;
-      animation: diWave 0.95s ease-in-out infinite;
+      filter: drop-shadow(0 0 4px color-mix(in srgb, var(--di-accent) 55%, transparent));
+      animation: diWave 0.92s ease-in-out infinite;
     }
 
-    .island.is-music-playing .wave span:nth-child(2) { animation-delay: 0.16s; background: #f8fafc; }
-    .island.is-music-playing .wave span:nth-child(3) { animation-delay: 0.34s; }
-    .island.is-music-playing .wave span:nth-child(4) { animation-delay: 0.52s; background: #f8fafc; }
+    .island.is-music-playing .wave span:nth-child(2) { animation-delay: 0.14s; background: #f8fafc; }
+    .island.is-music-playing .wave span:nth-child(3) { animation-delay: 0.28s; }
+    .island.is-music-playing .wave span:nth-child(4) { animation-delay: 0.42s; background: #f8fafc; }
+    .island.is-music-playing .wave span:nth-child(5) { animation-delay: 0.56s; }
 
     @keyframes diWave {
-      0%, 100% { transform: scaleY(0.28); }
+      0%, 100% { transform: scaleY(0.26); }
       50% { transform: scaleY(0.96); }
     }
 
-    /* Expanded View — Option A Stacked Classic */
+    /* Expanded View — Option A Stacked Classic with staggered reveal */
     .expanded-wrap {
       display: none;
       flex-direction: column;
       gap: 9px;
-      opacity: 0;
-      transform: translateY(-4px) scale(0.985);
-      transition:
-        opacity 220ms ease,
-        transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .island.is-expanded .expanded-wrap {
       display: flex;
-      opacity: 1;
-      transform: translateY(0) scale(1);
+    }
+
+    @keyframes diTierIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .island.is-expanded .focus-row {
+      animation: diTierIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .island.is-expanded .music-row {
+      animation: diTierIn 240ms cubic-bezier(0.22, 1, 0.36, 1) 38ms both;
+    }
+
+    .island.is-expanded .lyric-box {
+      animation: diTierIn 260ms cubic-bezier(0.22, 1, 0.36, 1) 72ms both;
     }
 
     .focus-row {
@@ -269,13 +385,6 @@
       font-size: 12px;
       font-weight: 700;
       color: #ffffff;
-    }
-
-    .exp-avatar img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
     }
 
     .focus-meta {
@@ -338,31 +447,33 @@
       cursor: pointer;
       padding: 0;
       transition:
-        background-color 160ms ease,
-        border-color 160ms ease,
+        background-color 170ms ease,
+        border-color 170ms ease,
+        box-shadow 170ms ease,
         transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .di-btn:hover {
-      background: rgba(255, 255, 255, 0.18);
-      border-color: rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.19);
+      border-color: rgba(255, 255, 255, 0.34);
       transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
     }
 
-    .di-btn:active { transform: scale(0.94); }
+    .di-btn:active { transform: scale(0.92); }
 
     .di-btn:focus-visible {
-      outline: 2px solid #fb923c;
+      outline: 2px solid var(--di-accent);
       outline-offset: 1px;
     }
 
     .di-btn.is-primary {
-      background: rgba(249, 115, 22, 0.24);
-      border-color: rgba(251, 146, 60, 0.48);
+      background: color-mix(in srgb, var(--di-accent) 26%, transparent);
+      border-color: color-mix(in srgb, var(--di-accent) 52%, transparent);
     }
 
     .di-btn.is-primary:hover {
-      background: rgba(249, 115, 22, 0.38);
+      background: color-mix(in srgb, var(--di-accent) 40%, transparent);
     }
 
     .di-btn svg {
@@ -375,7 +486,7 @@
       stroke-linejoin: round;
     }
 
-    /* Music & Verse Sections (Option A stacked tiers) */
+    /* Music & Verse Sections */
     .music-tier {
       display: none;
       flex-direction: column;
@@ -413,13 +524,6 @@
       flex-shrink: 0;
       display: grid;
       place-items: center;
-    }
-
-    .album-art img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
     }
 
     .track-meta {
@@ -466,12 +570,13 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1), filter 220ms ease;
     }
 
     .lyric-current.is-swap {
       opacity: 0;
-      transform: translateY(5px);
+      transform: translateY(6px);
+      filter: blur(2px);
     }
 
     .lyric-next {
@@ -483,8 +588,14 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .island, .compact-row, .expanded-wrap, .di-btn, .lyric-current {
+      .island, .island::after, .di-btn, .lyric-current {
         transition: none;
+        animation: none;
+      }
+      .island.is-expanded .focus-row,
+      .island.is-expanded .music-row,
+      .island.is-expanded .lyric-box {
+        animation: none;
       }
       .island.is-music-playing .wave span {
         animation: none;
@@ -495,7 +606,7 @@
 </head>
 <body>
   <div class="stage">
-    <div id="island" class="island" data-phase="focus" data-status="active" data-guard="off">
+    <div id="island" class="island" data-phase="focus" data-status="active" data-guard="off" data-style="dark_glass" data-size="standard">
       <!-- Compact Pill -->
       <div class="compact-row" id="compact-row">
         <div class="compact-left">
@@ -510,7 +621,7 @@
         </div>
         <div class="compact-music" id="compact-music">
           <span class="compact-verse" id="compact-verse"></span>
-          <span class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+          <span class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
         </div>
       </div>
 
@@ -601,10 +712,29 @@
       const EXP_CIRC = 109.96;
       let latestAvatarUrl = null;
       let lastLyricText = '';
+      let lastTrackTitle = '';
+      let lastFocusStatus = '';
       let hoverEnterTimer = null;
       let hoverLeaveTimer = null;
+      let pulseTimer = null;
+      let glowRaf = 0;
       let isDragging = false;
+      let hoverExpandEnabled = true;
       let currentState = { active: false, lang: 'vi' };
+
+      function triggerPulse() {
+        island.classList.add('is-pulse');
+        if (pulseTimer) clearTimeout(pulseTimer);
+        pulseTimer = setTimeout(() => island.classList.remove('is-pulse'), 420);
+      }
+
+      function resolveAccentColor(accentId, st, focusActive) {
+        if (accentId === 'ice') return '#f8fafc';
+        if (accentId === 'amber') return '#f59e0b';
+        if (accentId === 'cyan') return '#38bdf8';
+        if (accentId === 'lavender') return '#a78bfa';
+        return st.phase === 'break' ? '#38bdf8' : focusActive ? '#fb923c' : '#22c55e';
+      }
 
       function renderAvatarNode(container, initials) {
         container.textContent = '';
@@ -639,16 +769,36 @@
         const en = st.lang === 'en';
         const focusActive = Boolean(st.active);
         const progress = Math.max(0, Math.min(1, Number(st.progress) || 0));
+        const isl = st.island || {};
 
         island.dataset.phase = st.phase || 'focus';
         island.dataset.status = focusActive ? (st.status || 'active') : 'idle';
         island.dataset.guard = st.guard || 'off';
+        island.dataset.style = isl.style || 'dark_glass';
+        island.dataset.size = isl.size || 'standard';
+
+        hoverExpandEnabled = isl.hoverExpand !== false;
+        island.classList.toggle('no-avatar', st.showAvatar === false);
+        island.classList.toggle('no-compact-lyrics', isl.showCompactLyrics === false);
+        island.classList.toggle('no-waveform', isl.showWaveform === false);
 
         const glass = st.glass || {};
         const t = typeof glass.transparency === 'number' ? glass.transparency : 0.78;
         const alpha = Math.max(0.24, Math.min(0.84, 0.84 - t * 0.56)).toFixed(2);
         island.style.setProperty('--g-alpha', alpha);
-        island.style.setProperty('--di-bg', `rgba(10, 12, 18, ${alpha})`);
+        if (isl.style === 'dark_glass' || !isl.style) {
+          island.style.setProperty('--di-bg', `rgba(10, 12, 18, ${alpha})`);
+        } else {
+          island.style.removeProperty('--di-bg');
+        }
+
+        const strokeColor = resolveAccentColor(isl.accent || 'auto', st, focusActive);
+        island.style.setProperty('--di-accent', strokeColor);
+
+        if (lastFocusStatus && lastFocusStatus !== island.dataset.status) {
+          triggerPulse();
+        }
+        lastFocusStatus = island.dataset.status;
 
         const displayTime = focusActive ? (st.timeText || '25:00') : 'LockIn';
         compactTime.textContent = displayTime;
@@ -666,8 +816,6 @@
         const arcRatio = focusActive ? progress : 1;
         compactArc.style.strokeDashoffset = String(COMPACT_CIRC * (1 - arcRatio));
         expArc.style.strokeDashoffset = String(EXP_CIRC * (1 - arcRatio));
-
-        const strokeColor = st.phase === 'break' ? '#38bdf8' : focusActive ? '#fb923c' : '#22c55e';
         compactArc.setAttribute('stroke', strokeColor);
         expArc.setAttribute('stroke', strokeColor);
 
@@ -687,6 +835,10 @@
         if (hasMusic) {
           const title = music.title || (en ? 'Playing Music' : 'Đang phát nhạc');
           const artist = music.artist || 'LockIn Audio';
+          if (lastTrackTitle && lastTrackTitle !== title) {
+            triggerPulse();
+          }
+          lastTrackTitle = title;
           trackTitle.textContent = title;
           trackArtist.textContent = artist;
 
@@ -724,9 +876,10 @@
         }
       }
 
-      // Hover expand/collapse with smooth debounce
+      // VisionOS cursor-tracking specular glow + hover expand
       island.addEventListener('pointerenter', () => {
         window.miniClock?.setInteractive?.(true);
+        if (!hoverExpandEnabled) return;
         if (hoverLeaveTimer) {
           clearTimeout(hoverLeaveTimer);
           hoverLeaveTimer = null;
@@ -737,6 +890,24 @@
         }, 55);
       });
 
+      island.addEventListener('pointermove', (e) => {
+        if (isDragging) {
+          window.miniClock?.dragMove?.(e.screenX - startX, e.screenY - startY);
+          return;
+        }
+        if (glowRaf) return;
+        const cx = e.clientX;
+        const cy = e.clientY;
+        glowRaf = requestAnimationFrame(() => {
+          glowRaf = 0;
+          const rect = island.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            island.style.setProperty('--mx', `${Math.round(cx - rect.left)}px`);
+            island.style.setProperty('--my', `${Math.round(cy - rect.top)}px`);
+          }
+        });
+      });
+
       island.addEventListener('pointerleave', () => {
         if (isDragging) return;
         if (hoverEnterTimer) {
@@ -745,7 +916,9 @@
         }
         if (hoverLeaveTimer) clearTimeout(hoverLeaveTimer);
         hoverLeaveTimer = setTimeout(() => {
-          island.classList.remove('is-expanded');
+          if (hoverExpandEnabled) {
+            island.classList.remove('is-expanded');
+          }
           setTimeout(() => {
             if (!island.classList.contains('is-expanded') && !isDragging) {
               window.miniClock?.setInteractive?.(false);
@@ -754,12 +927,14 @@
         }, 380);
       });
 
-      // Drag anywhere (except buttons) + double-click top row to snap center
+      // Drag anywhere (except buttons) + click toggle when hoverExpand is off
       let startX = 0;
       let startY = 0;
+      let movedDuringDrag = false;
       island.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || e.target.closest('button')) return;
         isDragging = true;
+        movedDuringDrag = false;
         startX = e.screenX;
         startY = e.screenY;
         island.setPointerCapture(e.pointerId);
@@ -768,14 +943,18 @@
       });
 
       island.addEventListener('pointermove', (e) => {
-        if (!isDragging) return;
-        window.miniClock?.dragMove?.(e.screenX - startX, e.screenY - startY);
+        if (isDragging && (Math.abs(e.screenX - startX) > 3 || Math.abs(e.screenY - startY) > 3)) {
+          movedDuringDrag = true;
+        }
       });
 
       const endDrag = (e) => {
         if (!isDragging) return;
         isDragging = false;
         try { island.releasePointerCapture(e.pointerId); } catch {}
+        if (!movedDuringDrag && !hoverExpandEnabled && !e.target.closest('button')) {
+          island.classList.toggle('is-expanded');
+        }
       };
       island.addEventListener('pointerup', endDrag);
       island.addEventListener('pointercancel', endDrag);
@@ -785,7 +964,6 @@
         window.miniClock?.snapCenter?.();
       });
 
-      // Buttons
       btnFocusToggle.addEventListener('click', () => {
         if (currentState.active) {
           window.miniClock?.togglePause?.();
@@ -811,7 +989,6 @@
 
       window.miniClock?.onState?.(applyState);
 
-      // Expose test hook for automated visual preview in Chromium
       window.__setDynamicIslandPreview = (stateObj) => {
         if (stateObj && 'avatar' in stateObj) latestAvatarUrl = stateObj.avatar;
         applyState(stateObj);

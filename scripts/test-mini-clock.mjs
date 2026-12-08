@@ -87,6 +87,11 @@ test('mini clock prefs resolve safely from missing or bad settings', () => {
   assert.equal(resolveMiniClockPrefs({ statusMode: 'weird' }).statusMode, 'fun');
   assert.equal(resolveMiniClockPrefs({ showAvatar: false }).showAvatar, false);
   assert.equal(resolveMiniClockPrefs({ customStatus: 'x'.repeat(200) }).customStatus.length, MINI_CLOCK_CUSTOM_MAX);
+  assert.equal(resolveMiniClockPrefs({ style: 'unknown' }).style, 'dark_glass');
+  assert.equal(resolveMiniClockPrefs({ style: 'aurora_edge', size: 'wide', accent: 'cyan' }).style, 'aurora_edge');
+  assert.equal(resolveMiniClockPrefs({ size: 'huge' }).size, 'standard');
+  assert.equal(resolveMiniClockPrefs({ accent: 'neon' }).accent, 'auto');
+  assert.equal(resolveMiniClockPrefs({ showWaveform: false, hoverExpand: false }).showWaveform, false);
 });
 
 test('mini clock status line follows mode, phase and name', () => {

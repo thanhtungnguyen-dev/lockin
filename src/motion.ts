@@ -63,8 +63,20 @@ export const CARD_EXIT_TRANSITION: Transition = {
 };
 
 export const VIEW_TRANSITION: Transition = {
-  duration: 0.18,
+  duration: 0.19,
   ease: MOTION_EASE,
+};
+
+export const VIEW_EXIT_TRANSITION: Transition = {
+  duration: 0.12,
+  ease: [0.4, 0, 1, 1],
+};
+
+export const POPOVER_SPRING: Transition = {
+  type: 'spring',
+  stiffness: 340,
+  damping: 28,
+  mass: 0.8,
 };
 
 export const FORM_TRANSITION: Transition = {

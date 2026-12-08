@@ -34,7 +34,7 @@ export interface MiniClockPayload {
   theme?: 'light' | 'dark';
   /** Glass look from Settings -> Background & glass (0..1 each). */
   glass?: { transparency: number; tint: number; border: number; highlights: boolean };
-  /** Active YouTube music & live synced lyric telemetry for the Dynamic Island. */
+  /** Active YouTube/Spotify music & live synced lyric telemetry for the Dynamic Island. */
   music?: {
     active: boolean;
     playing: boolean;
@@ -44,6 +44,16 @@ export interface MiniClockPayload {
     lyric: string;
     nextLyric: string;
     lyricMode: 'synced' | 'paced' | 'instrumental';
+  };
+  /** Dynamic Island customization settings. */
+  island?: {
+    style: 'dark_glass' | 'liquid_clear' | 'obsidian' | 'aurora_edge';
+    size: 'compact' | 'standard' | 'wide';
+    accent: 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
+    showCompactLyrics: boolean;
+    showWaveform: boolean;
+    hoverExpand: boolean;
+    alwaysOnMinimize: boolean;
   };
 }
 

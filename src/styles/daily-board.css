@@ -316,7 +316,13 @@
   border-radius: 50%;
   background: radial-gradient(circle, #ff4d5e66, transparent 68%);
   z-index: -1;
-  animation: wlb-aura 2.8s ease-in-out infinite;
+  opacity: 0.7;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.wlb-step:hover .wlb-step-aura,
+.wlb-step.is-me .wlb-step-aura {
+  animation: wlb-aura 2.8s ease-in-out 2;
 }
 
 @keyframes wlb-aura {

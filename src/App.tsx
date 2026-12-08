@@ -1280,6 +1280,15 @@ export function App() {
         highlights: glassSettings.highlights,
       },
       music: islandMusic,
+      island: {
+        style: miniPrefs.style,
+        size: miniPrefs.size,
+        accent: miniPrefs.accent,
+        showCompactLyrics: miniPrefs.showCompactLyrics,
+        showWaveform: miniPrefs.showWaveform,
+        hoverExpand: miniPrefs.hoverExpand,
+        alwaysOnMinimize: miniPrefs.alwaysOnMinimize,
+      },
     });
   }, [activeSession, now, miniGuardStatus, language, exam, state.settings.focusPetEnabled,
     state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic]);
@@ -2645,10 +2654,10 @@ export function App() {
               <motion.div
                 key="view-board"
                 className="view-panel view-board"
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                transition={prefersReduced ? { duration: 0.14 } : VIEW_TRANSITION}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.994 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.996 }}
+                transition={prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION}
               >
                 <SummaryStrip
                   reviewedToday={reviewedToday}
@@ -2714,10 +2723,10 @@ export function App() {
               <motion.div
                 key="view-learning"
                 className="view-panel"
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                transition={prefersReduced ? { duration: 0.14 } : VIEW_TRANSITION}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.994 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.996 }}
+                transition={prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION}
               >
                 <Suspense fallback={null}>
                   <LearningView
@@ -2740,10 +2749,10 @@ export function App() {
               <motion.div
                 key="view-calendar"
                 className="view-panel"
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                transition={prefersReduced ? { duration: 0.14 } : VIEW_TRANSITION}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.994 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.996 }}
+                transition={prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION}
               >
                 <Suspense fallback={null}>
                   <CalendarView
@@ -2760,10 +2769,10 @@ export function App() {
               <motion.div
                 key="view-rank"
                 className="view-panel"
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                transition={prefersReduced ? { duration: 0.14 } : VIEW_TRANSITION}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.994 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.996 }}
+                transition={prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION}
               >
                 <Suspense fallback={null}>
                   <nav className="rank-section-switch" aria-label={language==='en'?'Rank and collection':'Hạng và bộ sưu tập'}>
@@ -2791,10 +2800,10 @@ export function App() {
               <motion.div
                 key="view-settings"
                 className="view-panel"
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
-                transition={prefersReduced ? { duration: 0.14 } : VIEW_TRANSITION}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.994 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.996 }}
+                transition={prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION}
               >
                 <Suspense fallback={null}>
                   <SettingsView

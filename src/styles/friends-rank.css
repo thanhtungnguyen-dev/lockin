@@ -449,7 +449,10 @@
   width: 40%;
   left: -50%;
   background: linear-gradient(100deg, transparent, oklch(100% 0 0 / 0.35), transparent);
-  animation: frk-sheen 2.6s 0.3s ease-in-out infinite;
+}
+
+.frk-card:hover .frk-me-sheen::before {
+  animation: frk-sheen 1.15s ease-out 1;
 }
 
 @keyframes frk-sheen {

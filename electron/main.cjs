@@ -328,6 +328,28 @@ function sanitizeMiniClockMusic(raw) {
   };
 }
 
+function sanitizeMiniClockIsland(raw) {
+  const i = raw && typeof raw === 'object' ? raw : {};
+  const style =
+    i.style === 'liquid_clear' || i.style === 'obsidian' || i.style === 'aurora_edge'
+      ? i.style
+      : 'dark_glass';
+  const size = i.size === 'compact' || i.size === 'wide' ? i.size : 'standard';
+  const accent =
+    i.accent === 'ice' || i.accent === 'amber' || i.accent === 'cyan' || i.accent === 'lavender'
+      ? i.accent
+      : 'auto';
+  return {
+    style,
+    size,
+    accent,
+    showCompactLyrics: i.showCompactLyrics !== false,
+    showWaveform: i.showWaveform !== false,
+    hoverExpand: i.hoverExpand !== false,
+    alwaysOnMinimize: i.alwaysOnMinimize !== false,
+  };
+}
+
 function sanitizeMiniClockPayload(payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
   return {
@@ -350,6 +372,7 @@ function sanitizeMiniClockPayload(payload) {
       highlights: !(p.glass && p.glass.highlights === false),
     },
     music: sanitizeMiniClockMusic(p.music),
+    island: sanitizeMiniClockIsland(p.island),
   };
 }
 
@@ -627,7 +650,8 @@ async function createWindow() {
   for (const ev of ['minimize', 'restore', 'hide', 'show']) mainWindow.on(ev, sendWindowVisibility);
 
   mainWindow.on('minimize', () => {
-    if (!miniClockDismissed) {
+    const allowIdle = miniClockState.island?.alwaysOnMinimize !== false;
+    if (!miniClockDismissed && (allowIdle || miniClockState.active)) {
       showMiniClock();
     }
   });
@@ -1218,13 +1242,17 @@ app.whenReady().then(async () => {
       miniClockDismissed = false;
     }
     sendMiniClockState();
+    const allowIdle = miniClockState.island?.alwaysOnMinimize !== false;
     if (
       !miniClockDismissed &&
+      (allowIdle || miniClockState.active) &&
       mainWindow &&
       !mainWindow.isDestroyed() &&
       (mainWindow.isMinimized() || !mainWindow.isVisible())
     ) {
       showMiniClock();
+    } else if (!allowIdle && !miniClockState.active) {
+      hideMiniClock();
     }
   });
 
