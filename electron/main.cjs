@@ -1404,9 +1404,9 @@ app.whenReady().then(async () => {
   const YT_CAPTION_LANG_PREF_VI = ['vi', 'en', 'ja', 'ko'];
   const YT_CAPTION_LANG_PREF_EN = ['en', 'vi', 'ja', 'ko'];
   const YT_CAPTION_NOISE_RE =
-    /^(?:[\[(【]\s*(?:music|âm\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời))?|tiếng\s*nhạc|applause|vỗ\s*tay|tiếng\s*vỗ\s*tay|laughter|cười|cheering|instrumental|singing|humming|foreign|inaudible|silence|im\s*lặng|intro|outro|beat|sfx|sound(?:\s*effects?)?|tiếng\s*động|♪+|♫+)\s*[\])】]|[♪♫♩♬\s._~-]+)$/iu;
+    /^(?:[\[(【]\s*(?:music|âm\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời|sôi\s*động|nhẹ(?:\s*nhàng)?|êm\s*dịu|trữ\s*tình|kịch\s*tính|buồn|vui|chơi|phát))*|tiếng\s*nhạc|applause|vỗ\s*tay|tiếng\s*vỗ\s*tay|laughter|cười|tiếng\s*cười|cheering|hò\s*reo|tiếng\s*hò\s*reo|instrumental|singing|ca\s*hát|tiếng\s*ca\s*hát|tiếng\s*hát|đang\s*hát|ngân\s*nga|humming|vocalizing|whistling|tiếng\s*thở\s*dài|thở\s*dài|tiếng\s*khóc|tiếng\s*la\s*hét|foreign|nước\s*ngoài|tiếng\s*nước\s*ngoài|không\s*nghe\s*rõ|inaudible|silence|im\s*lặng|intro|outro|beat|sfx|sound(?:\s*effects?)?|tiếng\s*động|♪+|♫+)\s*[\])】]|[♪♫♩♬\s._~-]+)$/iu;
   const YT_INLINE_NOISE_TAG_RE =
-    /[\[(【]\s*(?:âm\s*nhạc|tiếng\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời))?|tiếng\s*vỗ\s*tay|vỗ\s*tay|tiếng\s*cười|cười|im\s*lặng|hát|tiếng\s*động|music(?:\s*playing)?|upbeat\s*music|soft\s*music|background\s*music|applause|laughter|instrumental|cheering|silence|foreign|singing|humming|sigh(?:ing)?|groaning|screaming|coughing|crying|sfx|sound(?:\s*effects?)?|inaudible)\s*[\])】]/giu;
+    /[\[(【]\s*(?:âm\s*nhạc|tiếng\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời|sôi\s*động|nhẹ(?:\s*nhàng)?|êm\s*dịu|trữ\s*tình|kịch\s*tính|buồn|vui|chơi|phát))*|tiếng\s*vỗ\s*tay|vỗ\s*tay|tiếng\s*cười|cười|hò\s*reo|tiếng\s*hò\s*reo|im\s*lặng|ca\s*hát|tiếng\s*ca\s*hát|tiếng\s*hát|đang\s*hát|hát|ngân\s*nga|tiếng\s*thở\s*dài|thở\s*dài|tiếng\s*khóc|tiếng\s*la\s*hét|nước\s*ngoài|tiếng\s*nước\s*ngoài|không\s*nghe\s*rõ|tiếng\s*đàn|tiếng\s*sáo|tiếng\s*động|music(?:\s*playing)?|upbeat\s*music|soft\s*music|background\s*music|applause|laughter|instrumental|cheering|silence|foreign|singing|humming|vocalizing|whistling|sigh(?:ing)?|groaning|screaming|coughing|crying|sfx|sound(?:\s*effects?)?|inaudible)\s*[\])】]/giu;
 
   function stripCaptionNoise(rawText) {
     if (typeof rawText !== 'string') return '';

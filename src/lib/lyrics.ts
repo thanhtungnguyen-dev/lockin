@@ -496,10 +496,10 @@ export function pacePlainLyrics(plainText: string, durationSec: number): LyricLi
 }
 
 const CAPTION_NOISE_RE =
-  /^(?:[[(【*♪♫\s]*(?:music|âm\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời))?|tiếng\s*nhạc|applause|vỗ\s*tay|tiếng\s*vỗ\s*tay|laughter|cười|cheering|instrumental|silence|im\s*lặng|foreign|singing|humming|sound(?:\s*effects?)?|sfx|intro|outro|beat|beats)[\])】*♪♫\s.!…-]*)+$/iu;
+  /^(?:[[(【*♪♫\s]*(?:music|âm\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời|sôi\s*động|nhẹ(?:\s*nhàng)?|êm\s*dịu|trữ\s*tình|kịch\s*tính|buồn|vui|chơi|phát))*|tiếng\s*nhạc|applause|vỗ\s*tay|tiếng\s*vỗ\s*tay|laughter|cười|tiếng\s*cười|cheering|hò\s*reo|tiếng\s*hò\s*reo|instrumental|silence|im\s*lặng|foreign|nước\s*ngoài|tiếng\s*nước\s*ngoài|không\s*nghe\s*rõ|singing|ca\s*hát|tiếng\s*ca\s*hát|tiếng\s*hát|đang\s*hát|ngân\s*nga|humming|vocalizing|whistling|tiếng\s*thở\s*dài|thở\s*dài|tiếng\s*khóc|tiếng\s*la\s*hét|tiếng\s*động|sound(?:\s*effects?)?|sfx|intro|outro|beat|beats)[\])】*♪♫\s.!…-]*)+$/iu;
 
 const INLINE_CAPTION_NOISE_TAG_RE =
-  /[\[(【]\s*(?:âm\s*nhạc|tiếng\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời))?|tiếng\s*vỗ\s*tay|vỗ\s*tay|tiếng\s*cười|cười|im\s*lặng|hát|tiếng\s*động|music(?:\s*playing)?|upbeat\s*music|soft\s*music|background\s*music|applause|laughter|instrumental|cheering|silence|foreign|singing|humming|sigh(?:ing)?|groaning|screaming|coughing|crying|sfx|sound(?:\s*effects?)?|inaudible)\s*[\])】]/giu;
+  /[\[(【]\s*(?:âm\s*nhạc|tiếng\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời|sôi\s*động|nhẹ(?:\s*nhàng)?|êm\s*dịu|trữ\s*tình|kịch\s*tính|buồn|vui|chơi|phát))*|tiếng\s*vỗ\s*tay|vỗ\s*tay|tiếng\s*cười|cười|hò\s*reo|tiếng\s*hò\s*reo|im\s*lặng|ca\s*hát|tiếng\s*ca\s*hát|tiếng\s*hát|đang\s*hát|hát|ngân\s*nga|tiếng\s*thở\s*dài|thở\s*dài|tiếng\s*khóc|tiếng\s*la\s*hét|nước\s*ngoài|tiếng\s*nước\s*ngoài|không\s*nghe\s*rõ|tiếng\s*đàn|tiếng\s*sáo|tiếng\s*động|music(?:\s*playing)?|upbeat\s*music|soft\s*music|background\s*music|applause|laughter|instrumental|cheering|silence|foreign|singing|humming|vocalizing|whistling|sigh(?:ing)?|groaning|screaming|coughing|crying|sfx|sound(?:\s*effects?)?|inaudible)\s*[\])】]/giu;
 
 function decodeHtmlEntities(input: string): string {
   return input
@@ -638,13 +638,31 @@ export function getActiveLyricLine(
   };
 }
 
+function sanitizeCachedLyricsResult(entry: LyricsResult): LyricsResult {
+  if (!entry || !Array.isArray(entry.lines)) return entry;
+  const cleanedLines = entry.lines
+    .map((line) => ({
+      ...line,
+      text: stripCaptionNoise(line.text),
+    }))
+    .filter((line) => Boolean(line.text));
+  return { ...entry, lines: cleanedLines };
+}
+
 function readPersistentCache(): Record<string, LyricsResult> {
   if (typeof localStorage === 'undefined') return {};
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, LyricsResult>) : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+    const sanitized: Record<string, LyricsResult> = {};
+    for (const [key, entry] of Object.entries(parsed as Record<string, LyricsResult>)) {
+      if (entry && typeof entry === 'object') {
+        sanitized[key] = sanitizeCachedLyricsResult(entry);
+      }
+    }
+    return sanitized;
   } catch {
     return {};
   }

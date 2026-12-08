@@ -705,4 +705,14 @@ await test('v1.2.7: zero dual-writer ping-pong in App.tsx & ANDROID caption tier
   assert.ok(idxAndroid > 0 && idxIframe > idxAndroid, 'ANDROID client must run before iframe PoToken fallback');
 });
 
+await test('v1.2.8: stripCaptionNoise removes [ca hát] & Vietnamese ASR sound-effect tags while keeping real lyrics', () => {
+  assert.equal(stripCaptionNoise('[ca hát]'), '');
+  assert.equal(stripCaptionNoise('[tiếng ca hát]'), '');
+  assert.equal(stripCaptionNoise('(nhạc nền sôi động)'), '');
+  assert.equal(stripCaptionNoise('[ca hát] Em đi trong chiều mưa'), 'Em đi trong chiều mưa');
+  assert.equal(stripCaptionNoise('(tiếng ca hát) Tuyết rơi [nhạc nền]'), 'Tuyết rơi');
+  assert.equal(stripCaptionNoise('Em hát giữa đêm mưa'), 'Em hát giữa đêm mưa');
+  assert.equal(stripCaptionNoise('Đừng khóc nữa em ơi'), 'Đừng khóc nữa em ơi');
+});
+
 console.log(`\nAll ${passed} lyrics engine tests passed.`);
