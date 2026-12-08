@@ -60,10 +60,12 @@ import { ensureAudio, playPop } from '../lib/sound';
 import { addDays, formatCountdown, formatHm, getZonedParts } from '../lib/time';
 import {
   fetchLyricsForTrack,
+  getActiveChapter,
   getActiveLyricLine,
   getTrackLyricOffset,
   setTrackLyricOffset,
   type LyricsResult,
+  type VideoChapter,
 } from '../lib/lyrics';
 import { parseMusicUrl, youtubeThumbnailUrl, type ParsedMusicEmbed } from '../lib/youtube';
 import {
@@ -75,6 +77,7 @@ import {
   parseYouTubeMessage,
   sendYouTubeCommand,
   syncPlaybackTelemetryState,
+  updateDirectVideoTelemetry,
   type DynamicIslandMusicState,
 } from '../lib/youtube-bridge';
 import { LAYOUT_SPRING, MOTION_EASE } from '../motion';
@@ -258,11 +261,13 @@ function FocusRoomImpl({
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [musicTimeSec, setMusicTimeSec] = useState(0);
   const [musicDurationSec, setMusicDurationSec] = useState(0);
+  const [videoChapters, setVideoChapters] = useState<VideoChapter[]>([]);
   const [lyricsResult, setLyricsResult] = useState<LyricsResult | null>(null);
   const [showLyrics, setShowLyrics] = useState(true);
   const [liveLyricTimeSec, setLiveLyricTimeSec] = useState(0);
   const [lyricOffsetSec, setLyricOffsetSec] = useState(0);
   const lastTelemetrySyncRef = useRef(0);
+  const prefetchedChapterKeyRef = useRef('');
 
   useEffect(() => {
     onYoutubeActiveChange(Boolean(activeEmbedUrl && !ytSlept));
@@ -332,6 +337,7 @@ function FocusRoomImpl({
       setMusicPlaying(false);
       setMusicTimeSec(0);
       setMusicDurationSec(0);
+      setVideoChapters([]);
       setLyricsResult(null);
       return;
     }
@@ -340,6 +346,8 @@ function FocusRoomImpl({
     setMusicTimeSec(0);
     setLiveLyricTimeSec(0);
     setMusicPlaying(false);
+    setVideoChapters([]);
+    prefetchedChapterKeyRef.current = '';
 
     if (activeMusicEmbed.provider === 'youtube' && activeMusicEmbed.videoId) {
       const vid = activeMusicEmbed.videoId;
@@ -349,6 +357,17 @@ function FocusRoomImpl({
         setMusicTitle((prev) => prev || meta.title);
         setMusicArtist((prev) => prev || meta.author);
         setMusicThumb(meta.thumbnail);
+      });
+      void window.desktop?.fetchYoutubeChapters?.(vid).then((chapData) => {
+        if (cancelled || !chapData) return;
+        if (Array.isArray(chapData.chapters) && chapData.chapters.length >= 2) {
+          setVideoChapters(chapData.chapters);
+        }
+        if (typeof chapData.durationSec === 'number' && chapData.durationSec > 0) {
+          setMusicDurationSec((prev) => (prev > 0 ? prev : chapData.durationSec!));
+        }
+        if (chapData.title) setMusicTitle((prev) => prev || chapData.title!);
+        if (chapData.author) setMusicArtist((prev) => prev || chapData.author!);
       });
     } else if (activeMusicEmbed.provider === 'spotify' && activeMusicEmbed.spotify) {
       void fetchSpotifyOEmbed(activeMusicEmbed.spotify.url).then((meta) => {
@@ -363,28 +382,111 @@ function FocusRoomImpl({
     };
   }, [activeMusicEmbed]);
 
-  // Fetch synced lyrics from LRCLIB / YouTube captions once track metadata is known
-  const trackCacheKey =
+  // Direct Electron <video> ground-truth clock (0 ms drift, pauses on buffer & ads, detects playlist switch)
+  useEffect(() => {
+    if (!activeEmbedUrl || ytSlept || activeMusicEmbed?.provider !== 'youtube') return;
+    const pollDirect = window.desktop?.pollYoutubePlayback;
+    if (!pollDirect) return;
+    let cancelled = false;
+    let inFlight = false;
+    const sample = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      try {
+        const p = await pollDirect();
+        if (cancelled || !p) return;
+        updateDirectVideoTelemetry({
+          videoId: p.videoId || activeMusicEmbed?.videoId,
+          currentTime: p.currentTime,
+          duration: p.duration,
+          paused: p.paused,
+          readyState: p.readyState,
+          playbackRate: p.playbackRate,
+          adShowing: p.adShowing,
+        });
+        const nextPlaying = !p.paused && !p.adShowing && p.readyState >= 2;
+        setMusicPlaying(nextPlaying);
+        setMusicTimeSec(p.currentTime);
+        lastTelemetrySyncRef.current = performance.now();
+        if (p.duration > 0) setMusicDurationSec(p.duration);
+        if (p.title) setMusicTitle((prev) => (p.title !== prev ? p.title : prev));
+        if (p.author) setMusicArtist((prev) => (p.author !== prev ? p.author : prev));
+        if (p.videoId) setMusicThumb(youtubeThumbnailUrl(p.videoId));
+      } finally {
+        inFlight = false;
+      }
+    };
+    void sample();
+    const id = window.setInterval(() => {
+      void sample();
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [activeEmbedUrl, ytSlept, activeMusicEmbed]);
+
+  // Fetch synced lyrics from LRCLIB / NetEase / YouTube captions for active track or compilation chapter
+  const baseTrackCacheKey =
     activeMusicEmbed?.videoId ||
     (activeMusicEmbed?.spotify ? `sp:${activeMusicEmbed.spotify.id}` : '');
+  const activeChapter = useMemo(
+    () => getActiveChapter(videoChapters, liveLyricTimeSec),
+    [videoChapters, liveLyricTimeSec]
+  );
+  const trackCacheKey = activeChapter && baseTrackCacheKey
+    ? `${baseTrackCacheKey}#ch:${activeChapter.startSec}`
+    : baseTrackCacheKey;
+  const effectiveTrackTitle = activeChapter ? activeChapter.title : musicTitle;
+  const effectiveTrackArtist = activeChapter ? '' : musicArtist;
+  const effectiveTrackDurationSec = activeChapter
+    ? Math.max(30, activeChapter.endSec - activeChapter.startSec)
+    : musicDurationSec || undefined;
+
   useEffect(() => {
     setLyricOffsetSec(trackCacheKey ? getTrackLyricOffset(trackCacheKey) : 0);
   }, [trackCacheKey]);
 
   useEffect(() => {
-    if (!trackCacheKey || !musicTitle) return;
+    if (!trackCacheKey || !effectiveTrackTitle) return;
     let cancelled = false;
-    void fetchLyricsForTrack(trackCacheKey, musicTitle, musicArtist, musicDurationSec || undefined).then(
-      (res) => {
-        if (!cancelled) setLyricsResult(res);
-      }
-    );
+    void fetchLyricsForTrack(
+      trackCacheKey,
+      effectiveTrackTitle,
+      effectiveTrackArtist,
+      effectiveTrackDurationSec,
+      { isChapter: Boolean(activeChapter), skipYouTubeCaptions: Boolean(activeChapter) }
+    ).then((res) => {
+      if (!cancelled) setLyricsResult(res);
+    });
     return () => {
       cancelled = true;
     };
-  }, [trackCacheKey, musicTitle, musicArtist, musicDurationSec]);
+  }, [
+    trackCacheKey,
+    effectiveTrackTitle,
+    effectiveTrackArtist,
+    effectiveTrackDurationSec,
+    activeChapter,
+  ]);
 
-  // Video-locked 150ms lyric clock honoring playbackRate & buffering freezes
+  // Prefetch next compilation chapter 18s before it starts so track switches are instant
+  useEffect(() => {
+    if (!activeChapter || !baseTrackCacheKey || videoChapters.length < 2) return;
+    if (activeChapter.endSec - liveLyricTimeSec > 18) return;
+    const idx = videoChapters.findIndex((c) => c.startSec === activeChapter.startSec);
+    const nextCh = idx >= 0 ? videoChapters[idx + 1] : undefined;
+    if (!nextCh) return;
+    const nextKey = `${baseTrackCacheKey}#ch:${nextCh.startSec}`;
+    if (prefetchedChapterKeyRef.current === nextKey) return;
+    prefetchedChapterKeyRef.current = nextKey;
+    void fetchLyricsForTrack(nextKey, nextCh.title, '', Math.max(30, nextCh.endSec - nextCh.startSec), {
+      isChapter: true,
+      skipYouTubeCaptions: true,
+    });
+  }, [activeChapter, baseTrackCacheKey, videoChapters, liveLyricTimeSec]);
+
+  // Video-locked 150ms lyric clock honoring playbackRate, buffering & ads (capped extrapolation)
   useEffect(() => {
     if (!activeEmbedUrl) {
       setLiveLyricTimeSec(0);
@@ -400,7 +502,8 @@ function FocusRoomImpl({
             Date.now(),
             snap.playing,
             snap.duration || undefined,
-            snap.playbackRate
+            snap.playbackRate,
+            2.5
           )
         );
       } else {
@@ -418,9 +521,12 @@ function FocusRoomImpl({
     setLyricOffsetSec(setTrackLyricOffset(trackCacheKey, next));
   };
 
+  const chapterElapsedSec = activeChapter
+    ? Math.max(0, liveLyricTimeSec - activeChapter.startSec)
+    : liveLyricTimeSec;
   const activeLyric =
     lyricsResult && lyricsResult.lines.length > 0
-      ? getActiveLyricLine(lyricsResult.lines, liveLyricTimeSec, lyricOffsetSec)
+      ? getActiveLyricLine(lyricsResult.lines, chapterElapsedSec, lyricOffsetSec)
       : { current: '', next: '', index: -1 };
 
   // Emit live music + lyric telemetry to App / Dynamic Island
@@ -442,24 +548,29 @@ function FocusRoomImpl({
     onMusicStateChange({
       active: true,
       playing: musicPlaying,
-      title: musicTitle || (activeMusicEmbed?.provider === 'spotify' ? 'Spotify' : 'YouTube Music'),
-      artist: musicArtist,
+      title: effectiveTrackTitle || (activeMusicEmbed?.provider === 'spotify' ? 'Spotify' : 'YouTube Music'),
+      artist: activeChapter ? musicTitle || musicArtist : musicArtist,
       thumbnail: musicThumb,
       lyric: activeLyric.current,
       nextLyric: activeLyric.next,
       lyricMode: lyricsResult?.mode ?? 'instrumental',
+      chapterStartSec: activeChapter?.startSec ?? 0,
+      chapterTrackKey: trackCacheKey,
     });
   }, [
     onMusicStateChange,
     activeEmbedUrl,
     activeMusicEmbed,
     musicPlaying,
+    effectiveTrackTitle,
+    activeChapter,
     musicTitle,
     musicArtist,
     musicThumb,
     activeLyric.current,
     activeLyric.next,
     lyricsResult?.mode,
+    trackCacheKey,
   ]);
 
   // Auto-unload YouTube/Spotify iframe after 60s when paused & switched to Ambient tab to free ~180–250 MB RAM

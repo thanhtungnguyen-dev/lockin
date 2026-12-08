@@ -1399,10 +1399,101 @@ app.whenReady().then(async () => {
 
   const YT_CAPTION_UA =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const YT_ANDROID_UA = 'com.google.android.youtube/20.10.38 (Linux; U; Android 13; en_US) gzip';
   const YT_CAPTION_LANG_PREF_VI = ['vi', 'en', 'ja', 'ko'];
   const YT_CAPTION_LANG_PREF_EN = ['en', 'vi', 'ja', 'ko'];
   const YT_CAPTION_NOISE_RE =
     /^(?:[\[(【]\s*(?:music|âm\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời))?|tiếng\s*nhạc|applause|vỗ\s*tay|tiếng\s*vỗ\s*tay|laughter|cười|cheering|instrumental|singing|humming|foreign|inaudible|silence|im\s*lặng|intro|outro|beat|sfx|sound(?:\s*effects?)?|tiếng\s*động|♪+|♫+)\s*[\])】]|[♪♫♩♬\s._~-]+)$/iu;
+
+  function findYouTubeChildFrame() {
+    if (!mainWindow || mainWindow.isDestroyed()) return null;
+    try {
+      const frames = mainWindow.webContents.mainFrame.framesInSubtree;
+      return (
+        frames.find(
+          (f) => f && f.url && /^https:\/\/(?:www\.|music\.)?youtube(?:-nocookie)?\.com\//i.test(f.url)
+        ) || null
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchInnertubePlayer(videoId, langHint = 'vi') {
+    try {
+      const hl = langHint === 'en' ? 'en' : 'vi';
+      const resp = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': YT_ANDROID_UA,
+          'X-YouTube-Client-Name': '3',
+          'X-YouTube-Client-Version': '20.10.38',
+        },
+        body: JSON.stringify({
+          context: {
+            client: {
+              clientName: 'ANDROID',
+              clientVersion: '20.10.38',
+              androidSdkVersion: 33,
+              hl,
+              gl: 'VN',
+            },
+          },
+          videoId,
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      return data && typeof data === 'object' ? data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function parseChaptersFromDescription(description, totalDurationSec = 0) {
+    if (!description || typeof description !== 'string') return [];
+    const tsRe = /(?:\[\s*|\(\s*)?(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:\s*\]|\s*\))?/;
+    const raw = [];
+    for (const rawLine of description.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const m = line.match(tsRe);
+      if (!m) continue;
+      const hrs = m[1] ? Number(m[1]) : 0;
+      const mins = Number(m[2]);
+      const secs = Number(m[3]);
+      if (!Number.isFinite(hrs) || !Number.isFinite(mins) || !Number.isFinite(secs) || secs >= 60) continue;
+      const startSec = hrs * 3600 + mins * 60 + secs;
+      let title = line
+        .replace(tsRe, ' ')
+        .replace(/^\s*(?:\d{1,2}\s*[.)、]|[-–—|•·[\]()【】])+\s*/u, '')
+        .replace(/\s*(?:[-–—|•·[\]()【】])+\s*$/u, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!title || title.length < 2) continue;
+      raw.push({ startSec, title });
+    }
+    if (raw.length < 2) return [];
+    raw.sort((a, b) => a.startSec - b.startSec);
+    const deduped = [];
+    for (const item of raw) {
+      const prev = deduped[deduped.length - 1];
+      if (prev && Math.abs(prev.startSec - item.startSec) < 3) continue;
+      deduped.push(item);
+    }
+    if (deduped.length < 2) return [];
+    return deduped.map((ch, idx) => {
+      const next = deduped[idx + 1];
+      const fallbackEnd = totalDurationSec > ch.startSec + 10 ? totalDurationSec : ch.startSec + 240;
+      return {
+        startSec: ch.startSec,
+        endSec: next ? next.startSec : fallbackEnd,
+        title: ch.title.slice(0, 140),
+      };
+    });
+  }
 
   function extractJsonArrayAfter(source, marker) {
     const idx = source.indexOf(marker);
@@ -1442,6 +1533,132 @@ app.whenReady().then(async () => {
     return null;
   }
 
+  ipcMain.handle('poll-youtube-playback', async () => {
+    const ytFrame = findYouTubeChildFrame();
+    if (!ytFrame) return null;
+    try {
+      const res = await ytFrame.executeJavaScript(`(() => {
+        const v = document.querySelector('video');
+        if (!v) return null;
+        const player = document.getElementById('movie_player');
+        const adEl = document.querySelector('.html5-video-player.ad-showing');
+        const vd = typeof player?.getVideoData === 'function' ? player.getVideoData() : null;
+        return {
+          currentTime: Number.isFinite(v.currentTime) ? v.currentTime : 0,
+          duration: Number.isFinite(v.duration) ? v.duration : 0,
+          paused: Boolean(v.paused),
+          readyState: Number.isFinite(v.readyState) ? v.readyState : 2,
+          playbackRate: Number.isFinite(v.playbackRate) ? v.playbackRate : 1,
+          adShowing: Boolean(adEl),
+          videoId: typeof vd?.video_id === 'string' ? vd.video_id : '',
+          title: typeof vd?.title === 'string' ? vd.title : '',
+          author: typeof vd?.author === 'string' ? vd.author : '',
+        };
+      })()`);
+      return res && typeof res === 'object' ? res : null;
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('fetch-youtube-chapters', async (_event, videoId) => {
+    if (typeof videoId !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+    try {
+      const player = await fetchInnertubePlayer(videoId, 'vi');
+      const vd = player?.videoDetails;
+      const dur = Number(vd?.lengthSeconds) || 0;
+      if (typeof vd?.shortDescription === 'string') {
+        const parsed = parseChaptersFromDescription(vd.shortDescription, dur);
+        if (parsed.length >= 2) {
+          return {
+            chapters: parsed,
+            durationSec: dur > 0 ? dur : undefined,
+            title: typeof vd.title === 'string' ? vd.title : undefined,
+            author: typeof vd.author === 'string' ? vd.author : undefined,
+          };
+        }
+      }
+      const watchResp = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
+        headers: { 'User-Agent': YT_CAPTION_UA, 'Accept-Language': 'vi,en-US;q=0.9,en;q=0.8' },
+        signal: AbortSignal.timeout(5500),
+      });
+      if (!watchResp.ok) return null;
+      const html = await watchResp.text();
+      const descMatch = html.match(/"shortDescription":"((?:\\.|[^"\\])*)"/);
+      if (descMatch) {
+        try {
+          const decodedDesc = JSON.parse(`"${descMatch[1]}"`);
+          const parsed = parseChaptersFromDescription(decodedDesc, dur);
+          if (parsed.length >= 2) {
+            return { chapters: parsed, durationSec: dur > 0 ? dur : undefined };
+          }
+        } catch {
+          // Ignore malformed JSON string
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('fetch-netease-lyrics', async (_event, query) => {
+    try {
+      const q = typeof query === 'string' ? query.trim().slice(0, 140) : '';
+      if (!q) return [];
+      const searchResp = await fetch(
+        `https://music.163.com/api/search/get/web?type=1&limit=5&s=${encodeURIComponent(q)}`,
+        {
+          headers: {
+            'User-Agent': YT_CAPTION_UA,
+            Referer: 'https://music.163.com/',
+          },
+          signal: AbortSignal.timeout(4500),
+        }
+      );
+      if (!searchResp.ok) return [];
+      const searchJson = await searchResp.json();
+      const songs = Array.isArray(searchJson?.result?.songs) ? searchJson.result.songs.slice(0, 3) : [];
+      if (songs.length === 0) return [];
+
+      const results = await Promise.all(
+        songs.map(async (song) => {
+          if (!song || !song.id) return null;
+          try {
+            const lrcResp = await fetch(
+              `https://music.163.com/api/song/lyric?id=${song.id}&lv=1&tv=-1`,
+              {
+                headers: {
+                  'User-Agent': YT_CAPTION_UA,
+                  Referer: 'https://music.163.com/',
+                },
+                signal: AbortSignal.timeout(3500),
+              }
+            );
+            if (!lrcResp.ok) return null;
+            const lrcJson = await lrcResp.json();
+            const synced = typeof lrcJson?.lrc?.lyric === 'string' ? lrcJson.lrc.lyric : '';
+            if (!synced.trim()) return null;
+            const artists = Array.isArray(song.artists)
+              ? song.artists.map((a) => a?.name).filter(Boolean).join(', ')
+              : '';
+            return {
+              trackName: typeof song.name === 'string' ? song.name : '',
+              artistName: artists,
+              duration: typeof song.duration === 'number' ? Math.round(song.duration / 1000) : undefined,
+              syncedLyrics: synced,
+            };
+          } catch {
+            return null;
+          }
+        })
+      );
+      return results.filter(Boolean);
+    } catch {
+      return [];
+    }
+  });
+
   ipcMain.handle('fetch-youtube-captions', async (_event, videoIdOrOpts) => {
     try {
       const rawId =
@@ -1459,16 +1676,55 @@ app.whenReady().then(async () => {
       const langPref = langHint === 'en' ? YT_CAPTION_LANG_PREF_EN : YT_CAPTION_LANG_PREF_VI;
       const acceptLang = langHint === 'en' ? 'en-US,en;q=0.9,vi;q=0.8' : 'vi,en-US;q=0.9,en;q=0.8';
 
-      const watchResp = await fetch(`https://www.youtube.com/watch?v=${rawId}`, {
-        headers: {
-          'User-Agent': YT_CAPTION_UA,
-          'Accept-Language': acceptLang,
-        },
-        signal: AbortSignal.timeout(5500),
-      });
-      if (!watchResp.ok) return null;
-      const html = await watchResp.text();
-      const tracks = extractJsonArrayAfter(html, '"captionTracks":');
+      // Tier 1: Read captionTracks directly from the active YouTube player iframe (live PoT session)
+      let tracks = null;
+      const ytFrame = findYouTubeChildFrame();
+      if (ytFrame) {
+        try {
+          const frameTracks = await ytFrame.executeJavaScript(`(() => {
+            try {
+              const p = document.getElementById('movie_player');
+              const vd = p?.getVideoData?.();
+              if (vd?.video_id && vd.video_id !== ${JSON.stringify(rawId)}) return null;
+              const pr = p?.getPlayerResponse?.() || window.ytInitialPlayerResponse;
+              const list = pr?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+              if (Array.isArray(list) && list.length > 0) return list;
+              const opt = p?.getOption?.('captions', 'tracklist');
+              return Array.isArray(opt) && opt.length > 0 ? opt : null;
+            } catch { return null; }
+          })()`);
+          if (Array.isArray(frameTracks) && frameTracks.length > 0) {
+            tracks = frameTracks;
+          }
+        } catch {
+          // Ignore frame script failures
+        }
+      }
+
+      // Tier 2: YouTube Innertube ANDROID client
+      if (!tracks) {
+        const player = await fetchInnertubePlayer(rawId, langHint);
+        const itTracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+        if (Array.isArray(itTracks) && itTracks.length > 0) {
+          tracks = itTracks;
+        }
+      }
+
+      // Tier 3: Fallback to HTML scrape
+      if (!tracks) {
+        const watchResp = await fetch(`https://www.youtube.com/watch?v=${rawId}`, {
+          headers: {
+            'User-Agent': YT_CAPTION_UA,
+            'Accept-Language': acceptLang,
+          },
+          signal: AbortSignal.timeout(5500),
+        });
+        if (watchResp.ok) {
+          const html = await watchResp.text();
+          tracks = extractJsonArrayAfter(html, '"captionTracks":');
+        }
+      }
+
       if (!Array.isArray(tracks) || tracks.length === 0) return null;
 
       const candidates = tracks
@@ -1477,7 +1733,7 @@ app.whenReady().then(async () => {
           ({ track }) =>
             track &&
             typeof track.baseUrl === 'string' &&
-            /^https:\/\/www\.youtube\.com\/api\/timedtext/i.test(track.baseUrl)
+            /^https:\/\/(?:www\.)?youtube\.com\/api\/timedtext/i.test(track.baseUrl)
         );
       if (candidates.length === 0) return null;
 
@@ -1494,72 +1750,82 @@ app.whenReady().then(async () => {
         return (isManual ? 0 : 100) + langRank * 10 + idx * 0.001;
       };
       candidates.sort((a, b) => scoreCandidate(a) - scoreCandidate(b));
-      const chosen = candidates[0].track;
-      const isAsr = chosen.kind === 'asr';
 
-      const captionUrl = chosen.baseUrl.includes('fmt=')
-        ? chosen.baseUrl.replace(/([?&])fmt=[^&]*/i, '$1fmt=json3')
-        : `${chosen.baseUrl}${chosen.baseUrl.includes('?') ? '&' : '?'}fmt=json3`;
+      for (const cand of candidates.slice(0, 3)) {
+        const chosen = cand.track;
+        const isAsr = chosen.kind === 'asr';
+        const captionUrl = chosen.baseUrl.includes('fmt=')
+          ? chosen.baseUrl.replace(/([?&])fmt=[^&]*/i, '$1fmt=json3')
+          : `${chosen.baseUrl}${chosen.baseUrl.includes('?') ? '&' : '?'}fmt=json3`;
 
-      const capResp = await fetch(captionUrl, {
-        headers: {
-          'User-Agent': YT_CAPTION_UA,
-          'Accept-Language': acceptLang,
-        },
-        signal: AbortSignal.timeout(4500),
-      });
-      if (!capResp.ok) return null;
-      const capJson = await capResp.json();
-      const events = Array.isArray(capJson?.events) ? capJson.events : [];
-      const lines = [];
-      let prevEndSec = -1;
-
-      for (const ev of events) {
-        if (!ev || typeof ev.tStartMs !== 'number' || !Array.isArray(ev.segs)) continue;
-        const rawText = ev.segs
-          .map((s) => (s && typeof s.utf8 === 'string' ? s.utf8 : ''))
-          .join('')
-          .replace(/\r?\n+/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
-        if (!rawText || YT_CAPTION_NOISE_RE.test(rawText)) continue;
-        const timeSec = Math.max(0, Number((ev.tStartMs / 1000).toFixed(3)));
-        const durSec =
-          typeof ev.dDurationMs === 'number' && Number.isFinite(ev.dDurationMs) && ev.dDurationMs > 0
-            ? ev.dDurationMs / 1000
-            : 1.5;
-        const endSec = timeSec + durSec;
-        const cleanText = rawText.slice(0, 160);
-        const prev = lines[lines.length - 1];
-        if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) {
-          prevEndSec = Math.max(prevEndSec, endSec);
+        const capResp = await fetch(captionUrl, {
+          headers: {
+            'User-Agent': YT_CAPTION_UA,
+            'Accept-Language': acceptLang,
+          },
+          signal: AbortSignal.timeout(4500),
+        });
+        if (!capResp.ok) continue;
+        const rawBody = await capResp.text();
+        if (!rawBody || !rawBody.trim().startsWith('{')) continue;
+        let capJson;
+        try {
+          capJson = JSON.parse(rawBody);
+        } catch {
           continue;
         }
+        const events = Array.isArray(capJson?.events) ? capJson.events : [];
+        const lines = [];
+        let prevEndSec = -1;
 
-        // Merge fragmented ASR word-chunks into natural readable lyric phrases
-        const gapFromPrevEnd = prevEndSec >= 0 ? timeSec - prevEndSec : 99;
-        const gapFromPrevStart = prev ? timeSec - prev.timeSec : 99;
-        const shouldMergeAsr =
-          isAsr &&
-          prev &&
-          prev.text.length + 1 + cleanText.length <= 68 &&
-          !/[.!?…]$/.test(prev.text) &&
-          (gapFromPrevStart < 0.45 || (prev.text.length < 24 && gapFromPrevEnd <= 0.35));
+        for (const ev of events) {
+          if (!ev || typeof ev.tStartMs !== 'number' || !Array.isArray(ev.segs)) continue;
+          const rawText = ev.segs
+            .map((s) => (s && typeof s.utf8 === 'string' ? s.utf8 : ''))
+            .join('')
+            .replace(/\r?\n+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (!rawText || YT_CAPTION_NOISE_RE.test(rawText)) continue;
+          const timeSec = Math.max(0, Number((ev.tStartMs / 1000).toFixed(3)));
+          const durSec =
+            typeof ev.dDurationMs === 'number' && Number.isFinite(ev.dDurationMs) && ev.dDurationMs > 0
+              ? ev.dDurationMs / 1000
+              : 1.5;
+          const endSec = timeSec + durSec;
+          const cleanText = rawText.slice(0, 160);
+          const prev = lines[lines.length - 1];
+          if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) {
+            prevEndSec = Math.max(prevEndSec, endSec);
+            continue;
+          }
 
-        if (shouldMergeAsr) {
-          prev.text = `${prev.text} ${cleanText}`.replace(/\s+/g, ' ').trim();
-          prevEndSec = Math.max(prevEndSec, endSec);
-        } else {
-          lines.push({ timeSec, text: cleanText });
-          prevEndSec = endSec;
+          const gapFromPrevEnd = prevEndSec >= 0 ? timeSec - prevEndSec : 99;
+          const gapFromPrevStart = prev ? timeSec - prev.timeSec : 99;
+          const shouldMergeAsr =
+            isAsr &&
+            prev &&
+            prev.text.length + 1 + cleanText.length <= 68 &&
+            !/[.!?…]$/.test(prev.text) &&
+            (gapFromPrevStart < 0.45 || (prev.text.length < 24 && gapFromPrevEnd <= 0.35));
+
+          if (shouldMergeAsr) {
+            prev.text = `${prev.text} ${cleanText}`.replace(/\s+/g, ' ').trim();
+            prevEndSec = Math.max(prevEndSec, endSec);
+          } else {
+            lines.push({ timeSec, text: cleanText });
+            prevEndSec = endSec;
+          }
+        }
+        if (lines.length >= 3) {
+          return {
+            lang: typeof chosen.languageCode === 'string' ? chosen.languageCode : 'und',
+            isAuto: isAsr,
+            lines,
+          };
         }
       }
-      if (lines.length < 3) return null;
-      return {
-        lang: typeof chosen.languageCode === 'string' ? chosen.languageCode : 'und',
-        isAuto: isAsr,
-        lines,
-      };
+      return null;
     } catch {
       return null;
     }

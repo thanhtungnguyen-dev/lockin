@@ -1263,7 +1263,10 @@ export function App() {
     const tick = () => {
       const snap = getPlaybackTelemetrySnapshot();
       if (!snap.hasTelemetry || !snap.playing) return;
-      const cacheKey = snap.videoId || activeMusicTrackKey;
+      const cacheKey =
+        islandMusic.chapterTrackKey ||
+        snap.videoId ||
+        activeMusicTrackKey;
       if (!cacheKey) return;
       const cached = getCachedLyrics(cacheKey);
       if (!cached || cached.mode === 'instrumental' || cached.lines.length === 0) return;
@@ -1271,12 +1274,14 @@ export function App() {
         snap.currentTime,
         snap.updatedAtMs,
         Date.now(),
-        true,
+        snap.playing,
         snap.duration || undefined,
-        snap.playbackRate
+        snap.playbackRate,
+        2.5
       );
+      const trackLocalSec = Math.max(0, liveTimeSec - (islandMusic.chapterStartSec ?? 0));
       const userOffsetSec = getTrackLyricOffset(cacheKey);
-      const activeLine = getActiveLyricLine(cached.lines, liveTimeSec, userOffsetSec);
+      const activeLine = getActiveLyricLine(cached.lines, trackLocalSec, userOffsetSec);
       setIslandMusic((prev) => {
         if (!prev.active || !prev.playing) return prev;
         if (
@@ -1301,7 +1306,13 @@ export function App() {
       unsubOffset();
       window.clearInterval(id);
     };
-  }, [islandMusic.active, islandMusic.playing, activeMusicTrackKey]);
+  }, [
+    islandMusic.active,
+    islandMusic.playing,
+    islandMusic.chapterTrackKey,
+    islandMusic.chapterStartSec,
+    activeMusicTrackKey,
+  ]);
   const [windowDistractionAlert, setWindowDistractionAlert] = useState('');
   const [windowDistractionSince, setWindowDistractionSince] = useState(0);
   const windowGuardDwellRef = useRef<{ label: string; since: number; lastNotified: number } | null>(null);

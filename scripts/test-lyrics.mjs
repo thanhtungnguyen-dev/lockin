@@ -6,10 +6,13 @@ import {
   clearLyricsSessionCache,
   fetchLyricsForTrack,
   filterCaptionLines,
+  getActiveChapter,
   getActiveLyricLine,
   getTrackLyricOffset,
+  isCompilationTitle,
   isGenericMusicChannel,
   pacePlainLyrics,
+  parseDescriptionChapters,
   parseLrc,
   parseYouTubeTitle,
   scoreLrcCandidate,
@@ -25,6 +28,7 @@ import {
   getPlaybackTelemetrySnapshot,
   resetPlaybackTelemetry,
   syncPlaybackTelemetryState,
+  updateDirectVideoTelemetry,
 } from '../src/lib/youtube-bridge.ts';
 
 let passed = 0;
@@ -443,6 +447,73 @@ await test('playback & offset: extrapolatePlaybackTime honors playbackRate, sync
   } finally {
     globalThis.localStorage = origStorage;
   }
+});
+
+await test('Plan A+: compilation chapters, 12s gap-fill, negative-shift guard, direct telemetry & maxExtrapolateSec', () => {
+  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v4');
+
+  const desc = [
+    '00:00 Nơi Này Có Anh - Sơn Tùng M-TP',
+    '1. [04:20] Chúng Ta Của Hiện Tại - Sơn Tùng M-TP',
+    '09:15 Lạc Trôi - Sơn Tùng M-TP',
+  ].join('\n');
+  const chapters = parseDescriptionChapters(desc, 800);
+  assert.equal(chapters.length, 3);
+  assert.equal(chapters[0].startSec, 0);
+  assert.equal(chapters[0].endSec, 260);
+  assert.equal(chapters[1].title, 'Chúng Ta Của Hiện Tại - Sơn Tùng M-TP');
+  assert.equal(getActiveChapter(chapters, 265)?.startSec, 260);
+  assert.equal(isCompilationTitle('Tuyển tập nhạc Lofi chill học bài 1 giờ', 3600), true);
+  assert.equal(isCompilationTitle('Sơn Tùng M-TP - Hãy Trao Cho Anh', 245), false);
+
+  // Guard against spurious negative shift when residual is too noisy
+  const noisyLrc = [
+    { timeSec: 20, text: 'First chorus line' },
+    { timeSec: 40, text: 'Second chorus line' },
+    { timeSec: 60, text: 'Third chorus line' },
+  ];
+  const badCap = [
+    { timeSec: 12, text: 'First chorus line' },
+    { timeSec: 36, text: 'Second chorus line' },
+    { timeSec: 51, text: 'Third chorus line' },
+  ];
+  const rejected = alignLyricsWithCaptions(noisyLrc, badCap);
+  assert.equal(rejected.aligned, false, 'Spurious noisy negative shift should be rejected');
+
+  // 12s+ gap-fill surgery recovers missing rap/verse
+  const gappedLrc = [
+    { timeSec: 10, text: 'Opening verse one here' },
+    { timeSec: 15, text: 'Opening verse two here' },
+    { timeSec: 32, text: 'Chorus returns right here' },
+    { timeSec: 37, text: 'Chorus second line here' },
+  ];
+  const fullCap = [
+    { timeSec: 10, text: 'Opening verse one here' },
+    { timeSec: 15, text: 'Opening verse two here' },
+    { timeSec: 20, text: 'Missing bridge line one' },
+    { timeSec: 25, text: 'Missing bridge line two' },
+    { timeSec: 32, text: 'Chorus returns right here' },
+    { timeSec: 37, text: 'Chorus second line here' },
+  ];
+  const filled = alignLyricsWithCaptions(gappedLrc, fullCap);
+  assert.equal(filled.aligned, true);
+  assert.equal(filled.gapFilledCount, 2);
+
+  // Capped extrapolation & ad-pause ground truth
+  const t0 = 5_000_000;
+  assert.equal(extrapolatePlaybackTime(30, t0, t0 + 10_000, true, 240, 1, 2.5), 32.5);
+  updateDirectVideoTelemetry({
+    videoId: 'vid_direct1',
+    currentTime: 42.5,
+    duration: 210,
+    paused: false,
+    readyState: 4,
+    playbackRate: 1,
+    adShowing: true,
+  }, t0);
+  const adSnap = getPlaybackTelemetrySnapshot();
+  assert.equal(adSnap.playing, false, 'Playback freezes during YouTube ads');
+  assert.equal(adSnap.currentTime, 42.5);
 });
 
 console.log(`\nAll ${passed} lyrics engine tests passed.`);

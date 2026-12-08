@@ -9,6 +9,8 @@ export interface DynamicIslandMusicState {
   lyric: string;
   nextLyric: string;
   lyricMode: 'synced' | 'paced' | 'instrumental';
+  chapterStartSec?: number;
+  chapterTrackKey?: string;
 }
 
 export interface YouTubePlaybackState {
@@ -44,6 +46,7 @@ export interface PlaybackTelemetrySnapshot {
   playbackRate: number;
   updatedAtMs: number;
   hasTelemetry: boolean;
+  adShowing?: boolean;
 }
 
 const YOUTUBE_EMBED_ORIGINS = new Set([
@@ -80,7 +83,8 @@ export function extrapolatePlaybackTime(
   nowWallMs: number,
   playing: boolean,
   durationSec?: number,
-  playbackRate = 1
+  playbackRate = 1,
+  maxExtrapolateSec?: number
 ): number {
   const safeAnchor = Number.isFinite(anchorTimeSec) && anchorTimeSec >= 0 ? anchorTimeSec : 0;
   if (!playing) return safeAnchor;
@@ -89,7 +93,10 @@ export function extrapolatePlaybackTime(
   }
   const safeRate =
     Number.isFinite(playbackRate) && playbackRate >= 0.25 && playbackRate <= 3 ? playbackRate : 1;
-  const elapsedSec = Math.max(0, (nowWallMs - anchorWallMs) / 1000) * safeRate;
+  let elapsedSec = Math.max(0, (nowWallMs - anchorWallMs) / 1000) * safeRate;
+  if (typeof maxExtrapolateSec === 'number' && Number.isFinite(maxExtrapolateSec) && maxExtrapolateSec >= 0) {
+    elapsedSec = Math.min(elapsedSec, maxExtrapolateSec * safeRate);
+  }
   const raw = safeAnchor + elapsedSec;
   if (typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 5 && raw > durationSec) {
     return raw % durationSec;
@@ -111,6 +118,44 @@ export function resetPlaybackTelemetry(videoId = '', playing = false, nowMs = Da
     playbackRate: 1,
     updatedAtMs: nowMs,
     hasTelemetry: false,
+    adShowing: false,
+  };
+}
+
+/** Ground-truth clock update from direct `<video>` element inspection inside YouTube frame. */
+export function updateDirectVideoTelemetry(
+  sample: {
+    videoId?: string;
+    currentTime: number;
+    duration?: number;
+    paused: boolean;
+    readyState?: number;
+    playbackRate?: number;
+    adShowing?: boolean;
+  },
+  nowMs = Date.now()
+): void {
+  const nextId = typeof sample.videoId === 'string' && sample.videoId.trim()
+    ? sample.videoId.trim()
+    : telemetrySnapshot.videoId;
+  const playing =
+    !sample.paused &&
+    !sample.adShowing &&
+    (sample.readyState === undefined || sample.readyState >= 2);
+  telemetrySnapshot = {
+    videoId: nextId,
+    playing,
+    playerState: playing ? 1 : 2,
+    currentTime: Number.isFinite(sample.currentTime) && sample.currentTime >= 0 ? sample.currentTime : 0,
+    duration: typeof sample.duration === 'number' && Number.isFinite(sample.duration) && sample.duration > 0
+      ? sample.duration
+      : telemetrySnapshot.duration,
+    playbackRate: typeof sample.playbackRate === 'number' && Number.isFinite(sample.playbackRate)
+      ? Math.max(0.25, Math.min(3, sample.playbackRate))
+      : 1,
+    updatedAtMs: nowMs,
+    hasTelemetry: true,
+    adShowing: Boolean(sample.adShowing),
   };
 }
 

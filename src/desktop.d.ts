@@ -137,6 +137,31 @@ export interface DesktopBridge {
     isAuto: boolean;
     lines: Array<{ timeSec: number; text: string }>;
   } | null>;
+  pollYoutubePlayback?: () => Promise<{
+    currentTime: number;
+    duration: number;
+    paused: boolean;
+    readyState: number;
+    playbackRate: number;
+    adShowing: boolean;
+    videoId: string;
+    title: string;
+    author: string;
+  } | null>;
+  fetchYoutubeChapters?: (videoId: string) => Promise<{
+    chapters: Array<{ startSec: number; endSec: number; title: string }>;
+    durationSec?: number;
+    title?: string;
+    author?: string;
+  } | null>;
+  fetchNeteaseLyrics?: (query: string) => Promise<
+    Array<{
+      trackName?: string;
+      artistName?: string;
+      duration?: number;
+      syncedLyrics?: string;
+    }>
+  >;
   onMiniClockAction?: (
     cb: (
       action:

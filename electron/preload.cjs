@@ -43,6 +43,9 @@ contextBridge.exposeInMainWorld('desktop', {
   enterMiniClock: () => ipcRenderer.invoke('enter-mini-clock'),
   fetchLyrics: (query) => ipcRenderer.invoke('fetch-lyrics', query),
   fetchYoutubeCaptions: (videoId) => ipcRenderer.invoke('fetch-youtube-captions', videoId),
+  pollYoutubePlayback: () => ipcRenderer.invoke('poll-youtube-playback'),
+  fetchYoutubeChapters: (videoId) => ipcRenderer.invoke('fetch-youtube-chapters', videoId),
+  fetchNeteaseLyrics: (query) => ipcRenderer.invoke('fetch-netease-lyrics', query),
   onMiniClockAction: (cb) => {
     const handler = (_event, action) => cb(action);
     ipcRenderer.on('mini-clock-action', handler);
