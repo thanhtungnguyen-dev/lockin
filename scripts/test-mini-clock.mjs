@@ -131,10 +131,10 @@ test('Dynamic Island uses MacBook v5 Fluid Spring engine & 3 MacBook layouts (no
   const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
   assert.ok(!/width:\s*fit-content/i.test(html), 'must not use CSS width: fit-content');
   assert.ok(!/grid-template-rows:\s*0fr/i.test(html), 'must not use competing CSS grid-template-rows collapse');
-  assert.ok(html.includes('OPEN_SPRING') && html.includes('stiffness: 150, damping: 20, mass: 1.05'), 'expected MacBook v5 open spring config');
-  assert.ok(html.includes('CLOSE_SPRING') && html.includes('stiffness: 185, damping: 25, mass: 1.0'), 'expected close spring config');
+  assert.ok(html.includes('OPEN_SPRING') && html.includes('stiffness: 150, damping: 25.5, mass: 1.05'), 'expected critically damped MacBook v5 open spring config');
+  assert.ok(html.includes('CLOSE_SPRING') && html.includes('stiffness: 185, damping: 27.5, mass: 1.0'), 'expected critically damped close spring config');
   assert.ok(html.includes('requestAnimationFrame(tickSpring)'), 'expected rAF spring loop');
-  assert.ok(html.includes('inhaleScale'), 'expected subtle micro-inhale curve on opening impulse');
+  assert.ok(html.includes('renderW = Math.round(Math.max(92, springs.w.value) / 2) * 2'), 'expected even-pixel width snapping for zero horizontal jitter');
   assert.ok(html.includes('position: absolute;') && html.includes('.compact-row,'), 'expected overlapping absolute layers');
   assert.ok(html.includes("data-layout='alcove_split'") && html.includes("data-layout='music_stage'") && html.includes("data-layout='cinema_bar'"), 'expected all 3 MacBook layouts');
   assert.ok(html.includes('LAYOUT_WIDTHS') && html.includes('standard: 540') && html.includes('standard: 504') && html.includes('standard: 552'), 'expected layout-aware panoramic MacBook widths');
@@ -156,35 +156,50 @@ test('Dynamic Island caches avatar, album art, play/pause icons, and layout targ
   assert.ok(html.includes('lastLayoutKey') && html.includes('if (layoutKey !== lastLayoutKey'), 'expected layout signature guard');
 });
 
-test('MacBook v5 Liquid Spring physics converges smoothly (~1.5% settle) and supports mid-flight interruption', () => {
+test('Critically damped silk spring physics converges with zero shake/overshoot and supports mid-flight interruption', () => {
   const step = (ch, k, c, m, dt) => {
     const accel = (-k * (ch.value - ch.target) - c * ch.velocity) / m;
     ch.velocity += accel * dt;
     ch.value += ch.velocity * dt;
   };
-  // Opening: stiffness 150, damping 20, mass 1.05 (~1.5% natural Apple liquid settle)
+  // Opening: stiffness 150, damping 25.5, mass 1.05 (critically damped, zero overshoot/shake)
   const ch = { value: 0, velocity: 0, target: 1 };
   let maxVal = 0;
   let settledFrame = -1;
   for (let f = 1; f <= 90; f++) {
-    step(ch, 150, 20, 1.05, 1 / 60);
+    step(ch, 150, 25.5, 1.05, 1 / 60);
     if (ch.value > maxVal) maxVal = ch.value;
     if (settledFrame === -1 && Math.abs(ch.value - 1) <= 0.002 && Math.abs(ch.velocity) <= 0.01) {
       settledFrame = f;
     }
   }
-  assert.ok(maxVal >= 1.001 && maxVal <= 1.03, `expected gentle organic liquid overshoot, got ${maxVal}`);
+  assert.ok(maxVal <= 1.0005, `expected critically damped zero overshoot, got ${maxVal}`);
   assert.ok(settledFrame > 20 && settledFrame <= 65, `expected ~500-750ms settle, got frame ${settledFrame}`);
 
   // Interrupt mid-flight at ~200ms (frame 12) and reverse to 0
   const mid = { value: 0, velocity: 0, target: 1 };
-  for (let f = 0; f < 12; f++) step(mid, 150, 20, 1.05, 1 / 60);
+  for (let f = 0; f < 12; f++) step(mid, 150, 25.5, 1.05, 1 / 60);
   const peakBeforeReverse = mid.value;
   assert.ok(peakBeforeReverse > 0.3 && peakBeforeReverse < 0.95, 'expected mid-flight progress before interrupt');
   assert.ok(mid.velocity > 0, 'expected positive velocity preserved at interrupt');
   mid.target = 0;
-  for (let f = 0; f < 60; f++) step(mid, 185, 25, 1.0, 1 / 60);
+  for (let f = 0; f < 60; f++) step(mid, 185, 27.5, 1.0, 1 / 60);
   assert.ok(Math.abs(mid.value) < 0.005 && Math.abs(mid.velocity) < 0.02, 'expected smooth return to 0 after interrupt');
+});
+
+test('Screenshot z-order, Quick Capture, Low Battery, and Global Hotkeys invariants hold', () => {
+  const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(main.includes("setAlwaysOnTop(true, 'screen-saver', 1)"), 'expected screen-saver z-order for screenshots');
+  assert.ok(main.includes('setContentProtection('), 'expected screenshot content protection support');
+  assert.ok(main.includes("ipcMain.handle('update-global-shortcuts'"), 'expected global shortcuts IPC');
+  assert.ok(main.includes("ipcMain.on('mini-clock-quick-note'"), 'expected quick note IPC');
+
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(html.includes('btn-quick-note') && html.includes('quick-note-input'), 'expected Quick Capture UI inside Dynamic Island');
+  assert.ok(html.includes('battery-pill') && html.includes('navigator.getBattery'), 'expected low-battery subtle alert');
+
+  assert.equal(resolveMiniClockPrefs(undefined).hideInScreenshots, false);
+  assert.equal(resolveMiniClockPrefs({ hideInScreenshots: true }).hideInScreenshots, true);
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

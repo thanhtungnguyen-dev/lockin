@@ -33,6 +33,8 @@ export interface MiniClockPrefs {
   bgImage: string | null;
   /** Render custom wallpaper/preset as translucent frosted glass letting background shine through. */
   bgTransparent: boolean;
+  /** Hide Dynamic Island from Windows screenshots / screen sharing (setContentProtection). */
+  hideInScreenshots: boolean;
   /** Show compact synced lyric snippet on the resting pill. */
   showCompactLyrics: boolean;
   /** Show 5-bar music waveform on the resting pill. */
@@ -55,6 +57,7 @@ export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   bgPreset: 'none',
   bgImage: null,
   bgTransparent: true,
+  hideInScreenshots: false,
   showCompactLyrics: true,
   showWaveform: true,
   hoverExpand: true,
@@ -101,6 +104,7 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
         : 'none',
     bgImage: rawImg,
     bgTransparent: p?.bgTransparent ?? DEFAULT_MINI_CLOCK_PREFS.bgTransparent,
+    hideInScreenshots: p?.hideInScreenshots ?? DEFAULT_MINI_CLOCK_PREFS.hideInScreenshots,
     showCompactLyrics: p?.showCompactLyrics ?? DEFAULT_MINI_CLOCK_PREFS.showCompactLyrics,
     showWaveform: p?.showWaveform ?? DEFAULT_MINI_CLOCK_PREFS.showWaveform,
     hoverExpand: p?.hoverExpand ?? DEFAULT_MINI_CLOCK_PREFS.hoverExpand,

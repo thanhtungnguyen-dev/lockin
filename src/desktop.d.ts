@@ -55,6 +55,7 @@ export interface MiniClockPayload {
     bgPreset: 'none' | 'midnight_glass' | 'sakura_mist' | 'aurora_borealis' | 'sunset_ember';
     bgImage?: string | null;
     bgTransparent?: boolean;
+    hideInScreenshots?: boolean;
     showCompactLyrics: boolean;
     showWaveform: boolean;
     hoverExpand: boolean;
@@ -144,6 +145,13 @@ export interface DesktopBridge {
         | 'music-prev'
     ) => void
   ) => () => void;
+  onMiniClockQuickNote?: (cb: (text: string) => void) => () => void;
+  updateGlobalShortcuts?: (cfg: {
+    enabled: boolean;
+    toggleFocus: string;
+    toggleIsland: string;
+    quickNote: string;
+  }) => Promise<{ toggleFocus: boolean; toggleIsland: boolean; quickNote: boolean }>;
   saveAutoBackup?: (dateKey: string, jsonString: string) => Promise<{ ok: boolean; count: number }>;
   listAutoBackups?: () => Promise<AutoBackupEntry[]>;
   readAutoBackup?: (fileName: string) => Promise<string | null>;

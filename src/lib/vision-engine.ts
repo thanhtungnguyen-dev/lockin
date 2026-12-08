@@ -139,10 +139,28 @@ class VisionWorkerClient {
   }
 }
 
+const IDLE_TEARDOWN_MS = 25_000;
 let client: VisionWorkerClient | null = null;
 let workerUsers = 0;
+let idleTeardownTimer: number | null = null;
+
+function cancelIdleTeardown() {
+  if (idleTeardownTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(idleTeardownTimer);
+    idleTeardownTimer = null;
+  }
+}
+
+export function disposeVisionWorkerNow() {
+  cancelIdleTeardown();
+  if (client) {
+    client.terminate();
+    client = null;
+  }
+}
 
 function getClient(): VisionWorkerClient | null {
+  cancelIdleTeardown();
   if (client && !client.dead) return client;
   if (typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined') return null;
   try {
@@ -155,8 +173,16 @@ function getClient(): VisionWorkerClient | null {
 
 function releaseClient() {
   workerUsers = Math.max(0, workerUsers - 1);
-  // Keep the worker (and its loaded models) alive for the app's lifetime: reopening the camera
-  // for the next Focus session is then instant. It is only torn down if it died.
+  if (workerUsers === 0 && typeof window !== 'undefined') {
+    cancelIdleTeardown();
+    idleTeardownTimer = window.setTimeout(() => {
+      idleTeardownTimer = null;
+      if (workerUsers === 0 && client) {
+        client.terminate();
+        client = null;
+      }
+    }, IDLE_TEARDOWN_MS);
+  }
 }
 
 function emptyFace(): FaceLandmarkerResult {

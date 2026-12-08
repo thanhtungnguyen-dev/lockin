@@ -1007,6 +1007,25 @@ export function MiniClockSettings({
 
       <div className="settings-row">
         <div className="settings-row-info">
+          <label htmlFor="toggle-island-hide-capture" className="settings-label">
+            {en ? 'Hide in screenshots & screen sharing' : 'Ẩn khi chụp / quay màn hình'}
+          </label>
+          <p className="settings-hint">
+            {en
+              ? 'Uses Windows content protection so screenshots capture cleanly without the floating pill.'
+              : 'Bật nếu bạn muốn ảnh chụp màn hình sạch, không dính Dynamic Island.'}
+          </p>
+        </div>
+        <ToggleSwitch
+          id="toggle-island-hide-capture"
+          checked={prefs.hideInScreenshots}
+          label={en ? 'Hide in screenshots & screen sharing' : 'Ẩn khi chụp / quay màn hình'}
+          onChange={(next) => save({ hideInScreenshots: next })}
+        />
+      </div>
+
+      <div className="settings-row">
+        <div className="settings-row-info">
           <span className="settings-label" id="mini-status-label">
             {en ? 'Status line' : 'Dòng trạng thái'}
           </span>

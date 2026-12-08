@@ -1,4 +1,5 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronDown,
   Coffee,
@@ -365,3 +366,95 @@ function HistoryRow({
 }
 
 export const LeisureFundCard = memo(LeisureFundCardImpl);
+
+function LeisurePopoverPillImpl(props: LeisureFundCardProps) {
+  const { leisure, now, language } = props;
+  const prefersReduced = useReducedMotion();
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; right: number }>({ top: 96, right: 24 });
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  const balance = leisure?.balanceSec ?? 0;
+  const run = leisure?.run ?? null;
+  const remainingMs = leisureRemainingMs(leisure, now);
+  const isRunning = Boolean(run && remainingMs > 0);
+  const en = language === 'en';
+  const clock = (sec: number) => formatDuration(sec, language);
+
+  useEffect(() => {
+    if (!open) return;
+    const syncPos = () => {
+      const rect = wrapRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setPos({
+        top: Math.round(rect.bottom + 8),
+        right: Math.max(12, Math.round(window.innerWidth - rect.right)),
+      });
+    };
+    syncPos();
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (wrapRef.current?.contains(t) || popoverRef.current?.contains(t)) return;
+      setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', syncPos);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', syncPos);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} className="leisure-pill-wrap">
+      <button
+        type="button"
+        className={`leisure-pill-trigger${isRunning ? ' is-spending' : ''}${open ? ' is-open' : ''}`}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        data-testid="leisure-pill-trigger"
+        title={en ? 'Leisure bank & break rewards' : 'Quỹ giải trí & giờ nghỉ thưởng'}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="leisure-pill-icon" aria-hidden="true">
+          {isRunning ? <Gamepad2 size={14} strokeWidth={2.1} /> : <PiggyBank size={14} strokeWidth={2.1} />}
+        </span>
+        <span className="leisure-pill-label tabular-nums" data-testid="leisure-balance">
+          {isRunning ? formatCountdown(remainingMs) : clock(balance)}
+        </span>
+        <ChevronDown size={13} strokeWidth={2} className="leisure-pill-chevron" aria-hidden="true" />
+      </button>
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                ref={popoverRef}
+                key="leisure-popover"
+                className="leisure-popover-panel"
+                style={{ top: pos.top, right: pos.right }}
+                role="dialog"
+                aria-label={en ? 'Leisure bank' : 'Quỹ giải trí'}
+                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.975 }}
+                transition={prefersReduced ? { duration: 0.01 } : { duration: 0.24, ease: MOTION_EASE }}
+              >
+                <LeisureFundCardImpl {...props} />
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
+    </div>
+  );
+}
+
+export const LeisurePopoverPill = memo(LeisurePopoverPillImpl);

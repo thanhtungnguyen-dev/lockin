@@ -1269,6 +1269,109 @@
     .distraction-cta:hover { background: rgba(239, 68, 68, 0.64); transform: translateY(-1px); }
     .distraction-cta:active { transform: scale(0.94); }
 
+    /* Quick Capture Note Bar (NotchNook style) */
+    .quick-note-bar {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 4px 6px 4px 10px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .island.has-quick-note .quick-note-bar {
+      display: flex;
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .quick-note-bar {
+      background: rgba(255, 255, 255, 0.68);
+      border-color: rgba(15, 23, 42, 0.16);
+    }
+
+    #quick-note-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.3;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    #quick-note-input::placeholder {
+      color: rgba(226, 232, 240, 0.56);
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) #quick-note-input::placeholder {
+      color: rgba(15, 23, 42, 0.52);
+    }
+
+    .quick-note-save {
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--di-accent) 52%, transparent);
+      background: color-mix(in srgb, var(--di-accent) 28%, transparent);
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 650;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 160ms ease, background-color 160ms ease;
+    }
+
+    .quick-note-save:hover {
+      background: color-mix(in srgb, var(--di-accent) 46%, transparent);
+      transform: translateY(-0.5px);
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .quick-note-save {
+      color: #0f172a;
+    }
+
+    /* Subtle Low-Battery Alert */
+    .battery-pill {
+      display: none;
+      align-items: center;
+      align-self: flex-start;
+      gap: 5px;
+      background: rgba(245, 158, 11, 0.18);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: #fde68a;
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    .island.has-low-battery .battery-pill {
+      display: inline-flex;
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .battery-pill {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(217, 119, 6, 0.35);
+      color: #92400e;
+    }
+
+    .compact-battery-dot {
+      display: none;
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: #f59e0b;
+      box-shadow: 0 0 6px rgba(245, 158, 11, 0.8);
+      flex-shrink: 0;
+    }
+
+    .island.has-low-battery .compact-battery-dot {
+      display: inline-block;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .island, .island::after, .island-bg-layer, .di-btn, .lyric-current {
         transition: none;
@@ -1297,6 +1400,7 @@
             <div class="compact-avatar" id="compact-avatar" data-avatar="mochi"></div>
           </div>
           <span class="compact-time" id="compact-time">25:00</span>
+          <span class="compact-battery-dot" id="compact-battery-dot" aria-hidden="true"></span>
         </div>
         <div class="compact-music" id="compact-music">
           <span class="compact-verse" id="compact-verse"><span class="marquee-text" id="compact-verse-text"></span></span>
@@ -1361,6 +1465,9 @@
 
           <!-- Borderless Apple Utility Glyphs -->
           <div class="utility-btns">
+            <button type="button" class="di-btn is-ghost" id="btn-quick-note" title="Ghi chú nhanh (Ctrl+Alt+N)">
+              <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
             <button type="button" class="di-btn is-ghost" id="btn-restore" title="Mở LockIn">
               <svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
             </button>
@@ -1372,6 +1479,13 @@
             </button>
           </div>
         </div>
+
+        <div class="quick-note-bar" id="quick-note-bar">
+          <input id="quick-note-input" type="text" maxlength="120" placeholder="Ghi chú nhanh vào Plan... (Enter)" aria-label="Ghi chú nhanh" />
+          <button type="button" class="quick-note-save" id="btn-quick-note-save">Lưu</button>
+        </div>
+
+        <div class="battery-pill" id="battery-pill" role="status"></div>
 
         <div class="distraction-bar" id="distraction-bar">
           <span id="distraction-text">Quay lại học thôi!</span>
@@ -1429,9 +1543,9 @@
         },
       };
 
-      // Natural Apple Liquid Spring Physics (~1.5% organic liquid settle, ~580ms, 100% interruptible)
-      const OPEN_SPRING = { stiffness: 150, damping: 20, mass: 1.05 };
-      const CLOSE_SPRING = { stiffness: 185, damping: 25, mass: 1.0 };
+      // Critically Damped Pure Silk Spring Physics (zero shake/overshoot, zero sub-pixel jitter, 100% interruptible)
+      const OPEN_SPRING = { stiffness: 150, damping: 25.5, mass: 1.05 };
+      const CLOSE_SPRING = { stiffness: 185, damping: 27.5, mass: 1.0 };
 
       const BG_PRESETS = {
         midnight_glass: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 52%, #090d16 100%)',
@@ -1544,21 +1658,16 @@
       }
 
       function renderSpringFrame() {
-        const w = Math.max(92, springs.w.value);
-        const h = Math.max(34, springs.h.value);
-        const r = Math.max(14, Math.min(h / 2, springs.r.value));
+        // Snap width to even integer pixels so (600 - renderW) / 2 stays rock-steady with ZERO 1px horizontal jitter
+        const renderW = Math.round(Math.max(92, springs.w.value) / 2) * 2;
+        const renderH = Math.round(Math.max(34, springs.h.value));
+        const r = Math.max(14, Math.min(renderH / 2, springs.r.value));
         const pc = clamp01(springs.p.value);
 
-        island.style.width = `${w.toFixed(2)}px`;
-        island.style.height = `${h.toFixed(2)}px`;
+        island.style.width = `${renderW}px`;
+        island.style.height = `${renderH}px`;
         island.style.borderRadius = `${r.toFixed(2)}px`;
-
-        // Physical micro-inhale curve (0.985 -> 1.0) during opening impulse, top-center anchored (0px top shift)
-        if (isSettling && isExpanded && pc > 0.002 && pc < 0.28) {
-          const inhalePhase = Math.sin(remap(pc, 0, 0.28) * Math.PI);
-          const inhaleScale = 1 - 0.015 * inhalePhase;
-          island.style.transform = `scale(${inhaleScale.toFixed(4)})`;
-        } else if (island.style.transform) {
+        if (island.style.transform) {
           island.style.transform = '';
         }
 
@@ -1732,7 +1841,7 @@
         }
         lastCompactStructureKey = structureKey;
 
-        const nextExpandedH = Math.max(52, Math.min(176, Math.ceil(expandedWrap.offsetHeight) + 2));
+        const nextExpandedH = Math.max(52, Math.min(192, Math.ceil(expandedWrap.scrollHeight) + 2));
         const nextExpandedR = layout === 'cinema_bar' && !hasDistraction
           ? Math.round(nextExpandedH / 2)
           : Math.min(24, Math.round(nextExpandedH / 2));
@@ -2041,6 +2150,8 @@
           focusActive ? `a${displayTime.length}` : 'idle',
           hasMusic ? nextCompactVerse : '',
           hasNextLyric ? 1 : 0,
+          island.classList.contains('has-quick-note') ? 1 : 0,
+          island.classList.contains('has-low-battery') ? 1 : 0,
         ].join('|');
 
         if (layoutKey !== lastLayoutKey || (opts && opts.forceMeasure)) {
@@ -2120,7 +2231,7 @@
       let startY = 0;
       let movedDuringDrag = false;
       island.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 || e.target.closest('button')) return;
+        if (e.button !== 0 || e.target.closest('button, input')) return;
         isDragging = true;
         movedDuringDrag = false;
         startX = e.screenX;
@@ -2173,12 +2284,102 @@
           window.miniClock?.restoreMain?.();
         }
       });
+      const quickNoteInput = document.getElementById('quick-note-input');
+      const quickNoteSaveBtn = document.getElementById('btn-quick-note-save');
+      const batteryPill = document.getElementById('battery-pill');
+      let quickNoteOpen = false;
+      let quickNoteFeedbackTimer = null;
+
+      function openQuickNote() {
+        const en = currentState.lang === 'en';
+        quickNoteOpen = true;
+        island.classList.add('has-quick-note');
+        quickNoteInput.placeholder = en ? 'Quick note to Plan... (Enter)' : 'Ghi chú nhanh vào Plan... (Enter)';
+        quickNoteSaveBtn.textContent = en ? 'Save' : 'Lưu';
+        setExpanded(true, false);
+        lastLayoutKey = '';
+        measureTargets(false);
+        setInteractive(true);
+        window.miniClock?.focusWindow?.();
+        setTimeout(() => quickNoteInput.focus(), 60);
+      }
+
+      function closeQuickNote() {
+        if (!quickNoteOpen) return;
+        quickNoteOpen = false;
+        island.classList.remove('has-quick-note');
+        lastLayoutKey = '';
+        measureTargets(false);
+      }
+
+      function submitQuickNote() {
+        const text = quickNoteInput.value.trim();
+        if (!text) return;
+        window.miniClock?.submitQuickNote?.(text);
+        quickNoteInput.value = '';
+        const en = currentState.lang === 'en';
+        quickNoteSaveBtn.textContent = en ? '✓ Saved' : '✓ Đã lưu';
+        if (quickNoteFeedbackTimer) clearTimeout(quickNoteFeedbackTimer);
+        quickNoteFeedbackTimer = setTimeout(() => {
+          quickNoteSaveBtn.textContent = en ? 'Save' : 'Lưu';
+          closeQuickNote();
+        }, 700);
+      }
+
+      document.getElementById('btn-quick-note').addEventListener('click', () => {
+        if (quickNoteOpen) closeQuickNote();
+        else openQuickNote();
+      });
+      quickNoteSaveBtn.addEventListener('click', submitQuickNote);
+      quickNoteInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitQuickNote();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          closeQuickNote();
+        }
+      });
+
+      // Low-battery subtle alert (navigator.getBattery, zero extra RAM)
+      function syncBattery(bat) {
+        if (!bat) return;
+        const pct = Math.round((bat.level || 0) * 100);
+        const low = !bat.charging && pct > 0 && pct <= 20;
+        const wasLow = island.classList.contains('has-low-battery');
+        island.classList.toggle('has-low-battery', low);
+        if (low) {
+          const en = currentState.lang === 'en';
+          batteryPill.textContent = en ? `⚡ ${pct}% · Plug in charger` : `⚡ ${pct}% · Cắm sạc nhé`;
+        }
+        if (wasLow !== low) {
+          lastLayoutKey = '';
+          measureTargets(false);
+        }
+      }
+      if (typeof navigator !== 'undefined' && typeof navigator.getBattery === 'function') {
+        navigator.getBattery().then((bat) => {
+          syncBattery(bat);
+          bat.addEventListener('levelchange', () => syncBattery(bat));
+          bat.addEventListener('chargingchange', () => syncBattery(bat));
+        }).catch(() => {});
+      }
+
+      window.miniClock?.onOpenQuickNote?.(() => openQuickNote());
+
       document.getElementById('btn-restore').addEventListener('click', () => window.miniClock?.restoreMain?.());
       document.getElementById('btn-distraction-back').addEventListener('click', () => window.miniClock?.restoreMain?.());
       document.getElementById('btn-snap').addEventListener('click', () => window.miniClock?.snapCenter?.());
       document.getElementById('btn-dismiss').addEventListener('click', () => window.miniClock?.dismiss?.());
       document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') window.miniClock?.dismiss?.();
+        if (e.key === 'Escape') {
+          if (quickNoteOpen) {
+            closeQuickNote();
+            return;
+          }
+          window.miniClock?.dismiss?.();
+        }
       });
       document.getElementById('btn-prev').addEventListener('click', () => window.miniClock?.musicAction?.('music-prev'));
       document.getElementById('btn-music-toggle').addEventListener('click', () => window.miniClock?.musicAction?.('music-toggle'));
@@ -2217,6 +2418,7 @@
       });
 
       window.__setIslandExpanded = (expanded, instant = false) => {
+        measureTargets(Boolean(instant));
         setExpanded(Boolean(expanded), Boolean(instant));
       };
 

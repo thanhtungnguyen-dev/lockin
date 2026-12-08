@@ -11,8 +11,10 @@ import {
   Globe,
   Hand,
   History,
+  Keyboard,
   Monitor,
   Palette,
+  PictureInPicture2,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -77,7 +79,16 @@ import type {
   StudyProfileId,
 } from '../types';
 
-type SettingsCategory = 'account' | 'background' | 'effects' | 'focus' | 'notifications' | 'data';
+type SettingsCategory =
+  | 'account'
+  | 'background'
+  | 'island'
+  | 'effects'
+  | 'focus'
+  | 'audio'
+  | 'shortcuts'
+  | 'notifications'
+  | 'data';
 
 interface SettingsViewProps {
   state: AppState;
@@ -148,6 +159,11 @@ export const SettingsView = memo(function SettingsView({
   const syncWebInputRef = useRef<HTMLInputElement | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
+  const [shortcutStatus, setShortcutStatus] = useState<{
+    toggleFocus: boolean;
+    toggleIsland: boolean;
+    quickNote: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (!isDesktop || !window.desktop?.getSyncConfig) return;
@@ -462,13 +478,38 @@ export const SettingsView = memo(function SettingsView({
     () => [
       { id: 'account' as const, label: lang === 'en' ? 'Account' : 'Tài khoản', Icon: User },
       { id: 'background' as const, label: lang === 'en' ? 'Background' : 'Nền & Kính', Icon: Palette },
+      { id: 'island' as const, label: 'Dynamic Island', Icon: PictureInPicture2 },
       { id: 'effects' as const, label: lang === 'en' ? 'Effects' : 'Hiệu ứng', Icon: Sparkles },
-      { id: 'focus' as const, label: lang === 'en' ? 'Focus & Audio' : 'Tập trung & Âm thanh', Icon: Timer },
+      { id: 'focus' as const, label: lang === 'en' ? 'Focus & AI' : 'Tập trung & AI', Icon: Timer },
+      { id: 'audio' as const, label: lang === 'en' ? 'Audio' : 'Âm thanh', Icon: Volume2 },
+      { id: 'shortcuts' as const, label: lang === 'en' ? 'Shortcuts' : 'Phím tắt', Icon: Keyboard },
       { id: 'notifications' as const, label: lang === 'en' ? 'Notifications' : 'Thông báo & Giờ', Icon: Bell },
       { id: 'data' as const, label: lang === 'en' ? 'Data' : 'Dữ liệu', Icon: Database },
     ],
     [lang]
   );
+
+  const globalShortcutCfg = settings.globalShortcuts ?? {
+    enabled: true,
+    toggleFocus: 'CommandOrControl+Alt+P',
+    toggleIsland: 'CommandOrControl+Alt+I',
+    quickNote: 'CommandOrControl+Alt+N',
+  };
+
+  const updateGlobalHotkeyCfg = async (
+    patch: Partial<{ enabled: boolean; toggleFocus: string; toggleIsland: string; quickNote: string }>
+  ) => {
+    const next = { ...globalShortcutCfg, ...patch };
+    onUpdateSettings({ globalShortcuts: next });
+    if (isDesktop && window.desktop?.updateGlobalShortcuts) {
+      try {
+        const res = await window.desktop.updateGlobalShortcuts(next);
+        setShortcutStatus(res);
+      } catch {
+        // Ignore
+      }
+    }
+  };
 
   const panelMotion = prefersReduced
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.12 } }
@@ -951,68 +992,20 @@ export const SettingsView = memo(function SettingsView({
                 </motion.div>
               )}
 
-              {activeCategory === 'focus' && (
-                <motion.div key="focus" className="settings-panel-group" {...panelMotion}>
+              {activeCategory === 'island' && (
+                <motion.div key="island" className="settings-panel-group" {...panelMotion}>
                   <MiniClockSettings
                     settings={settings}
                     lang={lang}
                     theme={resolvedTheme ?? 'dark'}
                     onUpdateSettings={onUpdateSettings}
                   />
+                </motion.div>
+              )}
 
-                  {isDesktop && (
-                    <section className="settings-card" aria-labelledby="sec-window-guard">
-                      <div className="settings-card-head">
-                        <ShieldCheck size={17} strokeWidth={2} aria-hidden="true" />
-                        <h3 id="sec-window-guard">
-                          {lang === 'en' ? 'Window Distraction Guard' : 'Khóa xao nhãng (App / Web)'}
-                        </h3>
-                      </div>
-                      <div className="settings-row">
-                        <div className="settings-row-info">
-                          <label htmlFor="toggle-window-guard" className="settings-label">
-                            {lang === 'en'
-                              ? 'Warn when switching to distracting apps or sites during Focus'
-                              : 'Cảnh báo khi mở TikTok, Facebook, Game... lúc đang Focus'}
-                          </label>
-                          <p className="settings-hint">
-                            {lang === 'en'
-                              ? 'Works without a webcam — flashes Dynamic Island & Mochi nudge after 6s.'
-                              : 'Hoạt động không cần webcam — chớp Dynamic Island & Mochi nhắc quay lại sau 6 giây.'}
-                          </p>
-                        </div>
-                        <ToggleSwitch
-                          id="toggle-window-guard"
-                          checked={settings.windowGuardEnabled !== false}
-                          label={lang === 'en' ? 'Window Distraction Guard' : 'Khóa xao nhãng'}
-                          onChange={(next) => onUpdateSettings({ windowGuardEnabled: next })}
-                        />
-                      </div>
-                      {settings.windowGuardEnabled !== false && (
-                        <div className="settings-row">
-                          <div className="settings-row-info">
-                            <label htmlFor="input-window-guard-kw" className="settings-label">
-                              {lang === 'en' ? 'Extra blocked keywords' : 'Từ khóa chặn thêm'}
-                            </label>
-                            <p className="settings-hint">
-                              {lang === 'en'
-                                ? 'Comma-separated app or tab titles (e.g. shopee, bilibili)'
-                                : 'Ngăn cách bằng dấu phẩy (ví dụ: shopee, bilibili)'}
-                            </p>
-                          </div>
-                          <input
-                            id="input-window-guard-kw"
-                            type="text"
-                            className="field-input mcp-input"
-                            value={settings.windowGuardKeywords ?? ''}
-                            placeholder="shopee, bilibili"
-                            onChange={(e) => onUpdateSettings({ windowGuardKeywords: e.target.value })}
-                          />
-                        </div>
-                      )}
-                    </section>
-                  )}
-                  {/* 3. Audio & Voice */}
+              {activeCategory === 'audio' && (
+                <motion.div key="audio" className="settings-panel-group" {...panelMotion}>
+                  {/* Audio & Voice */}
                   <section className="settings-card" aria-labelledby="sec-sound">
           <div className="settings-card-head">
             <Volume2 size={17} strokeWidth={2} aria-hidden="true" />
@@ -1179,6 +1172,63 @@ export const SettingsView = memo(function SettingsView({
         </section>
 
         {/* 4. Focus & Local AI Camera */}
+                </motion.div>
+              )}
+
+              {activeCategory === 'focus' && (
+                <motion.div key="focus" className="settings-panel-group" {...panelMotion}>
+                  {isDesktop && (
+                    <section className="settings-card" aria-labelledby="sec-window-guard">
+                      <div className="settings-card-head">
+                        <ShieldCheck size={17} strokeWidth={2} aria-hidden="true" />
+                        <h3 id="sec-window-guard">
+                          {lang === 'en' ? 'Window Distraction Guard' : 'Khóa xao nhãng (App / Web)'}
+                        </h3>
+                      </div>
+                      <div className="settings-row">
+                        <div className="settings-row-info">
+                          <label htmlFor="toggle-window-guard" className="settings-label">
+                            {lang === 'en'
+                              ? 'Warn when switching to distracting apps or sites during Focus'
+                              : 'Cảnh báo khi mở TikTok, Facebook, Game... lúc đang Focus'}
+                          </label>
+                          <p className="settings-hint">
+                            {lang === 'en'
+                              ? 'Works without a webcam — flashes Dynamic Island & Mochi nudge after 6s.'
+                              : 'Hoạt động không cần webcam — chớp Dynamic Island & Mochi nhắc quay lại sau 6 giây.'}
+                          </p>
+                        </div>
+                        <ToggleSwitch
+                          id="toggle-window-guard"
+                          checked={settings.windowGuardEnabled !== false}
+                          label={lang === 'en' ? 'Window Distraction Guard' : 'Khóa xao nhãng'}
+                          onChange={(next) => onUpdateSettings({ windowGuardEnabled: next })}
+                        />
+                      </div>
+                      {settings.windowGuardEnabled !== false && (
+                        <div className="settings-row">
+                          <div className="settings-row-info">
+                            <label htmlFor="input-window-guard-kw" className="settings-label">
+                              {lang === 'en' ? 'Extra blocked keywords' : 'Từ khóa chặn thêm'}
+                            </label>
+                            <p className="settings-hint">
+                              {lang === 'en'
+                                ? 'Comma-separated app or tab titles (e.g. shopee, bilibili)'
+                                : 'Ngăn cách bằng dấu phẩy (ví dụ: shopee, bilibili)'}
+                            </p>
+                          </div>
+                          <input
+                            id="input-window-guard-kw"
+                            type="text"
+                            className="field-input mcp-input"
+                            value={settings.windowGuardKeywords ?? ''}
+                            placeholder="shopee, bilibili"
+                            onChange={(e) => onUpdateSettings({ windowGuardKeywords: e.target.value })}
+                          />
+                        </div>
+                      )}
+                    </section>
+                  )}
         <section className="settings-card" aria-labelledby="sec-focus">
           <div className="settings-card-head">
             <Timer size={17} strokeWidth={2} aria-hidden="true" />
@@ -1590,7 +1640,14 @@ export const SettingsView = memo(function SettingsView({
                       <label htmlFor="toggle-gestures" className="settings-label">
                         {s.settings.gestureLabel}
                       </label>
-                      <p className="settings-hint">{s.settings.gestureDesc}</p>
+                      <p className="settings-hint">
+                        {s.settings.gestureDesc}{' '}
+                        <strong>
+                          {lang === 'en'
+                            ? '(Optional · Keep OFF to save ~150 MB RAM)'
+                            : '(Tùy chọn nâng cao · Tắt để tiết kiệm ~150 MB RAM)'}
+                        </strong>
+                      </p>
                       <GestureRuleList language={lang} />
                     </div>
                     <ToggleSwitch
@@ -1658,7 +1715,138 @@ export const SettingsView = memo(function SettingsView({
               onChange={(next) => onUpdateSettings({ focusFullscreen: next })}
             />
           </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="toggle-breathing-pulse" className="settings-label">
+                {lang === 'en' ? '4-4-4 Break Breathing Guide' : 'Nhịp thở phục hồi 4-4-4 khi nghỉ'}
+              </label>
+              <p className="settings-hint">
+                {lang === 'en'
+                  ? 'Shows a gentle inhale/hold/exhale ring during the first 2 minutes of a Focus break (0 MB extra RAM).'
+                  : 'Hiện vòng nhịp hít-giữ-thở dịu nhẹ trong 2 phút đầu giờ nghỉ (tốn 0 MB RAM).'}
+              </p>
+            </div>
+            <ToggleSwitch
+              id="toggle-breathing-pulse"
+              checked={settings.breathingPulseEnabled !== false}
+              label={lang === 'en' ? '4-4-4 Break Breathing Guide' : 'Nhịp thở phục hồi 4-4-4 khi nghỉ'}
+              onChange={(next) => onUpdateSettings({ breathingPulseEnabled: next })}
+            />
+          </div>
         </section>
+                </motion.div>
+              )}
+
+              {activeCategory === 'shortcuts' && (
+                <motion.div key="shortcuts" className="settings-panel-group" {...panelMotion}>
+                  <section className="settings-card" aria-labelledby="sec-shortcuts-global">
+                    <div className="settings-card-head">
+                      <Keyboard size={17} strokeWidth={2} aria-hidden="true" />
+                      <h3 id="sec-shortcuts-global">
+                        {lang === 'en' ? 'Global Windows Hotkeys' : 'Phím tắt toàn Windows (Raycast style)'}
+                      </h3>
+                    </div>
+
+                    <div className="settings-row">
+                      <div className="settings-row-info">
+                        <label htmlFor="toggle-global-shortcuts" className="settings-label">
+                          {lang === 'en' ? 'Enable system-wide hotkeys' : 'Bật phím tắt toàn hệ thống'}
+                        </label>
+                        <p className="settings-hint">
+                          {lang === 'en'
+                            ? 'Works even while LockIn is minimized behind Chrome, PDFs, or VS Code.'
+                            : 'Hoạt động ngay cả khi LockIn đang thu nhỏ phía sau Chrome, PDF hoặc VS Code.'}
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        id="toggle-global-shortcuts"
+                        checked={globalShortcutCfg.enabled}
+                        label={lang === 'en' ? 'Enable system-wide hotkeys' : 'Bật phím tắt toàn hệ thống'}
+                        onChange={(next) => void updateGlobalHotkeyCfg({ enabled: next })}
+                      />
+                    </div>
+
+                    <div className={`settings-row${!globalShortcutCfg.enabled ? ' is-disabled' : ''}`}>
+                      <div className="settings-row-info">
+                        <label htmlFor="hk-toggle-focus" className="settings-label">
+                          {lang === 'en' ? 'Pause / Resume Focus' : 'Tạm dừng / Tiếp tục Focus'}
+                        </label>
+                        <p className="settings-hint">
+                          {shortcutStatus && !shortcutStatus.toggleFocus && globalShortcutCfg.enabled
+                            ? lang === 'en'
+                              ? 'Conflict detected — try another combo'
+                              : 'Trùng phím với app khác — hãy đổi tổ hợp'
+                            : 'Electron accelerator (e.g. CommandOrControl+Alt+P)'}
+                        </p>
+                      </div>
+                      <input
+                        id="hk-toggle-focus"
+                        type="text"
+                        className="field-input mcp-input"
+                        disabled={!globalShortcutCfg.enabled}
+                        value={globalShortcutCfg.toggleFocus}
+                        onChange={(e) => void updateGlobalHotkeyCfg({ toggleFocus: e.target.value })}
+                      />
+                    </div>
+
+                    <div className={`settings-row${!globalShortcutCfg.enabled ? ' is-disabled' : ''}`}>
+                      <div className="settings-row-info">
+                        <label htmlFor="hk-toggle-island" className="settings-label">
+                          {lang === 'en' ? 'Show / Hide Dynamic Island' : 'Hiện / Ẩn Dynamic Island'}
+                        </label>
+                      </div>
+                      <input
+                        id="hk-toggle-island"
+                        type="text"
+                        className="field-input mcp-input"
+                        disabled={!globalShortcutCfg.enabled}
+                        value={globalShortcutCfg.toggleIsland}
+                        onChange={(e) => void updateGlobalHotkeyCfg({ toggleIsland: e.target.value })}
+                      />
+                    </div>
+
+                    <div className={`settings-row${!globalShortcutCfg.enabled ? ' is-disabled' : ''}`}>
+                      <div className="settings-row-info">
+                        <label htmlFor="hk-quick-note" className="settings-label">
+                          {lang === 'en' ? 'Dynamic Island Quick Note' : 'Ghi chú nhanh trên Dynamic Island'}
+                        </label>
+                      </div>
+                      <input
+                        id="hk-quick-note"
+                        type="text"
+                        className="field-input mcp-input"
+                        disabled={!globalShortcutCfg.enabled}
+                        value={globalShortcutCfg.quickNote}
+                        onChange={(e) => void updateGlobalHotkeyCfg({ quickNote: e.target.value })}
+                      />
+                    </div>
+                  </section>
+
+                  <section className="settings-card" aria-labelledby="sec-shortcuts-app">
+                    <div className="settings-card-head">
+                      <Zap size={17} strokeWidth={2} aria-hidden="true" />
+                      <h3 id="sec-shortcuts-app">
+                        {lang === 'en' ? 'In-App Keyboard Shortcuts' : 'Phím tắt trong ứng dụng'}
+                      </h3>
+                    </div>
+                    <div className="settings-row">
+                      <span className="settings-label">{lang === 'en' ? 'Command Palette' : 'Bảng lệnh nhanh'}</span>
+                      <kbd className="focus-kbd">Ctrl + K</kbd>
+                    </div>
+                    <div className="settings-row">
+                      <span className="settings-label">{lang === 'en' ? 'Focus Room / Exit Fullscreen' : 'Phòng Focus / Thoát toàn màn hình'}</span>
+                      <kbd className="focus-kbd">Ctrl+Shift+F / Esc</kbd>
+                    </div>
+                    <div className="settings-row">
+                      <span className="settings-label">{lang === 'en' ? 'Flip Active Recall Flashcard' : 'Lật thẻ nhớ Active Recall'}</span>
+                      <kbd className="focus-kbd">Space</kbd>
+                    </div>
+                    <div className="settings-row">
+                      <span className="settings-label">{lang === 'en' ? 'Quick Add Plan Card' : 'Thêm nhanh thẻ Plan'}</span>
+                      <kbd className="focus-kbd">Ctrl + Shift + N</kbd>
+                    </div>
+                  </section>
                 </motion.div>
               )}
 

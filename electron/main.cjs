@@ -21,6 +21,7 @@ const path = require('node:path');
 app.setAppUserModelId(app.isPackaged ? 'com.ntung.ontap' : 'com.ntung.ontap.dev');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=512');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -360,6 +361,7 @@ function sanitizeMiniClockIsland(raw) {
     transparency: clamp01(i.transparency, 0.82),
     bgPreset,
     bgTransparent: i.bgTransparent !== false,
+    hideInScreenshots: Boolean(i.hideInScreenshots),
     showCompactLyrics: i.showCompactLyrics !== false,
     showWaveform: i.showWaveform !== false,
     hoverExpand: i.hoverExpand !== false,
@@ -477,11 +479,25 @@ function ensureMiniClockWindow() {
   });
 
   try {
-    miniClockWindow.setAlwaysOnTop(true, 'floating');
+    miniClockWindow.setAlwaysOnTop(true, 'screen-saver', 1);
     miniClockWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    miniClockWindow.setContentProtection(Boolean(miniClockState.island?.hideInScreenshots));
   } catch {
-    // Ignore on platforms/compositors that restrict floating level
+    // Ignore on platforms/compositors that restrict screen-saver / content protection
   }
+
+  miniClockWindow.on('blur', () => {
+    setTimeout(() => {
+      if (!miniClockWindow || miniClockWindow.isDestroyed() || !miniClockWindow.isVisible()) return;
+      const mainHidden = !mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized() || !mainWindow.isVisible();
+      if (!mainHidden) return;
+      try {
+        miniClockWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+      } catch {
+        // Ignore
+      }
+    }, 120);
+  });
 
   miniClockWindow.on('moved', () => {
     if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
@@ -513,11 +529,17 @@ function ensureMiniClockWindow() {
 function showMiniClock() {
   const win = ensureMiniClockWindow();
   sendMiniClockState();
+  try {
+    win.webContents.setBackgroundThrottling(false);
+    win.setContentProtection(Boolean(miniClockState.island?.hideInScreenshots));
+  } catch {
+    // Ignore
+  }
   if (!win.isVisible()) {
     win.showInactive();
   }
   try {
-    win.setAlwaysOnTop(true, 'floating');
+    win.setAlwaysOnTop(true, 'screen-saver', 1);
   } catch {
     // Ignore
   }
@@ -525,6 +547,11 @@ function showMiniClock() {
 
 function hideMiniClock() {
   if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+  try {
+    miniClockWindow.webContents.setBackgroundThrottling(true);
+  } catch {
+    // Ignore
+  }
   if (miniClockWindow.isVisible()) {
     miniClockWindow.hide();
   }
@@ -690,13 +717,13 @@ async function createWindow() {
     hideMiniClock();
   });
   mainWindow.on('show', () => {
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized() && mainWindow.isVisible()) {
       miniClockDismissed = false;
       hideMiniClock();
     }
   });
   mainWindow.on('focus', () => {
-    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized()) {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized() && mainWindow.isVisible()) {
       miniClockDismissed = false;
       hideMiniClock();
     }
@@ -1452,6 +1479,13 @@ app.whenReady().then(async () => {
       sendMiniClockBg();
     }
     miniClockState = sanitizeMiniClockPayload(payload);
+    if (miniClockWindow && !miniClockWindow.isDestroyed()) {
+      try {
+        miniClockWindow.setContentProtection(Boolean(miniClockState.island?.hideInScreenshots));
+      } catch {
+        // Ignore
+      }
+    }
     if (!wasActive && miniClockState.active) {
       miniClockDismissed = false;
     }
@@ -1532,6 +1566,29 @@ app.whenReady().then(async () => {
 
   ipcMain.on('mini-clock-set-expanded', () => {
     // Fixed transparent 600x216 stage keeps MacBook v5 Liquid Spring morphs buttery smooth without OS resize jitter
+  });
+
+  ipcMain.on('mini-clock-focus-window', () => {
+    if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+    try {
+      miniClockWindow.setIgnoreMouseEvents(false);
+      if (!miniClockWindow.isVisible()) {
+        miniClockWindow.show();
+      }
+      miniClockWindow.focus();
+      miniClockWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+    } catch {
+      // Ignore
+    }
+  });
+
+  ipcMain.on('mini-clock-quick-note', (_event, rawText) => {
+    const clean =
+      typeof rawText === 'string' ? rawText.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120) : '';
+    if (!clean) return;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('mini-clock-quick-note-text', clean);
+    }
   });
 
   // Lightweight persistent Windows foreground window watcher (only runs during active Focus)
@@ -1793,6 +1850,82 @@ app.whenReady().then(async () => {
     }
   });
 
+  const DEFAULT_GLOBAL_SHORTCUTS = {
+    enabled: true,
+    toggleFocus: 'CommandOrControl+Alt+P',
+    toggleIsland: 'CommandOrControl+Alt+I',
+    quickNote: 'CommandOrControl+Alt+N',
+  };
+  let registeredCustomAccelerators = [];
+
+  function isValidAccelerator(acc) {
+    return typeof acc === 'string' && acc.trim().length >= 3 && acc.trim().length <= 48 && /^[A-Za-z0-9+_-]+$/.test(acc.trim());
+  }
+
+  function registerGlobalShortcuts(rawCfg) {
+    for (const acc of registeredCustomAccelerators) {
+      try {
+        globalShortcut.unregister(acc);
+      } catch {
+        // Ignore
+      }
+    }
+    registeredCustomAccelerators = [];
+
+    const cfg = rawCfg && typeof rawCfg === 'object' ? rawCfg : DEFAULT_GLOBAL_SHORTCUTS;
+    if (cfg.enabled === false) {
+      return { toggleFocus: false, toggleIsland: false, quickNote: false };
+    }
+
+    const status = { toggleFocus: false, toggleIsland: false, quickNote: false };
+    const registerOne = (acc, handler) => {
+      if (!isValidAccelerator(acc)) return false;
+      const clean = acc.trim();
+      try {
+        const ok = globalShortcut.register(clean, handler);
+        if (ok) registeredCustomAccelerators.push(clean);
+        return Boolean(ok);
+      } catch {
+        return false;
+      }
+    };
+
+    status.toggleFocus = registerOne(cfg.toggleFocus || DEFAULT_GLOBAL_SHORTCUTS.toggleFocus, () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('mini-clock-action', 'toggle-pause');
+      }
+    });
+
+    status.toggleIsland = registerOne(cfg.toggleIsland || DEFAULT_GLOBAL_SHORTCUTS.toggleIsland, () => {
+      if (miniClockWindow && !miniClockWindow.isDestroyed() && miniClockWindow.isVisible()) {
+        miniClockDismissed = true;
+        hideMiniClock();
+      } else {
+        miniClockDismissed = false;
+        showMiniClock();
+      }
+    });
+
+    status.quickNote = registerOne(cfg.quickNote || DEFAULT_GLOBAL_SHORTCUTS.quickNote, () => {
+      miniClockDismissed = false;
+      showMiniClock();
+      if (miniClockWindow && !miniClockWindow.isDestroyed()) {
+        try {
+          miniClockWindow.setIgnoreMouseEvents(false);
+          miniClockWindow.focus();
+          miniClockWindow.setAlwaysOnTop(true, 'screen-saver', 1);
+          miniClockWindow.webContents.send('mini-clock-open-quick-note');
+        } catch {
+          // Ignore
+        }
+      }
+    });
+
+    return status;
+  }
+
+  ipcMain.handle('update-global-shortcuts', (_event, cfg) => registerGlobalShortcuts(cfg));
+
   try {
     globalShortcut.register('CommandOrControl+Shift+F', () => {
       showAndNavigate('focus');
@@ -1803,6 +1936,7 @@ app.whenReady().then(async () => {
         mainWindow.webContents.send('global-action', 'quick-add');
       }
     });
+    registerGlobalShortcuts(DEFAULT_GLOBAL_SHORTCUTS);
   } catch {
     // Ignore global shortcut conflicts with other apps
   }

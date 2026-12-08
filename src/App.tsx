@@ -1440,6 +1440,7 @@ export function App() {
         bgPreset: miniPrefs.bgPreset,
         ...(islandBgChanged ? { bgImage: islandBg } : {}),
         bgTransparent: miniPrefs.bgTransparent,
+        hideInScreenshots: miniPrefs.hideInScreenshots,
         showCompactLyrics: miniPrefs.showCompactLyrics,
         showWaveform: miniPrefs.showWaveform,
         hoverExpand: miniPrefs.hoverExpand,
@@ -1473,6 +1474,35 @@ export function App() {
       }
     });
   }, []);
+
+  useEffect(() => {
+    const onQuickNote = window.desktop?.onMiniClockQuickNote;
+    if (!onQuickNote) return;
+    return onQuickNote((text) => {
+      const clean = text.trim();
+      if (!clean) return;
+      dispatch({
+        type: 'PLAN_ADD',
+        title: clean,
+        tag: 'Quick Note',
+        priority: 'high',
+        status: 'ready',
+        today: todayKey,
+      });
+    });
+  }, [todayKey]);
+
+  useEffect(() => {
+    const updateShortcuts = window.desktop?.updateGlobalShortcuts;
+    if (!updateShortcuts) return;
+    const cfg = state.settings.globalShortcuts ?? {
+      enabled: true,
+      toggleFocus: 'CommandOrControl+Alt+P',
+      toggleIsland: 'CommandOrControl+Alt+I',
+      quickNote: 'CommandOrControl+Alt+N',
+    };
+    void updateShortcuts(cfg).catch(() => {});
+  }, [state.settings.globalShortcuts]);
 
   // Morning & evening notification scheduler
   useEffect(() => {
@@ -2746,7 +2776,7 @@ export function App() {
         resolvedTheme={resolvedTheme}
         allowVideo={perfCaps.allowVideoBackground}
       />
-      {Boolean(state.settings.youtubeUrl?.trim()) && state.settings.musicVfxMode !== 'off' && !exam && (
+      {pageVisible && Boolean(state.settings.youtubeUrl?.trim()) && state.settings.musicVfxMode !== 'off' && !exam && (
         <Suspense fallback={null}>
           <MusicReactiveBg
             active={Boolean(state.settings.youtubeUrl?.trim())}

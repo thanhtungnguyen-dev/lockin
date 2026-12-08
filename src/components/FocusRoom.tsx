@@ -47,7 +47,7 @@ import {
 import { AmbientStudio } from './AmbientStudio';
 import { ExamToggle } from './ExamToggle';
 import { GlassSelect, type GlassSelectItem } from './GlassSelect';
-import { LeisureFundCard } from './LeisureFund';
+import { LeisurePopoverPill } from './LeisureFund';
 import { FocusPauseControl } from './FocusPet';
 import {
   countTodayCompletedSessions,
@@ -1131,6 +1131,20 @@ function FocusRoomImpl({
         </div>
 
         <div className="focus-room-topbar-actions">
+          <LeisurePopoverPill
+            leisure={state.leisure}
+            now={now}
+            todayKey={todayKey}
+            yesterdayKey={addDays(todayKey, -1)}
+            tz={state.settings.tz}
+            daySec={liveFocusSec}
+            goalMinutes={state.focus.goalMinutes}
+            language={lang}
+            blocked={Boolean(activeSession)}
+            onStart={onStartLeisure}
+            onExtend={onExtendLeisure}
+            onStop={onStopLeisure}
+          />
           {/* The title bar already has the Exam switch; fullscreen hides the title bar. */}
           {immersive && <ExamToggle on={Boolean(state.rewards?.exam)} onToggle={onToggleExam} language={lang} />}
           {immersive && onExitImmersive && (
@@ -1445,6 +1459,25 @@ function FocusRoomImpl({
             </div>
           )}
 
+          {isBreak && isRunning && !state.rewards?.exam && state.settings.breathingPulseEnabled !== false &&
+            now - activeSession.startedAt <= 135_000 && (
+              <div
+                className="focus-breathing-guide"
+                role="status"
+                aria-label={lang === 'en' ? '4-4-4 recovery breathing guide' : 'Nhịp thở phục hồi 4-4-4'}
+              >
+                <span className="focus-breathing-orb" aria-hidden="true" />
+                <span className="focus-breathing-text">
+                  {(() => {
+                    const phaseSec = ((now - activeSession.startedAt) / 1000) % 12;
+                    if (phaseSec < 4) return lang === 'en' ? 'Inhale 4s…' : 'Hít vào 4s…';
+                    if (phaseSec < 8) return lang === 'en' ? 'Hold 4s…' : 'Giữ hơi 4s…';
+                    return lang === 'en' ? 'Exhale 4s…' : 'Thở ra 4s…';
+                  })()}
+                </span>
+              </div>
+            )}
+
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={controlsKey}
@@ -1697,21 +1730,6 @@ function FocusRoomImpl({
             </div>
 
           </div>
-
-          <LeisureFundCard
-            leisure={state.leisure}
-            now={now}
-            todayKey={todayKey}
-            yesterdayKey={addDays(todayKey, -1)}
-            tz={state.settings.tz}
-            daySec={liveFocusSec}
-            goalMinutes={state.focus.goalMinutes}
-            language={lang}
-            blocked={Boolean(activeSession)}
-            onStart={onStartLeisure}
-            onExtend={onExtendLeisure}
-            onStop={onStopLeisure}
-          />
 
           <div className="focus-side-card focus-sound-card">
             <div className="focus-sound-header">

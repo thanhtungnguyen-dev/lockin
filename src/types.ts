@@ -273,6 +273,15 @@ export interface Settings {
   windowGuardEnabled?: boolean;
   /** Optional comma-separated custom blocked keywords for Window Distraction Guard. */
   windowGuardKeywords?: string;
+  /** Serene 4-4-4 breathing guide ring during first 2 minutes of a Focus break. */
+  breathingPulseEnabled?: boolean;
+  /** Desktop global Windows hotkeys (Ctrl+Alt+P/I/N). */
+  globalShortcuts?: {
+    enabled: boolean;
+    toggleFocus: string;
+    toggleIsland: string;
+    quickNote: string;
+  };
 }
 
 export interface FocusSessionQuality {

@@ -48,6 +48,12 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('mini-clock-action', handler);
     return () => ipcRenderer.removeListener('mini-clock-action', handler);
   },
+  onMiniClockQuickNote: (cb) => {
+    const handler = (_event, text) => cb(typeof text === 'string' ? text : '');
+    ipcRenderer.on('mini-clock-quick-note-text', handler);
+    return () => ipcRenderer.removeListener('mini-clock-quick-note-text', handler);
+  },
+  updateGlobalShortcuts: (cfg) => ipcRenderer.invoke('update-global-shortcuts', cfg),
   saveAutoBackup: (dateKey, jsonString) =>
     ipcRenderer.invoke('auto-backup-save', dateKey, jsonString),
   listAutoBackups: () => ipcRenderer.invoke('auto-backup-list'),

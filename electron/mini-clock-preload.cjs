@@ -16,6 +16,11 @@ contextBridge.exposeInMainWorld('miniClock', {
     ipcRenderer.on('mini-clock-bg', handler);
     return () => ipcRenderer.removeListener('mini-clock-bg', handler);
   },
+  onOpenQuickNote: (cb) => {
+    const handler = () => cb();
+    ipcRenderer.on('mini-clock-open-quick-note', handler);
+    return () => ipcRenderer.removeListener('mini-clock-open-quick-note', handler);
+  },
   togglePause: () => ipcRenderer.send('mini-clock-toggle-pause'),
   restoreMain: () => ipcRenderer.send('mini-clock-restore'),
   dismiss: () => ipcRenderer.send('mini-clock-dismiss'),
@@ -25,4 +30,6 @@ contextBridge.exposeInMainWorld('miniClock', {
   setExpanded: (expanded) => ipcRenderer.send('mini-clock-set-expanded', Boolean(expanded)),
   snapCenter: () => ipcRenderer.send('mini-clock-snap-center'),
   musicAction: (action) => ipcRenderer.send('mini-clock-music-action', action),
+  focusWindow: () => ipcRenderer.send('mini-clock-focus-window'),
+  submitQuickNote: (text) => ipcRenderer.send('mini-clock-quick-note', typeof text === 'string' ? text : ''),
 });
