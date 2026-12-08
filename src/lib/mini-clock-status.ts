@@ -28,6 +28,8 @@ export interface MiniClockPrefs {
   bgPreset: IslandBgPresetId;
   /** Optional custom uploaded wallpaper data URL (<= 260 KB). */
   bgImage: string | null;
+  /** Render custom wallpaper/preset as translucent frosted glass letting background shine through. */
+  bgTransparent: boolean;
   /** Show compact synced lyric snippet on the resting pill. */
   showCompactLyrics: boolean;
   /** Show 5-bar music waveform on the resting pill. */
@@ -48,6 +50,7 @@ export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   transparency: 0.82,
   bgPreset: 'none',
   bgImage: null,
+  bgTransparent: true,
   showCompactLyrics: true,
   showWaveform: true,
   hoverExpand: true,
@@ -88,6 +91,7 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
         ? bgPreset
         : 'none',
     bgImage: rawImg,
+    bgTransparent: p?.bgTransparent ?? DEFAULT_MINI_CLOCK_PREFS.bgTransparent,
     showCompactLyrics: p?.showCompactLyrics ?? DEFAULT_MINI_CLOCK_PREFS.showCompactLyrics,
     showWaveform: p?.showWaveform ?? DEFAULT_MINI_CLOCK_PREFS.showWaveform,
     hoverExpand: p?.hoverExpand ?? DEFAULT_MINI_CLOCK_PREFS.hoverExpand,

@@ -34,12 +34,138 @@ export interface YouTubeMessageUpdate {
   author?: string;
 }
 
+export interface PlaybackTelemetrySnapshot {
+  videoId: string;
+  playing: boolean;
+  currentTime: number;
+  duration: number;
+  updatedAtMs: number;
+  hasTelemetry: boolean;
+}
+
 const YOUTUBE_EMBED_ORIGINS = new Set([
   'https://www.youtube.com',
   'https://youtube.com',
+  'https://music.youtube.com',
   'https://www.youtube-nocookie.com',
   'https://youtube-nocookie.com',
 ]);
+
+// Track iframe windows that have completed YouTube postMessage handshake so retries stop immediately.
+const activeYouTubeWindows = new WeakSet<Window>();
+const handshakeTimers = new WeakMap<HTMLIFrameElement, number[]>();
+
+let telemetrySnapshot: PlaybackTelemetrySnapshot = {
+  videoId: '',
+  playing: false,
+  currentTime: 0,
+  duration: 0,
+  updatedAtMs: 0,
+  hasTelemetry: false,
+};
+
+/**
+ * Pure wall-clock playback time extrapolation: keeps lyrics advancing smoothly
+ * between iframe telemetry ticks (or if YouTube postMessage infoDelivery pauses/throttles).
+ */
+export function extrapolatePlaybackTime(
+  anchorTimeSec: number,
+  anchorWallMs: number,
+  nowWallMs: number,
+  playing: boolean,
+  durationSec?: number
+): number {
+  const safeAnchor = Number.isFinite(anchorTimeSec) && anchorTimeSec >= 0 ? anchorTimeSec : 0;
+  if (!playing) return safeAnchor;
+  if (!Number.isFinite(anchorWallMs) || anchorWallMs <= 0 || !Number.isFinite(nowWallMs)) {
+    return safeAnchor;
+  }
+  const elapsedSec = Math.max(0, (nowWallMs - anchorWallMs) / 1000);
+  const raw = safeAnchor + elapsedSec;
+  if (typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 5 && raw > durationSec) {
+    return raw % durationSec;
+  }
+  return raw;
+}
+
+export function getPlaybackTelemetrySnapshot(): PlaybackTelemetrySnapshot {
+  return { ...telemetrySnapshot };
+}
+
+export function resetPlaybackTelemetry(videoId = '', playing = false, nowMs = Date.now()): void {
+  telemetrySnapshot = {
+    videoId: videoId.trim(),
+    playing,
+    currentTime: 0,
+    duration: 0,
+    updatedAtMs: nowMs,
+    hasTelemetry: false,
+  };
+}
+
+export function syncPlaybackTelemetryState(
+  playing: boolean,
+  videoId?: string,
+  nowMs = Date.now()
+): void {
+  const nextId = typeof videoId === 'string' ? videoId.trim() : telemetrySnapshot.videoId;
+  if (nextId && telemetrySnapshot.videoId && nextId !== telemetrySnapshot.videoId) {
+    resetPlaybackTelemetry(nextId, playing, nowMs);
+    return;
+  }
+  const current = extrapolatePlaybackTime(
+    telemetrySnapshot.currentTime,
+    telemetrySnapshot.updatedAtMs,
+    nowMs,
+    telemetrySnapshot.playing,
+    telemetrySnapshot.duration || undefined
+  );
+  telemetrySnapshot = {
+    ...telemetrySnapshot,
+    videoId: nextId || telemetrySnapshot.videoId,
+    playing,
+    currentTime: current,
+    updatedAtMs: nowMs,
+  };
+}
+
+function recordTelemetryUpdate(update: YouTubeMessageUpdate, nowMs = Date.now()): void {
+  const currentExtrapolated = extrapolatePlaybackTime(
+    telemetrySnapshot.currentTime,
+    telemetrySnapshot.updatedAtMs,
+    nowMs,
+    telemetrySnapshot.playing,
+    telemetrySnapshot.duration || undefined
+  );
+
+  const nextVideoId = update.videoId || telemetrySnapshot.videoId;
+  const switchedTrack = Boolean(update.videoId && telemetrySnapshot.videoId && update.videoId !== telemetrySnapshot.videoId);
+  const nextPlaying =
+    typeof update.playerState === 'number'
+      ? update.playerState === 1
+      : telemetrySnapshot.playing;
+  const nextTime =
+    typeof update.currentTime === 'number'
+      ? update.currentTime
+      : switchedTrack
+        ? 0
+        : currentExtrapolated;
+  const nextDuration =
+    typeof update.duration === 'number' && update.duration > 0
+      ? update.duration
+      : switchedTrack
+        ? 0
+        : telemetrySnapshot.duration;
+
+  telemetrySnapshot = {
+    videoId: nextVideoId,
+    playing: nextPlaying,
+    currentTime: nextTime,
+    duration: nextDuration,
+    updatedAtMs: nowMs,
+    hasTelemetry: true,
+  };
+}
 
 export function sendYouTubeCommand(
   iframe: HTMLIFrameElement | null,
@@ -54,18 +180,48 @@ export function sendYouTubeCommand(
   }
 }
 
-export function subscribeYouTubeIframe(iframe: HTMLIFrameElement | null): void {
-  const win = iframe?.contentWindow;
-  if (!win) return;
+function postYouTubeHandshake(win: Window): void {
   try {
     win.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+    win.postMessage(
+      JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onReady'] }),
+      '*'
+    );
     win.postMessage(
       JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }),
       '*'
     );
   } catch {
-    // Ignore
+    // Ignore cross-origin postMessage errors if iframe is unloading
   }
+}
+
+export function subscribeYouTubeIframe(iframe: HTMLIFrameElement | null): void {
+  if (!iframe) return;
+  const win = iframe.contentWindow;
+  if (!win) return;
+
+  const prevTimers = handshakeTimers.get(iframe);
+  if (prevTimers && typeof window !== 'undefined') {
+    for (const id of prevTimers) window.clearTimeout(id);
+  }
+
+  postYouTubeHandshake(win);
+
+  if (typeof window === 'undefined') return;
+  // Retry handshake briefly until YouTube widget JS boots and replies with infoDelivery/onReady.
+  const delays = [350, 900, 1800, 3500];
+  const timers: number[] = [];
+  for (const delay of delays) {
+    const id = window.setTimeout(() => {
+      if (!iframe.isConnected) return;
+      const curWin = iframe.contentWindow;
+      if (!curWin || activeYouTubeWindows.has(curWin)) return;
+      postYouTubeHandshake(curWin);
+    }, delay);
+    timers.push(id);
+  }
+  handshakeTimers.set(iframe, timers);
 }
 
 export function parseYouTubeMessage(event: MessageEvent): YouTubeMessageUpdate | null {
@@ -82,8 +238,22 @@ export function parseYouTubeMessage(event: MessageEvent): YouTubeMessageUpdate |
   if (!payload || typeof payload !== 'object') return null;
   const msg = payload as Record<string, unknown>;
 
+  if (event.source && typeof event.source === 'object') {
+    try {
+      activeYouTubeWindows.add(event.source as Window);
+    } catch {
+      // Ignore non-Window MessageEventSource (e.g. unit test mocks)
+    }
+  }
+
+  if (msg.event === 'onReady') {
+    return null;
+  }
+
   if (msg.event === 'onStateChange' && typeof msg.info === 'number') {
-    return { playerState: msg.info };
+    const update: YouTubeMessageUpdate = { playerState: msg.info };
+    recordTelemetryUpdate(update);
+    return update;
   }
 
   if (msg.event !== 'infoDelivery' && msg.event !== 'initialDelivery') return null;
@@ -124,6 +294,7 @@ export function parseYouTubeMessage(event: MessageEvent): YouTubeMessageUpdate |
     return null;
   }
 
+  recordTelemetryUpdate(update);
   return update;
 }
 
@@ -186,6 +357,7 @@ export function parseSpotifyMessage(event: MessageEvent): YouTubeMessageUpdate |
   if (typeof rec.duration === 'number' && Number.isFinite(rec.duration)) {
     update.duration = Math.max(0, rec.duration / 1000);
   }
+  recordTelemetryUpdate(update);
   return update;
 }
 

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import {
+  CACHE_KEY,
+  buildLyricsSearchCandidates,
+  clearLyricsSessionCache,
+  fetchLyricsForTrack,
+  filterCaptionLines,
   getActiveLyricLine,
+  isGenericMusicChannel,
   pacePlainLyrics,
   parseLrc,
   parseYouTubeTitle,
@@ -10,15 +16,16 @@ import {
   parseSpotify,
   spotifyEmbedUrl,
 } from '../src/lib/youtube.ts';
+import { extrapolatePlaybackTime } from '../src/lib/youtube-bridge.ts';
 
 let passed = 0;
-function test(name, fn) {
-  fn();
+async function test(name, fn) {
+  await fn();
   passed += 1;
   console.log(`✓ ${name}`);
 }
 
-test('lyrics: parseYouTubeTitle strips MV/Lyrics noise and splits Artist - Track', () => {
+await test('lyrics: parseYouTubeTitle strips MV/Lyrics noise and splits Artist - Track', () => {
   const r1 = parseYouTubeTitle('Ikimonogakari - Blue Bird [Official Music Video] (4K) #anime');
   assert.equal(r1.artist, 'Ikimonogakari');
   assert.equal(r1.track, 'Blue Bird');
@@ -36,7 +43,148 @@ test('lyrics: parseYouTubeTitle strips MV/Lyrics noise and splits Artist - Track
   assert.equal(r4.track, 'Midnight Rain');
 });
 
-test('lyrics: parseLrc parses timestamps, multi-tag chorus lines, and skips metadata', () => {
+await test('lyrics: compound Vietnamese cover title strips emoji/(Cover), ignores generic channel, and builds clean candidates', () => {
+  const rawTitle = 'rồi mùa yêu thương dần đang đến ☃️ Sao Mình Chưa Nắm Tay Nhau - Yan Nguyễn (Cover)';
+  const channel = 'Sam Music';
+
+  assert.equal(isGenericMusicChannel('Sam Music'), true);
+  assert.equal(isGenericMusicChannel('Lofi Girl Radio'), true);
+  assert.equal(isGenericMusicChannel('Taylor Swift - Topic'), false);
+  assert.equal(isGenericMusicChannel('Yan Nguyễn'), false);
+
+  const parsed = parseYouTubeTitle(rawTitle, channel);
+  assert.equal(parsed.track, 'Sao Mình Chưa Nắm Tay Nhau');
+  assert.equal(parsed.artist, 'Yan Nguyễn');
+
+  const candidates = buildLyricsSearchCandidates(rawTitle, channel);
+  assert.ok(candidates.length >= 3, 'should produce multiple prioritized candidates');
+  assert.deepEqual(candidates[0], {
+    track: 'Sao Mình Chưa Nắm Tay Nhau',
+    artist: 'Yan Nguyễn',
+  });
+  assert.ok(
+    candidates.some((c) => c.q === 'Sao Mình Chưa Nắm Tay Nhau Yan Nguyễn'),
+    'should include combined fuzzy query'
+  );
+  assert.ok(
+    candidates.some((c) => c.q === 'Sao Mình Chưa Nắm Tay Nhau'),
+    'should include clean track-only fuzzy query'
+  );
+  assert.ok(
+    candidates.some((c) => c.q === 'rồi mùa yêu thương dần đang đến'),
+    'should include secondary compound segment as fallback query'
+  );
+  assert.ok(
+    candidates.every(
+      (c) =>
+        !(c.artist || '').toLowerCase().includes('sam music') &&
+        !(c.q || '').toLowerCase().includes('sam music')
+    ),
+    'must never force generic aggregator channel "Sam Music" as artist or query'
+  );
+});
+
+await test('lyrics: filterCaptionLines rejects sound-effect-only captions and keeps real timed lines', () => {
+  const noiseOnly = filterCaptionLines([
+    { timeSec: 1.0, text: '[Music]' },
+    { timeSec: 5.5, text: '[Âm nhạc]' },
+    { timeSec: 12.0, text: '[Applause]' },
+    { timeSec: 18.0, text: '♪ ♫' },
+    { timeSec: 25.0, text: '(music)' },
+  ]);
+  assert.equal(noiseOnly.length, 0);
+
+  const mixed = filterCaptionLines([
+    { timeSec: 1.0, text: '[Âm nhạc]' },
+    { timeSec: 12.4, text: '♪ Rồi mùa yêu thương dần đang đến ♪' },
+    { timeSec: 17.8, text: 'Sao mình chưa nắm tay nhau' },
+    { timeSec: 23.2, text: 'Ngoài trời đông &amp; gió lạnh' },
+    { timeSec: 29.0, text: '[Music]' },
+  ]);
+  assert.equal(mixed.length, 3);
+  assert.equal(mixed[0].text, 'Rồi mùa yêu thương dần đang đến');
+  assert.equal(mixed[1].text, 'Sao mình chưa nắm tay nhau');
+  assert.equal(mixed[2].text, 'Ngoài trời đông & gió lạnh');
+});
+
+await test('lyrics: fetchLyricsForTrack uses YouTube captions when real lyrics exist, rejects noise-only captions, and never caches instrumental in localStorage', async () => {
+  const origWindow = globalThis.window;
+  const origFetch = globalThis.fetch;
+  const origStorage = globalThis.localStorage;
+
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => {
+      store.set(k, String(v));
+    },
+    removeItem: (k) => {
+      store.delete(k);
+    },
+  };
+  globalThis.fetch = async () => ({
+    ok: false,
+    json: async () => [],
+  });
+
+  try {
+    clearLyricsSessionCache();
+
+    // Case 1: Noise-only captions ([Music], [Âm nhạc]) -> instrumental & NOT persisted to localStorage
+    globalThis.window = {
+      desktop: {
+        fetchLyrics: async () => [],
+        fetchYoutubeCaptions: async () => ({
+          lang: 'vi',
+          isAuto: true,
+          lines: [
+            { timeSec: 2, text: '[Music]' },
+            { timeSec: 10, text: '[Âm nhạc]' },
+            { timeSec: 20, text: '[Applause]' },
+          ],
+        }),
+      },
+    };
+    const inst = await fetchLyricsForTrack('abc12345678', 'Midnight Piano Nocturne', 'Calm Studio');
+    assert.equal(inst.mode, 'instrumental');
+    assert.equal(inst.lines.length, 0);
+    assert.equal(inst.source, 'fallback');
+    assert.equal(store.get(CACHE_KEY), undefined, 'must NOT persist instrumental miss to localStorage');
+
+    // Case 2: Real timed YouTube captions -> synced lyrics & persisted under v2 cache key
+    globalThis.window = {
+      desktop: {
+        fetchLyrics: async () => [],
+        fetchYoutubeCaptions: async () => ({
+          lang: 'vi',
+          isAuto: false,
+          lines: [
+            { timeSec: 0.5, text: '[Âm nhạc]' },
+            { timeSec: 10.2, text: 'Rồi mùa yêu thương dần đang đến' },
+            { timeSec: 15.6, text: 'Sao mình chưa nắm tay nhau' },
+            { timeSec: 21.0, text: 'Để mùa đông không còn lạnh giá' },
+          ],
+        }),
+      },
+    };
+    const synced = await fetchLyricsForTrack('xyz98765432', 'Indie Acoustic Cover - Unknown Singer', 'Sam Music');
+    assert.equal(synced.mode, 'synced');
+    assert.equal(synced.source, 'youtube-captions');
+    assert.equal(synced.lines.length, 3);
+    assert.equal(synced.lines[0].text, 'Rồi mùa yêu thương dần đang đến');
+
+    const persisted = JSON.parse(store.get(CACHE_KEY) || '{}');
+    assert.equal(persisted.xyz98765432?.mode, 'synced');
+    assert.equal(persisted.abc12345678, undefined);
+  } finally {
+    clearLyricsSessionCache();
+    globalThis.window = origWindow;
+    globalThis.fetch = origFetch;
+    globalThis.localStorage = origStorage;
+  }
+});
+
+await test('lyrics: parseLrc parses timestamps, multi-tag chorus lines, and skips metadata', () => {
   const sample = [
     '[ar:Ikimonogakari]',
     '[ti:Blue Bird]',
@@ -55,7 +203,7 @@ test('lyrics: parseLrc parses timestamps, multi-tag chorus lines, and skips meta
   assert.equal(parsed[3].text, 'Mezashita no wa aoi aoi ano sora');
 });
 
-test('lyrics: pacePlainLyrics distributes lines across duration and strips section headers', () => {
+await test('lyrics: pacePlainLyrics distributes lines across duration and strips section headers', () => {
   const plain = ['[Verse 1]', 'Line one', 'Line two', '[Chorus]', 'Line three'].join('\n');
   const paced = pacePlainLyrics(plain, 100);
   assert.equal(paced.length, 3);
@@ -64,7 +212,7 @@ test('lyrics: pacePlainLyrics distributes lines across duration and strips secti
   assert.ok(Math.abs(paced[2].timeSec - 92) < 0.01);
 });
 
-test('lyrics: getActiveLyricLine resolves pre-start, active, and final lines cleanly', () => {
+await test('lyrics: getActiveLyricLine resolves pre-start, active, and final lines cleanly', () => {
   const lines = [
     { timeSec: 10, text: 'First verse' },
     { timeSec: 20, text: 'Second verse' },
@@ -87,7 +235,15 @@ test('lyrics: getActiveLyricLine resolves pre-start, active, and final lines cle
   assert.equal(end.next, '');
 });
 
-test('music: parseSpotify, spotifyEmbedUrl, and parseMusicUrl support Spotify + YouTube links', () => {
+await test('playback: extrapolatePlaybackTime advances smoothly while playing and freezes when paused', () => {
+  const t0 = 1_000_000;
+  assert.equal(extrapolatePlaybackTime(12.5, t0, t0 + 3500, true, 240), 16);
+  assert.equal(extrapolatePlaybackTime(12.5, t0, t0 + 3500, false, 240), 12.5);
+  // Wraps cleanly when looping past duration
+  assert.equal(extrapolatePlaybackTime(238, t0, t0 + 5000, true, 240), 3);
+});
+
+await test('music: parseSpotify, spotifyEmbedUrl, and parseMusicUrl support Spotify + YouTube links', () => {
   const sp1 = parseSpotify('https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT?si=abc123');
   assert.equal(sp1?.type, 'track');
   assert.equal(sp1?.id, '4cOdK2wGLETKBW3PvgPWqT');

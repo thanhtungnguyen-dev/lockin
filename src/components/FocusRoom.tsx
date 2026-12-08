@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -45,6 +46,7 @@ import {
 } from '../hooks/useFocusGuard';
 import { AmbientStudio } from './AmbientStudio';
 import { ExamToggle } from './ExamToggle';
+import { GlassSelect, type GlassSelectItem } from './GlassSelect';
 import { LeisureFundCard } from './LeisureFund';
 import { FocusPauseControl } from './FocusPet';
 import {
@@ -615,19 +617,62 @@ function FocusRoomImpl({
   const tipX = 144 + ringRadius * Math.cos(tipAngle);
   const tipY = 144 + ringRadius * Math.sin(tipAngle);
 
-  const selectableTasks = state.cards.filter(
-    (c) => c.column === 'today' || c.column === 'backlog'
+  const selectableTasks = useMemo(
+    () => state.cards.filter((c) => c.column === 'today' || c.column === 'backlog'),
+    [state.cards]
   );
 
   // Plan items you are about to work on come first (In progress → Ready), ordered by priority.
-  const PRI_RANK = { top: 0, high: 1, low: 2 } as const;
-  const selectablePlan = state.plan.items
-    .filter((i) => i.status === 'in_progress' || i.status === 'ready')
-    .sort(
-      (a, b) =>
-        (a.status === 'in_progress' ? 0 : 1) - (b.status === 'in_progress' ? 0 : 1) ||
-        (a.priority ? PRI_RANK[a.priority] : 3) - (b.priority ? PRI_RANK[b.priority] : 3)
-    );
+  const selectablePlan = useMemo(() => {
+    const priRank = { top: 0, high: 1, low: 2 } as const;
+    return state.plan.items
+      .filter((i) => i.status === 'in_progress' || i.status === 'ready')
+      .sort(
+        (a, b) =>
+          (a.status === 'in_progress' ? 0 : 1) - (b.status === 'in_progress' ? 0 : 1) ||
+          (a.priority ? priRank[a.priority] : 3) - (b.priority ? priRank[b.priority] : 3)
+      );
+  }, [state.plan.items]);
+
+  const focusTaskSelectItems = useMemo<GlassSelectItem[]>(() => {
+    const out: GlassSelectItem[] = [{ value: '', label: s.focus.taskNone }];
+    if (selectablePlan.length > 0) {
+      out.push({
+        label: 'Plan',
+        options: selectablePlan.map((i) => ({
+          value: i.id,
+          label: `${
+            i.status === 'in_progress'
+              ? lang === 'en'
+                ? '[In progress] '
+                : '[Đang làm] '
+              : lang === 'en'
+                ? '[Ready] '
+                : '[Sẵn sàng] '
+          }#${i.number} ${i.title}`,
+        })),
+      });
+    }
+    if (selectableTasks.length > 0) {
+      const memoryOptions = selectableTasks.map((c) => ({
+        value: c.id,
+        label: `${
+          c.column === 'today'
+            ? lang === 'en'
+              ? '[Today] '
+              : '[Hôm nay] '
+            : lang === 'en'
+              ? '[Backlog] '
+              : '[Việc] '
+        }${c.title}`,
+      }));
+      out.push({
+        label: lang === 'en' ? 'Memory' : 'Ghi nhớ',
+        options: memoryOptions,
+      });
+    }
+    return out;
+  }, [lang, s.focus.taskNone, selectablePlan, selectableTasks]);
 
   const activeTask = activeSession?.taskId
     ? state.cards.find((c) => c.id === activeSession.taskId) ??
@@ -1287,42 +1332,14 @@ function FocusRoomImpl({
                     : 'Tập trung tự do'}
               </div>
             ) : (
-              <select
+              <GlassSelect
                 id="focus-task-select"
                 className="field-select"
                 value={selectedTaskId}
-                onChange={(e) => setSelectedTaskId(e.target.value)}
-              >
-                <option value="">{s.focus.taskNone}</option>
-                {selectablePlan.length > 0 && (
-                  <optgroup label="Plan">
-                    {selectablePlan.map((i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.status === 'in_progress'
-                          ? lang === 'en'
-                            ? '[In progress] '
-                            : '[Đang làm] '
-                          : lang === 'en'
-                            ? '[Ready] '
-                            : '[Sẵn sàng] '}
-                        #{i.number} {i.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {selectableTasks.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.column === 'today'
-                      ? lang === 'en'
-                        ? '[Today] '
-                        : '[Hôm nay] '
-                      : lang === 'en'
-                        ? '[Backlog] '
-                        : '[Việc] '}
-                    {c.title}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedTaskId}
+                ariaLabel={s.focus.taskLabel}
+                items={focusTaskSelectItems}
+              />
             )}
           </div>
 

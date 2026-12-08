@@ -2,7 +2,7 @@ import { memo } from 'react';
 import type { ReactNode } from 'react';
 import { Brain, KanbanSquare, Repeat2 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { MOTION_EASE } from '../motion';
+import { MOTION_EASE, SNAPPY_SPRING } from '../motion';
 import type { AppLanguage } from '../types';
 
 export type BoardKind = 'plan' | 'memory';
@@ -52,7 +52,7 @@ function BoardSwitcherImpl({ kind, onChange, language, planCount, memoryCount, c
                   <motion.span
                     layoutId="board-switcher-pill"
                     className="board-switcher-pill"
-                    transition={prefersReduced ? { duration: 0.01 } : { type: 'spring', stiffness: 420, damping: 34 }}
+                    transition={prefersReduced ? { duration: 0.01 } : SNAPPY_SPRING}
                   />
                 )}
                 <span className="board-switcher-tab-inner">
@@ -80,7 +80,7 @@ function BoardSwitcherImpl({ kind, onChange, language, planCount, memoryCount, c
           <motion.span
             className="board-switcher-flip-icon"
             animate={{ rotateX: kind === 'plan' ? 0 : 180 }}
-            transition={{ duration: prefersReduced ? 0.01 : 0.5, ease: MOTION_EASE }}
+            transition={{ duration: prefersReduced ? 0.01 : 0.34, ease: MOTION_EASE }}
             aria-hidden="true"
           >
             <Repeat2 size={14} strokeWidth={2} />

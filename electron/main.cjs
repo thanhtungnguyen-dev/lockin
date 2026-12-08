@@ -304,8 +304,8 @@ function startStaticServer(distDir) {
   return tryListen(0);
 }
 
-const MINI_CLOCK_WIDTH = 460;
-const MINI_CLOCK_HEIGHT = 260;
+const MINI_CLOCK_WIDTH = 548;
+const MINI_CLOCK_HEIGHT = 216;
 
 function sanitizeThumbnailUrl(v) {
   if (typeof v !== 'string') return '';
@@ -354,6 +354,7 @@ function sanitizeMiniClockIsland(raw) {
     accent,
     transparency: clamp01(i.transparency, 0.82),
     bgPreset,
+    bgTransparent: i.bgTransparent !== false,
     showCompactLyrics: i.showCompactLyrics !== false,
     showWaveform: i.showWaveform !== false,
     hoverExpand: i.hoverExpand !== false,
@@ -1229,16 +1230,28 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('fetch-lyrics', async (_event, query) => {
     try {
-      const qObj = query && typeof query === 'object' ? query : {};
+      const qObj =
+        typeof query === 'string'
+          ? { q: query }
+          : query && typeof query === 'object'
+            ? query
+            : {};
       const search = new URLSearchParams();
-      if (typeof qObj.track === 'string' && qObj.track.trim()) {
-        search.set('track_name', qObj.track.trim().slice(0, 120));
-      }
-      if (typeof qObj.artist === 'string' && qObj.artist.trim()) {
-        search.set('artist_name', qObj.artist.trim().slice(0, 120));
-      }
-      if (!search.has('track_name') && typeof qObj.q === 'string' && qObj.q.trim()) {
+      const hasTrack = typeof qObj.track === 'string' && qObj.track.trim().length > 0;
+      const hasArtist = typeof qObj.artist === 'string' && qObj.artist.trim().length > 0;
+      const hasQ = typeof qObj.q === 'string' && qObj.q.trim().length > 0;
+      if (hasQ && !hasTrack && !hasArtist) {
         search.set('q', qObj.q.trim().slice(0, 160));
+      } else {
+        if (hasTrack) {
+          search.set('track_name', qObj.track.trim().slice(0, 120));
+        }
+        if (hasArtist) {
+          search.set('artist_name', qObj.artist.trim().slice(0, 120));
+        }
+        if (!search.has('track_name') && hasQ) {
+          search.set('q', qObj.q.trim().slice(0, 160));
+        }
       }
       if (!search.toString()) return [];
       const resp = await fetch(`https://lrclib.net/api/search?${search.toString()}`, {
@@ -1252,6 +1265,131 @@ app.whenReady().then(async () => {
       return Array.isArray(data) ? data : [];
     } catch {
       return [];
+    }
+  });
+
+  const YT_CAPTION_UA =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const YT_CAPTION_LANG_PREF = ['vi', 'en', 'ja', 'ko'];
+  const YT_CAPTION_NOISE_RE =
+    /^(?:[\[(]\s*(?:music|âm\s*nhạc|nhạc|nhạc\s*nền|applause|vỗ\s*tay|tiếng\s*vỗ\s*tay|laughter|cười|cheering|instrumental|singing|foreign|inaudible|silence|intro|outro|beat|sfx|sound|tiếng\s*động|♪+|♫+)\s*[\])]|[♪♫♩♬\s._~-]+)$/i;
+
+  function extractJsonArrayAfter(source, marker) {
+    const idx = source.indexOf(marker);
+    if (idx === -1) return null;
+    const start = source.indexOf('[', idx + marker.length);
+    if (start === -1) return null;
+    let depth = 0;
+    let inStr = false;
+    let escaped = false;
+    for (let i = start; i < source.length && i - start < 200_000; i++) {
+      const ch = source[i];
+      if (inStr) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inStr = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inStr = true;
+      } else if (ch === '[') {
+        depth += 1;
+      } else if (ch === ']') {
+        depth -= 1;
+        if (depth === 0) {
+          try {
+            return JSON.parse(source.slice(start, i + 1));
+          } catch {
+            return null;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  ipcMain.handle('fetch-youtube-captions', async (_event, videoId) => {
+    try {
+      if (typeof videoId !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+      const watchResp = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
+        headers: {
+          'User-Agent': YT_CAPTION_UA,
+          'Accept-Language': 'vi,en-US;q=0.9,en;q=0.8',
+        },
+        signal: AbortSignal.timeout(5500),
+      });
+      if (!watchResp.ok) return null;
+      const html = await watchResp.text();
+      const tracks = extractJsonArrayAfter(html, '"captionTracks":');
+      if (!Array.isArray(tracks) || tracks.length === 0) return null;
+
+      const candidates = tracks
+        .map((track, idx) => ({ track, idx }))
+        .filter(
+          ({ track }) =>
+            track &&
+            typeof track.baseUrl === 'string' &&
+            /^https:\/\/www\.youtube\.com\/api\/timedtext/i.test(track.baseUrl)
+        );
+      if (candidates.length === 0) return null;
+
+      const scoreCandidate = ({ track, idx }) => {
+        const isManual = track.kind !== 'asr';
+        const lc = typeof track.languageCode === 'string' ? track.languageCode.toLowerCase() : '';
+        let langRank = YT_CAPTION_LANG_PREF.length;
+        for (let i = 0; i < YT_CAPTION_LANG_PREF.length; i++) {
+          if (lc === YT_CAPTION_LANG_PREF[i] || lc.startsWith(`${YT_CAPTION_LANG_PREF[i]}-`)) {
+            langRank = i;
+            break;
+          }
+        }
+        return (isManual ? 0 : 100) + langRank * 10 + idx * 0.001;
+      };
+      candidates.sort((a, b) => scoreCandidate(a) - scoreCandidate(b));
+      const chosen = candidates[0].track;
+
+      const captionUrl = chosen.baseUrl.includes('fmt=')
+        ? chosen.baseUrl.replace(/([?&])fmt=[^&]*/i, '$1fmt=json3')
+        : `${chosen.baseUrl}${chosen.baseUrl.includes('?') ? '&' : '?'}fmt=json3`;
+
+      const capResp = await fetch(captionUrl, {
+        headers: {
+          'User-Agent': YT_CAPTION_UA,
+          'Accept-Language': 'vi,en-US;q=0.9,en;q=0.8',
+        },
+        signal: AbortSignal.timeout(4500),
+      });
+      if (!capResp.ok) return null;
+      const capJson = await capResp.json();
+      const events = Array.isArray(capJson?.events) ? capJson.events : [];
+      const lines = [];
+      for (const ev of events) {
+        if (!ev || typeof ev.tStartMs !== 'number' || !Array.isArray(ev.segs)) continue;
+        const rawText = ev.segs
+          .map((s) => (s && typeof s.utf8 === 'string' ? s.utf8 : ''))
+          .join('')
+          .replace(/\r?\n+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!rawText || YT_CAPTION_NOISE_RE.test(rawText)) continue;
+        const timeSec = Math.max(0, Number((ev.tStartMs / 1000).toFixed(3)));
+        const cleanText = rawText.slice(0, 160);
+        const prev = lines[lines.length - 1];
+        if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) continue;
+        lines.push({ timeSec, text: cleanText });
+      }
+      if (lines.length < 3) return null;
+      return {
+        lang: typeof chosen.languageCode === 'string' ? chosen.languageCode : 'und',
+        isAuto: chosen.kind === 'asr',
+        lines,
+      };
+    } catch {
+      return null;
     }
   });
 
@@ -1345,7 +1483,7 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.on('mini-clock-set-expanded', () => {
-    // Fixed transparent 440x240 stage keeps CSS 580ms spring morphs buttery smooth without OS resize jitter
+    // Fixed transparent 548x216 stage keeps Fluid Spring v4 morphs buttery smooth without OS resize jitter
   });
 
   // Lightweight persistent Windows foreground window watcher (only runs during active Focus)

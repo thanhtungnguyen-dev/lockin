@@ -1,9 +1,10 @@
-import { memo, useEffect, useState, type FormEvent } from 'react';
+import { memo, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { getStrings, type AppLanguage } from '../lib/i18n';
 import { parseTopicsLines, type ManualGoalInput } from '../lib/learning-host';
 import type { LearningLevel } from '../domain/learning/types';
 import type { PlanItem } from '../types';
+import { GlassSelect, type GlassSelectItem } from './GlassSelect';
 
 export interface LearningGoalFormProps {
   open: boolean;
@@ -37,6 +38,17 @@ function LearningGoalFormImpl({
   const [deadline, setDeadline] = useState('');
   const [topicsText, setTopicsText] = useState('');
   const [studyNotes, setStudyNotes] = useState('');
+
+  const prefillItems = useMemo<GlassSelectItem[]>(
+    () => [
+      { value: '', label: L.prefillNone },
+      ...unlinkedPlanItems.map((item) => ({
+        value: item.id,
+        label: `#${item.number} · ${item.title}`,
+      })),
+    ],
+    [L.prefillNone, unlinkedPlanItems]
+  );
 
   const applyPlanPrefill = (planId: string) => {
     setPrefillId(planId);
@@ -155,21 +167,19 @@ function LearningGoalFormImpl({
 
         <form className="learning-form" onSubmit={handleSubmit}>
           {unlinkedPlanItems.length > 0 && (
-            <label className="learning-field">
-              <span className="learning-label">{L.prefillLabel}</span>
-              <select
+            <div className="learning-field">
+              <label htmlFor="learning-prefill-select" className="learning-label">
+                {L.prefillLabel}
+              </label>
+              <GlassSelect
+                id="learning-prefill-select"
                 className="learning-input"
                 value={prefillId}
-                onChange={(e) => applyPlanPrefill(e.target.value)}
-              >
-                <option value="">{L.prefillNone}</option>
-                {unlinkedPlanItems.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    #{item.number} · {item.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={applyPlanPrefill}
+                ariaLabel={L.prefillLabel}
+                items={prefillItems}
+              />
+            </div>
           )}
 
           <label className="learning-field">

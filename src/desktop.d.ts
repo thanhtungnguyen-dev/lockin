@@ -53,6 +53,7 @@ export interface MiniClockPayload {
     transparency: number;
     bgPreset: 'none' | 'midnight_glass' | 'sakura_mist' | 'aurora_borealis' | 'sunset_ember';
     bgImage?: string | null;
+    bgTransparent?: boolean;
     showCompactLyrics: boolean;
     showWaveform: boolean;
     hoverExpand: boolean;
@@ -125,6 +126,11 @@ export interface DesktopBridge {
     q: string;
     durationSec?: number;
   }) => Promise<unknown[]>;
+  fetchYoutubeCaptions?: (videoId: string) => Promise<{
+    lang: string;
+    isAuto: boolean;
+    lines: Array<{ timeSec: number; text: string }>;
+  } | null>;
   onMiniClockAction?: (
     cb: (
       action:

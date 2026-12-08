@@ -5,7 +5,7 @@
  * FriendsRankUp overlay after a focus session; this view is the calm, always-available board.
  */
 import { Crown, Target } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { useMemo, type CSSProperties } from 'react';
 import {
   formatFocusMinutes,
@@ -31,6 +31,8 @@ export interface DailyLeaderboardProps {
 const EASE: [number, number, number, number] = [0.2, 0, 0, 1];
 
 export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still }: DailyLeaderboardProps) {
+  const prefersReduced = useReducedMotion();
+  const isStill = still || Boolean(prefersReduced);
   const en = language === 'en';
   const youLabel = en ? 'You' : 'Bạn';
   const name = myName?.trim() || youLabel;
@@ -48,7 +50,7 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
   const rest = board.slice(3);
 
   return (
-    <section className="wlb" aria-labelledby="wlb-title" data-still={still}>
+    <section className="wlb" aria-labelledby="wlb-title" data-still={isStill}>
       <header className="wlb-head">
         <div className="wlb-title">
           <h2 id="wlb-title">{en ? 'Daily leaderboard' : 'Bảng xếp hạng ngày'}</h2>
@@ -85,9 +87,9 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
           <span className="wlb-target-bar" aria-hidden="true">
             <motion.span
               className="wlb-target-fill"
-              initial={still ? false : { scaleX: 0 }}
+              initial={isStill ? false : { scaleX: 0 }}
               animate={{ scaleX: progress }}
-              transition={still ? { duration: 0 } : { duration: 0.5, ease: EASE, delay: 0.1 }}
+              transition={isStill ? { duration: 0 } : { duration: 0.5, ease: EASE, delay: 0.1 }}
             />
           </span>
         </div>
@@ -105,9 +107,9 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
             >
               <motion.div
                 className="wlb-step-who"
-                initial={still ? false : { opacity: 0, y: 14 }}
+                initial={isStill ? false : { opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={still ? { duration: 0 } : { duration: 0.42, ease: EASE, delay: 0.16 + (place === 1 ? 0.12 : place === 2 ? 0 : 0.06) }}
+                transition={isStill ? { duration: 0 } : { duration: 0.42, ease: EASE, delay: 0.16 + (place === 1 ? 0.12 : place === 2 ? 0 : 0.06) }}
               >
                 {place === 1 && (
                   <span className="wlb-crown" aria-hidden="true">
@@ -123,9 +125,9 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
               </motion.div>
               <motion.div
                 className="wlb-step-block"
-                initial={still ? false : { scaleY: 0 }}
+                initial={isStill ? false : { scaleY: 0 }}
                 animate={{ scaleY: 1 }}
-                transition={still ? { duration: 0 } : { type: 'spring', stiffness: 240, damping: 22, delay: place === 1 ? 0.12 : place === 2 ? 0 : 0.06 }}
+                transition={isStill ? { duration: 0 } : { type: 'spring', stiffness: 240, damping: 22, delay: place === 1 ? 0.12 : place === 2 ? 0 : 0.06 }}
               >
                 <span className="wlb-step-num">{place}</span>
               </motion.div>
@@ -143,9 +145,9 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, still 
               className={`wlb-row${f.isMe ? ' is-me' : ''}`}
               style={{ '--wlb-hue': f.hue } as CSSProperties}
               aria-current={f.isMe ? 'true' : undefined}
-              initial={still ? false : { opacity: 0, y: 8 }}
+              initial={isStill ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={still ? { duration: 0 } : { duration: 0.3, ease: EASE, delay: 0.22 + i * 0.025 }}
+              transition={isStill ? { duration: 0 } : { duration: 0.3, ease: EASE, delay: 0.22 + i * 0.025 }}
             >
               <span className="wlb-rank">{place}</span>
               <RivalAvatar friend={f} meAvatar={myAvatar} className="wlb-avatar" />

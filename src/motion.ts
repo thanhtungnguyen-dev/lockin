@@ -20,6 +20,22 @@ export const EASING = {
 
 export const SPRING_GENTLE: Transition = { type: 'spring', stiffness: 180, damping: 24, mass: 0.9 };
 
+/** Slow, silky Apple Dynamic Island morph spring (fluid glide, zero snap). */
+export const MOTION_ISLAND_SPRING: Transition = {
+  type: 'spring',
+  stiffness: 160,
+  damping: 23,
+  mass: 1.05,
+};
+
+/** Graceful return spring when Dynamic Island collapses back to its resting pill. */
+export const MOTION_ISLAND_COLLAPSE_SPRING: Transition = {
+  type: 'spring',
+  stiffness: 185,
+  damping: 25,
+  mass: 1.0,
+};
+
 /** Rank-up sequence: build-up -> burst -> settle (ms from open). */
 export const RANK_UP_TIMELINE = { buildUp: 600, settle: 1100 } as const;
 

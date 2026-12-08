@@ -63,6 +63,7 @@ import { GestureRuleList } from './GestureGuide';
 import { StudyScenesPanel } from './StudyScenesPanel';
 import { MOTION_EASE, MOTION_SPRING } from '../motion';
 import { ToggleSwitch } from './ToggleSwitch';
+import { GlassSelect, type GlassSelectItem } from './GlassSelect';
 import { MiniClockSettings } from './MiniClockSettings';
 import { VisualEffectsSettings } from './VisualEffectsSettings';
 import { processAvatarFile, sanitizeProfileName } from '../lib/avatar';
@@ -401,6 +402,26 @@ export const SettingsView = memo(function SettingsView({
 
   const tzSelectValue = settings.tz.mode === 'auto' ? 'auto' : String(settings.tz.minutes);
 
+  const tzSelectItems = useMemo<GlassSelectItem[]>(
+    () => [
+      { value: 'auto', label: autoLabel },
+      ...TZ_OPTIONS.map((opt) => ({
+        value: String(opt.minutes),
+        label: `${formatGmt(opt.minutes)} — ${opt.cities}`,
+      })),
+    ],
+    [autoLabel]
+  );
+
+  const reviewCapItems = useMemo<GlassSelectItem[]>(
+    () =>
+      REVIEW_CAP_OPTIONS.map((n) => ({
+        value: String(n),
+        label: n === 0 ? s.settings.reviewCapNone : String(n),
+      })),
+    [s.settings.reviewCapNone]
+  );
+
   const handleToggleNotify = async (next: boolean) => {
     if (next && !isDesktop) {
       const perm = await requestNotificationPermission();
@@ -642,6 +663,7 @@ export const SettingsView = memo(function SettingsView({
                         type="file"
                         className="sr-only"
                         data-testid="avatar-upload-input"
+                        aria-label={lang === 'en' ? 'Upload account avatar' : 'Chọn ảnh đại diện'}
                         accept="image/png,image/jpeg,image/webp,image/gif"
                         onChange={handleAvatarUpload}
                       />
@@ -757,26 +779,20 @@ export const SettingsView = memo(function SettingsView({
               </label>
               <p className="settings-hint">{s.settings.tzDesc}</p>
             </div>
-            <select
+            <GlassSelect
               id="tz-select"
               className="field-select settings-select"
               value={tzSelectValue}
-              onChange={(e) => {
-                const val = e.target.value;
+              ariaLabel={s.settings.tzLabel}
+              items={tzSelectItems}
+              onChange={(val) => {
                 if (val === 'auto') {
                   onUpdateSettings({ tz: { mode: 'auto' } });
                 } else {
                   onUpdateSettings({ tz: { mode: 'offset', minutes: Number(val) } });
                 }
               }}
-            >
-              <option value="auto">{autoLabel}</option>
-              {TZ_OPTIONS.map((opt) => (
-                <option key={opt.minutes} value={String(opt.minutes)}>
-                  {formatGmt(opt.minutes)} — {opt.cities}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           <SettingsClockPreview tz={settings.tz} lang={lang} todayKey={todayKey} />
@@ -787,18 +803,14 @@ export const SettingsView = memo(function SettingsView({
               </label>
               <p className="settings-hint">{s.settings.reviewCapDesc}</p>
             </div>
-            <select
+            <GlassSelect
               id="review-cap-select"
               className="field-select settings-select"
-              value={settings.dailyReviewCap}
-              onChange={(e) => onUpdateSettings({ dailyReviewCap: Number(e.target.value) })}
-            >
-              {REVIEW_CAP_OPTIONS.map((n) => (
-                <option key={n} value={n}>
-                  {n === 0 ? s.settings.reviewCapNone : n}
-                </option>
-              ))}
-            </select>
+              value={String(settings.dailyReviewCap)}
+              ariaLabel={s.settings.reviewCapLabel}
+              items={reviewCapItems}
+              onChange={(val) => onUpdateSettings({ dailyReviewCap: Number(val) })}
+            />
           </div>
         </section>
 
@@ -1784,7 +1796,12 @@ export const SettingsView = memo(function SettingsView({
             </div>
             <div className="backup-actions-row">
               {isDesktop && (
-                <button type="button" className="btn btn-sm" onClick={handlePickSyncFolder}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  aria-label={lang === 'en' ? 'Choose sync folder' : 'Chọn thư mục đồng bộ'}
+                  onClick={handlePickSyncFolder}
+                >
                   <span>{lang === 'en' ? 'Choose folder' : 'Chọn thư mục'}</span>
                 </button>
               )}
@@ -1800,6 +1817,7 @@ export const SettingsView = memo(function SettingsView({
                 ref={syncWebInputRef}
                 type="file"
                 accept=".json,application/json"
+                aria-label={lang === 'en' ? 'Import sync JSON file' : 'Chọn tệp đồng bộ JSON'}
                 className="sr-only"
                 onChange={handleWebSyncFile}
               />

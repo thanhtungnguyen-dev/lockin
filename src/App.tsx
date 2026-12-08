@@ -15,7 +15,15 @@ import { RewardFeedback, type RewardEvent } from './components/RewardFeedback';
 import { SummaryStrip } from './components/SummaryStrip';
 import { TitleBar } from './components/TitleBar';
 import { ToastStack } from './components/Toast';
-import type { DynamicIslandMusicState } from './lib/youtube-bridge';
+import {
+  extrapolatePlaybackTime,
+  getPlaybackTelemetrySnapshot,
+  resetPlaybackTelemetry,
+  syncPlaybackTelemetryState,
+  type DynamicIslandMusicState,
+} from './lib/youtube-bridge';
+import { getActiveLyricLine, getCachedLyrics } from './lib/lyrics';
+import { parseMusicUrl } from './lib/youtube';
 import { useImmersiveFocus } from './hooks/useImmersiveFocus';
 import { useFocusGuard, type FocusGuardAutoPauseEvent } from './hooks/useFocusGuard';
 import { useNow } from './hooks/useNow';
@@ -1243,6 +1251,61 @@ export function App() {
     nextLyric: '',
     lyricMode: 'instrumental',
   });
+  const activeMusicTrackKey = useMemo(() => {
+    const parsed = parseMusicUrl(state.settings.youtubeUrl || '');
+    if (parsed?.videoId) return parsed.videoId;
+    if (parsed?.spotify) return `sp:${parsed.spotify.id}`;
+    return '';
+  }, [state.settings.youtubeUrl]);
+
+  // Keep playback telemetry anchor synchronized with active/playing state and track switches.
+  useEffect(() => {
+    if (!islandMusic.active) {
+      resetPlaybackTelemetry('', false);
+      return;
+    }
+    syncPlaybackTelemetryState(islandMusic.playing, activeMusicTrackKey || undefined);
+  }, [islandMusic.active, islandMusic.playing, activeMusicTrackKey]);
+
+  // Wall-clock lyric extrapolation so Dynamic Island lyrics keep advancing smoothly even if
+  // YouTube iframe infoDelivery pauses or background timers throttle while minimized.
+  useEffect(() => {
+    if (!islandMusic.active || !islandMusic.playing) return;
+    const tick = () => {
+      const snap = getPlaybackTelemetrySnapshot();
+      const cacheKey = snap.videoId || activeMusicTrackKey;
+      if (!cacheKey) return;
+      const cached = getCachedLyrics(cacheKey);
+      if (!cached || cached.mode === 'instrumental' || cached.lines.length === 0) return;
+      const liveTimeSec = extrapolatePlaybackTime(
+        snap.currentTime,
+        snap.updatedAtMs,
+        Date.now(),
+        true,
+        snap.duration || undefined
+      );
+      const activeLine = getActiveLyricLine(cached.lines, liveTimeSec);
+      setIslandMusic((prev) => {
+        if (!prev.active || !prev.playing) return prev;
+        if (
+          prev.lyric === activeLine.current &&
+          prev.nextLyric === activeLine.next &&
+          prev.lyricMode === cached.mode
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          lyric: activeLine.current,
+          nextLyric: activeLine.next,
+          lyricMode: cached.mode,
+        };
+      });
+    };
+    tick();
+    const id = window.setInterval(tick, 400);
+    return () => window.clearInterval(id);
+  }, [islandMusic.active, islandMusic.playing, activeMusicTrackKey]);
   const [windowDistractionAlert, setWindowDistractionAlert] = useState('');
   const windowGuardDwellRef = useRef<{ label: string; since: number; lastNotified: number } | null>(null);
   const isFocusRunningForWindowGuard = Boolean(
@@ -1364,6 +1427,7 @@ export function App() {
         transparency: miniPrefs.transparency,
         bgPreset: miniPrefs.bgPreset,
         ...(islandBgChanged ? { bgImage: islandBg } : {}),
+        bgTransparent: miniPrefs.bgTransparent,
         showCompactLyrics: miniPrefs.showCompactLyrics,
         showWaveform: miniPrefs.showWaveform,
         hoverExpand: miniPrefs.hoverExpand,

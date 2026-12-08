@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('desktop', {
   updateMiniClock: (payload) => ipcRenderer.send('update-mini-clock', payload),
   enterMiniClock: () => ipcRenderer.invoke('enter-mini-clock'),
   fetchLyrics: (query) => ipcRenderer.invoke('fetch-lyrics', query),
+  fetchYoutubeCaptions: (videoId) => ipcRenderer.invoke('fetch-youtube-captions', videoId),
   onMiniClockAction: (cb) => {
     const handler = (_event, action) => cb(action);
     ipcRenderer.on('mini-clock-action', handler);

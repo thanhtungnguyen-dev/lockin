@@ -57,9 +57,13 @@ test('electron/main.cjs wires minimize -> showMiniClock, restore -> hideMiniCloc
   assert.ok(main.includes("ipcMain.handle('enter-mini-clock'"));
   assert.ok(main.includes("ipcMain.on('mini-clock-dismiss'"));
   assert.ok(main.includes('miniClockDismissed'));
-  assert.ok(main.includes('MINI_CLOCK_WIDTH = 460') && main.includes('MINI_CLOCK_HEIGHT = 260'));
+  assert.ok(main.includes('MINI_CLOCK_WIDTH = 548') && main.includes('MINI_CLOCK_HEIGHT = 216'));
+  assert.ok(main.includes('bgTransparent: i.bgTransparent !== false'), 'expected bgTransparent sanitizer');
+  assert.ok(main.includes("ipcMain.handle('fetch-youtube-captions'"), 'expected YouTube captions IPC');
   assert.ok(main.includes('Hiện đồng hồ nổi'));
   assert.ok(main.includes('setAlwaysOnTop(true'));
+  const preload = fs.readFileSync(path.join(root, 'electron', 'preload.cjs'), 'utf8');
+  assert.ok(preload.includes('fetchYoutubeCaptions') && preload.includes("'fetch-youtube-captions'"), 'expected fetchYoutubeCaptions preload bridge');
 });
 
 test('ambient engine exports 4 offline tracks and handles Node cleanup safely', () => {
@@ -120,6 +124,62 @@ test('mini clock window sanitizes status text, avatar and glass', () => {
   const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
   assert.ok(html.includes('--g-alpha') && html.includes('data-avatar'), 'expected glass vars and avatar slot');
   assert.ok(html.includes('prefers-reduced-motion'), 'expected reduced-motion guard');
+});
+
+test('Dynamic Island uses Fluid Spring v4 engine (no width: fit-content or competing grid collapse)', () => {
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(!/width:\s*fit-content/i.test(html), 'must not use CSS width: fit-content');
+  assert.ok(!/grid-template-rows/i.test(html), 'must not use competing CSS grid-template-rows collapse');
+  assert.ok(html.includes('OPEN_SPRING') && html.includes('CLOSE_SPRING'), 'expected open/close spring configs');
+  assert.ok(html.includes('requestAnimationFrame(tickSpring)'), 'expected rAF spring loop');
+  assert.ok(html.includes('position: absolute;') && html.includes('.compact-row,'), 'expected overlapping absolute layers');
+  assert.ok(html.includes('padding: 16px 18px 22px;'), 'expected panoramic stage padding for shadow clearance inside 548x216');
+  assert.ok(html.includes('compact: 432') && html.includes('standard: 478') && html.includes('wide: 508'), 'expected panoramic expanded presets');
+  assert.ok(html.includes('text-shadow: 0 1px 2px rgba(0, 0, 0, 0.82)'), 'expected crisp dark-glass legibility text-shadow');
+  assert.ok(html.includes('is-bg-glass') && html.includes('--bg-opacity'), 'expected glass-transparent custom wallpaper support');
+  assert.ok(html.includes('max-width: none;'), 'expected unclipped flex focus-status');
+  assert.ok(html.includes('window.__getDynamicIslandMetrics'), 'expected metrics verification hook');
+  assert.ok(html.includes('window.__setIslandExpanded'), 'expected expand verification hook');
+  assert.ok(html.includes('window.__setDynamicIslandPreview'), 'expected preview verification hook');
+});
+
+test('Dynamic Island caches avatar, album art, play/pause icons, and layout targets against 1Hz DOM destruction', () => {
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(html.includes('avatarKeyCache') && html.includes('avatarKeyCache.get(container) === cacheKey'), 'expected per-container avatar cache');
+  assert.ok(html.includes('lastAlbumArtKey') && html.includes('if (lastAlbumArtKey === cacheKey) return'), 'expected album art cache');
+  assert.ok(html.includes('iconPlayingCache') && html.includes('iconPlayingCache.get(svgEl) === playingBool'), 'expected play/pause SVG cache');
+  assert.ok(html.includes('lastLayoutKey') && html.includes('if (layoutKey !== lastLayoutKey'), 'expected layout signature guard');
+});
+
+test('Fluid Spring v4 physics converges smoothly and supports mid-flight interruption', () => {
+  const step = (ch, k, c, m, dt) => {
+    const accel = (-k * (ch.value - ch.target) - c * ch.velocity) / m;
+    ch.velocity += accel * dt;
+    ch.value += ch.velocity * dt;
+  };
+  // Opening: stiffness 155, damping 22, mass 1.05
+  const ch = { value: 0, velocity: 0, target: 1 };
+  let maxVal = 0;
+  let settledFrame = -1;
+  for (let f = 1; f <= 90; f++) {
+    step(ch, 155, 22, 1.05, 1 / 60);
+    if (ch.value > maxVal) maxVal = ch.value;
+    if (settledFrame === -1 && Math.abs(ch.value - 1) <= 0.002 && Math.abs(ch.velocity) <= 0.01) {
+      settledFrame = f;
+    }
+  }
+  assert.ok(maxVal >= 0.99 && maxVal <= 1.02, `expected organic minimal overshoot, got ${maxVal}`);
+  assert.ok(settledFrame > 20 && settledFrame <= 65, `expected ~500-750ms settle, got frame ${settledFrame}`);
+
+  // Interrupt mid-flight at ~200ms (frame 12) and reverse to 0
+  const mid = { value: 0, velocity: 0, target: 1 };
+  for (let f = 0; f < 12; f++) step(mid, 155, 22, 1.05, 1 / 60);
+  const peakBeforeReverse = mid.value;
+  assert.ok(peakBeforeReverse > 0.3 && peakBeforeReverse < 0.95, 'expected mid-flight progress before interrupt');
+  assert.ok(mid.velocity > 0, 'expected positive velocity preserved at interrupt');
+  mid.target = 0;
+  for (let f = 0; f < 60; f++) step(mid, 185, 25, 1.0, 1 / 60);
+  assert.ok(Math.abs(mid.value) < 0.005 && Math.abs(mid.velocity) < 0.02, 'expected smooth return to 0 after interrupt');
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

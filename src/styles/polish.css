@@ -72,18 +72,13 @@ html.is-focus-immersive .focus-room-right {
 .focus-mini-pill:not(.is-counting) .focus-mini-text {
   max-width: 0;
   opacity: 0;
+  margin: 0;
   overflow: hidden;
   white-space: nowrap;
   transition:
     max-width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.2s ease,
+    opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
     margin 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.focus-mini-pill:not(.is-counting):hover,
-.focus-mini-pill:not(.is-counting):focus-visible,
-.focus-mini-pill:not(.is-counting)[aria-expanded='true'] {
-  padding: 5px 14px 5px 5px;
 }
 
 .focus-mini-pill:not(.is-counting):hover .focus-mini-text,
@@ -91,7 +86,7 @@ html.is-focus-immersive .focus-room-right {
 .focus-mini-pill:not(.is-counting)[aria-expanded='true'] .focus-mini-text {
   max-width: 200px;
   opacity: 1;
-  margin-left: 8px;
+  margin: 0 9px 0 8px;
 }
 
 /* 6b. Collapsed, the bare ring read as a loading spinner: a timer glyph in its centre says "focus". */

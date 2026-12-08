@@ -36,12 +36,20 @@
   font: 500 13.5px/1.3 inherit;
   text-align: left;
   cursor: pointer;
-  transition: color 0.18s ease, background-color 0.18s ease;
+  transition:
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .settings-tab-btn:hover {
   color: var(--text-primary);
   background: var(--surface-sunken);
+}
+
+:root:not([data-exam='true']) .settings-tab-btn:active {
+  transform: scale(0.98);
+  transition-duration: 90ms;
 }
 
 .settings-tab-btn.is-active {
@@ -58,9 +66,14 @@
   position: absolute;
   inset: 0;
   border-radius: var(--radius-control);
-  background: color-mix(in oklch, var(--accent-primary) 14%, transparent);
-  border: 1px solid color-mix(in oklch, var(--accent-primary) 28%, transparent);
+  background: color-mix(in oklch, var(--accent-coral) 14%, transparent);
+  border: 1px solid color-mix(in oklch, var(--accent-coral) 30%, transparent);
   z-index: 0;
+}
+
+:root[data-theme='dark'] .settings-tab-pill {
+  background: color-mix(in oklch, var(--accent-coral) 20%, transparent);
+  border-color: color-mix(in oklch, var(--accent-coral) 42%, transparent);
 }
 
 .settings-tab-icon,
@@ -97,18 +110,27 @@
   width: 88px;
   height: 88px;
   padding: 0;
-  border: 2px solid color-mix(in oklch, var(--accent-primary) 35%, var(--border-subtle));
+  border: 2px solid color-mix(in oklch, var(--accent-coral) 38%, var(--border-subtle));
   border-radius: 50%;
   background: var(--surface-sunken);
   overflow: hidden;
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .settings-avatar-trigger:hover {
   transform: scale(1.03);
-  border-color: var(--accent-primary);
+  border-color: var(--accent-coral);
+  box-shadow: 0 6px 18px oklch(20% 0.04 33 / 0.18);
+}
+
+:root:not([data-exam='true']) .settings-avatar-trigger:active {
+  transform: scale(0.96);
+  transition-duration: 90ms;
 }
 
 .settings-avatar-trigger:focus-visible {
@@ -131,7 +153,7 @@
   background: oklch(14% 0.02 260 / 0.56);
   color: #ffffff;
   opacity: 0;
-  transition: opacity 0.18s ease;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .settings-avatar-trigger:hover .settings-avatar-overlay,
@@ -164,6 +186,20 @@
   background: var(--surface-sunken);
   color: var(--text-primary);
   font: 500 14px/1.4 inherit;
+  transition:
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.settings-name-input:hover {
+  border-color: var(--border-strong);
+}
+
+.settings-name-input:focus {
+  border-color: var(--focus-ring);
+  background: var(--surface-card);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--focus-ring) 18%, transparent);
 }
 
 .settings-name-input:focus-visible {
@@ -185,15 +221,24 @@ button.focus-guard-pill {
   cursor: pointer;
   border: 1px solid var(--border-subtle);
   font: inherit;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-button.focus-guard-pill:hover {
-  transform: translateY(-1px);
+@media (hover: hover) {
+  :root:not([data-exam='true']) button.focus-guard-pill:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-card);
+  }
 }
 
-button.focus-guard-pill:active {
+:root:not([data-exam='true']) button.focus-guard-pill:active {
   transform: scale(0.97);
+  transition-duration: 90ms;
 }
 
 button.focus-guard-pill:focus-visible {
@@ -207,6 +252,28 @@ button.focus-guard-pill:focus-visible {
   background-image: var(--glass-sheen, none);
   backdrop-filter: blur(var(--glass-blur, 14px)) saturate(var(--glass-saturate, 1.45));
   border-color: var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.22)),
+    inset 1px 0 0 var(--glass-highlight-soft, rgba(255, 255, 255, 0.14)),
+    var(--shadow-card);
+}
+
+:root[data-glass-preset='dark_glass'] .settings-sidebar {
+  border-color: var(--glass-border, rgba(255, 255, 255, 0.2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 1px 0 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 42px rgba(0, 0, 0, 0.36);
+}
+
+:root[data-glass-preset='crystal'] .settings-sidebar {
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, 0.36)),
+    inset 1px 0 0 var(--glass-highlight-soft, rgba(255, 255, 255, 0.24)),
+    inset 0 -1px 0 oklch(100% 0 0 / 0.14),
+    0 8px 24px oklch(15% 0.02 255 / 0.14),
+    var(--shadow-card);
 }
 
 @media (max-width: 860px) {
@@ -236,6 +303,7 @@ button.focus-guard-pill:focus-visible {
   .settings-tab-btn,
   .settings-avatar-trigger,
   .settings-avatar-overlay,
+  .settings-name-input,
   button.focus-guard-pill {
     transition: none;
     transform: none;

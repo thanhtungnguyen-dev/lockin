@@ -4,7 +4,16 @@
  */
 import { ImagePlus, Music, Pause, PictureInPicture2, Play, SkipBack, SkipForward, Sparkles, Trash2 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import {
   MINI_CLOCK_CUSTOM_MAX,
   miniClockStatusLine,
@@ -16,7 +25,12 @@ import {
   type MiniClockPrefs,
   type MiniClockStatusMode,
 } from '../lib/mini-clock-status';
-import { MOTION_SPRING } from '../motion';
+import {
+  MOTION_EASE,
+  MOTION_ISLAND_COLLAPSE_SPRING,
+  MOTION_ISLAND_SPRING,
+  MOTION_SPRING,
+} from '../motion';
 import type { AppLanguage, Settings } from '../types';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -167,6 +181,13 @@ export function MiniClockSettings({
   const [draft, setDraft] = useState(prefs.customStatus);
   const [seed, setSeed] = useState(0);
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [stageWidth, setStageWidth] = useState(440);
+  const [measuredCompact, setMeasuredCompact] = useState<{ w: number; h: number } | null>(null);
+  const [measuredExpandedH, setMeasuredExpandedH] = useState<number | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const islandRef = useRef<HTMLDivElement | null>(null);
+  const compactRef = useRef<HTMLDivElement | null>(null);
+  const expRef = useRef<HTMLDivElement | null>(null);
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -174,6 +195,20 @@ export function MiniClockSettings({
     const t = window.setInterval(() => setSeed((n) => n + 1), 3200);
     return () => window.clearInterval(t);
   }, [prefs.statusMode, reduced]);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const sync = () => {
+      const w = Math.floor(el.clientWidth);
+      if (w > 0) setStageWidth((prev) => (prev === w ? prev : w));
+    };
+    sync();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const save = (patch: Partial<MiniClockPrefs>) =>
     onUpdateSettings({ miniClock: { ...prefs, ...patch } });
@@ -203,18 +238,114 @@ export function MiniClockSettings({
   const g = settings.glass;
   const hasCustomBg = Boolean(prefs.bgImage || (prefs.bgPreset && prefs.bgPreset !== 'none'));
   const previewBgCss = prefs.bgImage
-    ? `linear-gradient(rgba(8, 10, 16, 0.36), rgba(8, 10, 16, 0.44)), url("${prefs.bgImage}")`
+    ? prefs.bgTransparent
+      ? `linear-gradient(180deg, rgba(6, 9, 16, 0.24) 0%, rgba(6, 9, 16, 0.44) 100%), url("${prefs.bgImage}")`
+      : `linear-gradient(180deg, rgba(6, 9, 16, 0.32) 0%, rgba(6, 9, 16, 0.48) 100%), url("${prefs.bgImage}")`
     : prefs.bgPreset !== 'none'
       ? BG_GRADIENTS[prefs.bgPreset]
       : undefined;
 
-  const alpha = Math.max(0.14, Math.min(0.86, 0.86 - prefs.transparency * 0.7)).toFixed(2);
+  const maxAllowedW = Math.max(240, stageWidth - 24);
+  const presetExpandedW = prefs.size === 'compact' ? 380 : prefs.size === 'wide' ? 444 : 416;
+  const expandedW = Math.min(presetExpandedW, maxAllowedW);
+
+  useLayoutEffect(() => {
+    const cEl = compactRef.current;
+    if (cEl) {
+      const w = Math.ceil(cEl.offsetWidth) + 2;
+      const h = Math.ceil(cEl.offsetHeight) + 2;
+      if (w > 2 && h > 2) {
+        setMeasuredCompact((prev) => (prev && prev.w === w && prev.h === h ? prev : { w, h }));
+      }
+    }
+    const eEl = expRef.current;
+    if (eEl) {
+      const h = Math.ceil(eEl.offsetHeight) + 2;
+      if (h > 2) {
+        setMeasuredExpandedH((prev) => (prev === h ? prev : h));
+      }
+    }
+  }, [
+    prefs.size,
+    prefs.showAvatar,
+    prefs.showCompactLyrics,
+    prefs.showWaveform,
+    expandedW,
+    line,
+    lang,
+    settings.profileAvatar,
+  ]);
+
+  const fallbackCompactW = Math.max(
+    108,
+    Math.min(
+      332,
+      maxAllowedW,
+      74
+        + (prefs.showAvatar ? 34 : 0)
+        + (prefs.showCompactLyrics ? 156 : 0)
+        + (prefs.showWaveform ? 26 : 0)
+        + (prefs.showCompactLyrics || prefs.showWaveform ? 14 : 0),
+    ),
+  );
+  const compactW = Math.max(108, Math.min(332, maxAllowedW, measuredCompact?.w ?? fallbackCompactW));
+  const compactH = Math.max(36, measuredCompact?.h ?? 36);
+  const expandedH = Math.max(118, measuredExpandedH ?? (prefs.showAvatar ? 132 : 128));
+  const compactRadius = Math.round(compactH / 2);
+
+  const islandTransition = reduced
+    ? { duration: 0.01 }
+    : previewExpanded
+      ? MOTION_ISLAND_SPRING
+      : MOTION_ISLAND_COLLAPSE_SPRING;
+
+  const darkAlphaTop = Math.max(0.32, Math.min(0.94, 0.94 - prefs.transparency * 0.52)).toFixed(2);
+  const darkAlphaBot = Math.max(0.24, Math.min(0.90, 0.90 - prefs.transparency * 0.58)).toFixed(2);
+  const liqAlpha1 = Math.max(0.50, Math.min(0.84, 0.84 - prefs.transparency * 0.32)).toFixed(2);
+  const liqAlpha2 = Math.max(0.32, Math.min(0.68, 0.68 - prefs.transparency * 0.34)).toFixed(2);
+  const liqAlpha3 = Math.max(0.24, Math.min(0.56, 0.56 - prefs.transparency * 0.30)).toFixed(2);
+  const obsAlpha = Math.max(0.80, Math.min(0.98, 0.98 - prefs.transparency * 0.16)).toFixed(2);
+  const bgOpacity = prefs.bgTransparent
+    ? Math.max(0.22, Math.min(0.70, 0.72 - prefs.transparency * 0.46)).toFixed(2)
+    : '0.90';
+  const bgVeilAlpha = prefs.bgTransparent
+    ? Math.max(0.24, Math.min(0.56, 0.56 - prefs.transparency * 0.30)).toFixed(2)
+    : '0.84';
+
   const previewStyle = {
     '--mcp-accent': accentHex(prefs.accent),
-    '--mcp-alpha': alpha,
+    '--mcp-dark-top': darkAlphaTop,
+    '--mcp-dark-bot': darkAlphaBot,
+    '--mcp-liq-1': liqAlpha1,
+    '--mcp-liq-2': liqAlpha2,
+    '--mcp-liq-3': liqAlpha3,
+    '--mcp-obs-alpha': obsAlpha,
+    '--mcp-bg-opacity': bgOpacity,
+    '--mcp-bg-veil': bgVeilAlpha,
     '--mcp-tint': String(g.tintStrength),
     '--mcp-border': String(g.borderVisibility),
   } as CSSProperties;
+
+  const handleIslandMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    const el = islandRef.current;
+    if (!el || reduced) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const mx = ((e.clientX - rect.left) / rect.width) * 100;
+    const my = ((e.clientY - rect.top) / rect.height) * 100;
+    el.style.setProperty('--mx', `${mx.toFixed(1)}%`);
+    el.style.setProperty('--my', `${my.toFixed(1)}%`);
+  };
+
+  const handleIslandKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setPreviewExpanded((v) => !v);
+    } else if (e.key === 'Escape' && previewExpanded) {
+      e.preventDefault();
+      setPreviewExpanded(false);
+    }
+  };
 
   return (
     <section className="settings-card" aria-labelledby="sec-mini-clock" data-testid="settings-mini-clock">
@@ -224,114 +355,176 @@ export function MiniClockSettings({
       </div>
 
       <div
+        ref={stageRef}
         className="mcp-stage"
         data-theme={theme}
         data-highlights={g.highlights ? 'true' : 'false'}
         style={previewStyle}
       >
-        <div
-          className={`mcp-island${previewExpanded ? ' is-expanded' : ''}${hasCustomBg ? ' has-bg' : ''}`}
+        <motion.div
+          ref={islandRef}
+          role="button"
+          tabIndex={0}
+          aria-expanded={previewExpanded}
+          className={`mcp-island${previewExpanded ? ' is-expanded' : ''}${hasCustomBg ? ' has-bg' : ''}${hasCustomBg && prefs.bgTransparent ? ' is-bg-transparent' : ''}`}
           data-style={prefs.style}
           data-size={prefs.size}
           aria-label={en ? 'Dynamic Island interactive preview' : 'Xem trước Dynamic Island tương tác'}
+          initial={false}
+          animate={{
+            width: previewExpanded ? expandedW : compactW,
+            height: previewExpanded ? expandedH : compactH,
+            borderRadius: previewExpanded ? 24 : compactRadius,
+          }}
+          transition={islandTransition}
           onMouseEnter={() => {
             if (prefs.hoverExpand) setPreviewExpanded(true);
           }}
           onMouseLeave={() => {
             if (prefs.hoverExpand) setPreviewExpanded(false);
           }}
+          onMouseMove={handleIslandMouseMove}
           onClick={() => {
             if (!prefs.hoverExpand) setPreviewExpanded((v) => !v);
           }}
+          onKeyDown={handleIslandKeyDown}
         >
           {previewBgCss && (
-            <span
+            <motion.span
               className="mcp-island-bg"
               style={{ backgroundImage: previewBgCss }}
+              initial={false}
+              animate={{ scale: previewExpanded ? 1 : 1.06 }}
+              transition={islandTransition}
               aria-hidden="true"
             />
           )}
-          {!previewExpanded ? (
-            <div className="mcp-compact-row">
-              <div className="mcp-compact-left">
-                {prefs.showAvatar && (
-                  <span className="mcp-ring-sm" aria-hidden="true">
-                    <svg viewBox="0 0 28 28">
-                      <circle className="mcp-ring-bg" cx="14" cy="14" r="11.5" />
-                      <circle className="mcp-ring-fg" cx="14" cy="14" r="11.5" />
-                    </svg>
-                    <span className="mcp-avatar-sm">
-                      {settings.profileAvatar ? (
-                        <img src={settings.profileAvatar} alt="" width={20} height={20} />
-                      ) : (
-                        initials || 'M'
-                      )}
-                    </span>
-                  </span>
-                )}
-                <span className="mcp-time-sm">24:35</span>
-              </div>
-              {(prefs.showCompactLyrics || prefs.showWaveform) && (
-                <div className="mcp-compact-right">
-                  {prefs.showCompactLyrics && (
-                    <span className="mcp-compact-verse">♪ Habataitara modoranai...</span>
-                  )}
-                  {prefs.showWaveform && (
-                    <span className="mcp-wave" aria-hidden="true">
-                      <span /><span /><span /><span /><span />
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="mcp-exp-wrap">
-              <div className="mcp-exp-top">
-                <div className="mcp-exp-left">
+
+          <div className="mcp-layer-anchor" aria-hidden={previewExpanded}>
+            <motion.div
+              className="mcp-compact-layer"
+              initial={false}
+              animate={{
+                opacity: previewExpanded ? 0 : 1,
+                scale: previewExpanded ? 0.92 : 1,
+                y: previewExpanded ? -3 : 0,
+                filter: previewExpanded ? 'blur(4px)' : 'blur(0px)',
+              }}
+              transition={
+                reduced
+                  ? { duration: 0.01 }
+                  : previewExpanded
+                    ? { duration: 0.16, ease: MOTION_EASE }
+                    : { duration: 0.24, delay: 0.06, ease: MOTION_EASE }
+              }
+              style={{ pointerEvents: previewExpanded ? 'none' : 'auto' }}
+            >
+              <div ref={compactRef} className="mcp-compact-row">
+                <div className="mcp-compact-left">
                   {prefs.showAvatar && (
-                    <span className="mcp-ring" aria-hidden="true">
-                      <svg viewBox="0 0 42 42">
-                        <circle className="mcp-ring-bg" cx="21" cy="21" r="18" />
-                        <circle className="mcp-ring-fg" cx="21" cy="21" r="18" />
+                    <span className="mcp-ring-sm" aria-hidden="true">
+                      <svg viewBox="0 0 28 28">
+                        <circle className="mcp-ring-bg" cx="14" cy="14" r="11.5" />
+                        <circle className="mcp-ring-fg" cx="14" cy="14" r="11.5" />
                       </svg>
-                      <span className="mcp-avatar">
+                      <span className="mcp-avatar-sm">
                         {settings.profileAvatar ? (
-                          <img src={settings.profileAvatar} alt="" width={32} height={32} />
+                          <img src={settings.profileAvatar} alt="" width={20} height={20} />
                         ) : (
                           initials || 'M'
                         )}
                       </span>
                     </span>
                   )}
-                  <div className="mcp-text">
-                    <span className="mcp-time">24:35</span>
-                    <span className="mcp-status">{line || (en ? 'Deep Focus' : 'Tập trung sâu')}</span>
+                  <span className="mcp-time-sm">24:35</span>
+                </div>
+                {(prefs.showCompactLyrics || prefs.showWaveform) && (
+                  <div className="mcp-compact-right">
+                    {prefs.showCompactLyrics && (
+                      <span className="mcp-compact-verse">♪ Habataitara modoranai...</span>
+                    )}
+                    {prefs.showWaveform && (
+                      <span className="mcp-wave" aria-hidden="true">
+                        <span /><span /><span /><span /><span />
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </div>
+
+          <div className="mcp-layer-anchor" aria-hidden={!previewExpanded}>
+            <motion.div
+              className="mcp-exp-layer"
+              initial={false}
+              animate={{
+                opacity: previewExpanded ? 1 : 0,
+                scale: previewExpanded ? 1 : 0.94,
+                y: previewExpanded ? 0 : -8,
+                filter: previewExpanded ? 'blur(0px)' : 'blur(5px)',
+              }}
+              transition={
+                reduced
+                  ? { duration: 0.01 }
+                  : previewExpanded
+                    ? { duration: 0.28, delay: 0.07, ease: MOTION_EASE }
+                    : { duration: 0.15, ease: MOTION_EASE }
+              }
+              style={{ pointerEvents: previewExpanded ? 'auto' : 'none' }}
+            >
+              <div
+                ref={expRef}
+                className="mcp-exp-wrap"
+                style={{ width: Math.max(220, expandedW - 2) }}
+              >
+                <div className="mcp-exp-top">
+                  <div className="mcp-exp-left">
+                    {prefs.showAvatar && (
+                      <span className="mcp-ring" aria-hidden="true">
+                        <svg viewBox="0 0 36 36">
+                          <circle className="mcp-ring-bg" cx="18" cy="18" r="15.5" />
+                          <circle className="mcp-ring-fg" cx="18" cy="18" r="15.5" />
+                        </svg>
+                        <span className="mcp-avatar">
+                          {settings.profileAvatar ? (
+                            <img src={settings.profileAvatar} alt="" width={26} height={26} />
+                          ) : (
+                            initials || 'M'
+                          )}
+                        </span>
+                      </span>
+                    )}
+                    <div className="mcp-text">
+                      <span className="mcp-time">24:35</span>
+                      <span className="mcp-status">{line || (en ? 'Deep Focus' : 'Tập trung sâu')}</span>
+                    </div>
+                  </div>
+                  <div className="mcp-exp-btns" aria-hidden="true">
+                    <span className="mcp-circle-btn is-accent"><Pause size={11} /></span>
+                    <span className="mcp-circle-btn"><Sparkles size={11} /></span>
                   </div>
                 </div>
-                <div className="mcp-exp-btns" aria-hidden="true">
-                  <span className="mcp-circle-btn is-accent"><Pause size={11} /></span>
-                  <span className="mcp-circle-btn"><Sparkles size={11} /></span>
+                <div className="mcp-exp-music">
+                  <span className="mcp-album"><Music size={13} /></span>
+                  <span className="mcp-track">
+                    <strong>Blue Bird</strong>
+                    <small>Ikimonogakari</small>
+                  </span>
+                  <span className="mcp-exp-btns" aria-hidden="true">
+                    <span className="mcp-circle-btn"><SkipBack size={10} /></span>
+                    <span className="mcp-circle-btn"><Play size={10} /></span>
+                    <span className="mcp-circle-btn"><SkipForward size={10} /></span>
+                  </span>
+                </div>
+                <div className="mcp-exp-verse">
+                  <span>Habataitara modoranai to itte</span>
+                  <small>Mezashita no wa aoi aoi ano sora</small>
                 </div>
               </div>
-              <div className="mcp-exp-music">
-                <span className="mcp-album"><Music size={13} /></span>
-                <span className="mcp-track">
-                  <strong>Blue Bird</strong>
-                  <small>Ikimonogakari</small>
-                </span>
-                <span className="mcp-exp-btns" aria-hidden="true">
-                  <span className="mcp-circle-btn"><SkipBack size={10} /></span>
-                  <span className="mcp-circle-btn"><Play size={10} /></span>
-                  <span className="mcp-circle-btn"><SkipForward size={10} /></span>
-                </span>
-              </div>
-              <div className="mcp-exp-verse">
-                <span>Habataitara modoranai to itte</span>
-                <small>Mezashita no wa aoi aoi ano sora</small>
-              </div>
-            </div>
-          )}
-        </div>
+            </motion.div>
+          </div>
+        </motion.div>
         <span className="mcp-stage-hint">
           {prefs.hoverExpand
             ? en
@@ -435,6 +628,7 @@ export function MiniClockSettings({
             ref={bgFileInputRef}
             type="file"
             accept="image/*"
+            aria-label={en ? 'Upload Dynamic Island wallpaper' : 'Tải ảnh nền Dynamic Island'}
             className="sr-only"
             onChange={handleUploadBg}
           />
@@ -472,6 +666,25 @@ export function MiniClockSettings({
             );
           })}
         </div>
+      </div>
+
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <label htmlFor="toggle-island-bg-transparent" className="settings-label">
+            {en ? 'Glass-transparent wallpaper' : 'Ảnh nền trong suốt như kính'}
+          </label>
+          <p className="settings-hint">
+            {en
+              ? 'Blend your wallpaper as frosted glass scaled by transparency'
+              : 'Làm mờ ảnh nền trong suốt như kính theo thanh độ trong suốt'}
+          </p>
+        </div>
+        <ToggleSwitch
+          id="toggle-island-bg-transparent"
+          checked={prefs.bgTransparent}
+          label={en ? 'Glass-transparent wallpaper' : 'Ảnh nền trong suốt như kính'}
+          onChange={(next) => save({ bgTransparent: next })}
+        />
       </div>
 
       {/* Island Size */}
