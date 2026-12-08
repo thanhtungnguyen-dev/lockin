@@ -15,18 +15,18 @@
       background: transparent;
       user-select: none;
       -webkit-user-select: none;
-      font-family: 'Segoe UI Variable Text', 'Segoe UI', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Text', 'Segoe UI', 'Be Vietnam Pro', system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Generous transparent stage inside the 548x216 window so shadows never touch window bounds */
+    /* Generous transparent stage inside the 600x216 window so shadows never touch window bounds */
     .stage {
       width: 100%;
       height: 100%;
       display: flex;
       justify-content: center;
       align-items: flex-start;
-      padding: 16px 18px 22px;
+      padding: 16px 14px 22px;
       pointer-events: none;
     }
 
@@ -34,9 +34,9 @@
       --di-accent: #fb923c;
       --mx: 50%;
       --my: 20%;
-      --g-alpha: 0.48;
+      --g-alpha: 0.86;
       --bg-opacity: 0.36;
-      --bg-veil: 0.30;
+      --bg-veil: 0.32;
       pointer-events: auto;
       position: relative;
       flex-shrink: 0;
@@ -44,31 +44,33 @@
       height: 36px;
       padding: 0;
       border-radius: 18px;
-      background-color: var(--di-bg, rgba(10, 14, 24, var(--g-alpha, 0.48)));
-      background-image: linear-gradient(
-        160deg,
-        rgba(255, 255, 255, 0.16) 0%,
-        rgba(255, 255, 255, 0.04) 40%,
-        rgba(8, 12, 22, 0.18) 100%
-      );
-      backdrop-filter: blur(26px) saturate(190%);
-      -webkit-backdrop-filter: blur(26px) saturate(190%);
-      border: 1px solid rgba(255, 255, 255, 0.24);
+      background-color: var(--di-bg, rgba(11, 13, 20, var(--g-alpha, 0.86)));
+      background-image:
+        radial-gradient(240px 110px at 78% 48%, color-mix(in srgb, var(--di-accent) 16%, transparent) 0%, transparent 72%),
+        linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.09) 0%,
+          rgba(255, 255, 255, 0.015) 42%,
+          rgba(0, 0, 0, 0.14) 100%
+        );
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      border: 1px solid rgba(255, 255, 255, 0.15);
       box-shadow:
-        0 0 0 0.75px rgba(2, 6, 23, 0.36),
-        inset 0 1px 0.5px rgba(255, 255, 255, 0.44),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.32),
-        0 7px 14px -5px rgba(2, 6, 23, 0.34),
-        0 2px 5px -1px rgba(2, 6, 23, 0.18);
+        0 0 0 0.75px rgba(0, 0, 0, 0.48),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.32),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.36),
+        0 7px 14px -5px rgba(0, 0, 0, 0.38),
+        0 2px 5px -1px rgba(0, 0, 0, 0.20);
       color: #f8fafc;
       cursor: grab;
       overflow: hidden;
       transform-origin: top center;
-      will-change: width, height, border-radius;
+      will-change: width, height, border-radius, transform;
       transition:
-        border-color 320ms ease,
-        box-shadow 360ms ease,
-        background-color 300ms ease,
+        border-color 300ms ease,
+        box-shadow 340ms ease,
+        background-color 280ms ease,
         color 240ms ease;
     }
 
@@ -77,11 +79,21 @@
     /* Expanded ambient shadow (tight blur so alpha reaches 0 well inside 548x216) */
     .island.is-expanded {
       box-shadow:
-        0 0 0 0.75px rgba(2, 6, 23, 0.42),
-        inset 0 1px 0.5px rgba(255, 255, 255, 0.50),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.36),
-        0 10px 18px -6px rgba(2, 6, 23, 0.40),
-        0 3px 7px -2px rgba(2, 6, 23, 0.22);
+        0 0 0 0.75px rgba(0, 0, 0, 0.52),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.36),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.40),
+        0 10px 18px -6px rgba(0, 0, 0, 0.44),
+        0 3px 7px -2px rgba(0, 0, 0, 0.24);
+    }
+
+    /* Tighter horizontal shadow for wide cinema_bar so 0/255 edge pixels stay pure */
+    .island[data-layout='cinema_bar'].is-expanded {
+      box-shadow:
+        0 0 0 0.75px rgba(0, 0, 0, 0.52),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.36),
+        inset 0 -1px 0 rgba(0, 0, 0, 0.40),
+        0 8px 13px -6px rgba(0, 0, 0, 0.44),
+        0 2px 5px -1px rgba(0, 0, 0, 0.24);
     }
 
     /* Custom Wallpaper / Gradient Layer inside the glass (scale synced to spring progress) */
@@ -104,25 +116,25 @@
     }
 
     .island.has-bg.is-bg-glass {
-      background-color: rgba(8, 11, 19, var(--bg-veil, 0.30));
-      border-color: rgba(255, 255, 255, 0.30);
-    }
-
-    .island.has-bg:not(.is-bg-glass) {
-      background-color: rgba(8, 11, 19, 0.78);
+      background-color: rgba(11, 13, 20, var(--bg-veil, 0.32));
       border-color: rgba(255, 255, 255, 0.26);
     }
 
-    /* Overhead Curved Specular Edge (Apple Liquid Glass rim) */
+    .island.has-bg:not(.is-bg-glass) {
+      background-color: rgba(9, 11, 18, 0.82);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    /* Overhead 1px White Specular Rim (MacBook Liquid Glass) */
     .island::before {
       content: '';
       position: absolute;
       top: 0;
-      left: 10%;
-      right: 10%;
+      left: 8%;
+      right: 8%;
       height: 1px;
       border-radius: 999px;
-      background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.88) 50%, transparent 100%);
+      background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.82) 50%, transparent 100%);
       pointer-events: none;
       z-index: 4;
     }
@@ -137,9 +149,9 @@
       pointer-events: none;
       opacity: 0;
       background: radial-gradient(
-        180px circle at var(--mx) var(--my),
-        rgba(255, 255, 255, 0.18) 0%,
-        rgba(255, 255, 255, 0.04) 46%,
+        190px circle at var(--mx) var(--my),
+        rgba(255, 255, 255, 0.14) 0%,
+        rgba(255, 255, 255, 0.03) 48%,
         transparent 74%
       );
       transition: opacity 280ms ease;
@@ -151,12 +163,12 @@
 
     /* Micro-pulse on state / track transition (tight halo, zero edge bleed) */
     .island.is-pulse {
-      border-color: color-mix(in srgb, var(--di-accent) 72%, rgba(255, 255, 255, 0.52));
+      border-color: color-mix(in srgb, var(--di-accent) 72%, rgba(255, 255, 255, 0.45));
       box-shadow:
         0 0 0 1px color-mix(in srgb, var(--di-accent) 44%, transparent),
-        inset 0 1px 0 rgba(255, 255, 255, 0.62),
+        inset 0 1px 0 rgba(255, 255, 255, 0.56),
         0 0 11px -2px color-mix(in srgb, var(--di-accent) 34%, transparent),
-        0 9px 16px -6px rgba(2, 6, 23, 0.36);
+        0 9px 16px -6px rgba(0, 0, 0, 0.40);
     }
 
     /* Distraction Guard Alert State */
@@ -164,9 +176,9 @@
       border-color: rgba(248, 113, 113, 0.82);
       box-shadow:
         0 0 0 1px rgba(239, 68, 68, 0.42),
-        inset 0 1px 0 rgba(254, 202, 202, 0.52),
-        0 0 11px -2px rgba(239, 68, 68, 0.32),
-        0 10px 18px -6px rgba(2, 6, 23, 0.40);
+        inset 0 1px 0 rgba(254, 202, 202, 0.48),
+        0 0 11px -2px rgba(239, 68, 68, 0.30),
+        0 10px 18px -6px rgba(0, 0, 0, 0.44);
     }
 
     /* Crystal-clear dark-glass text legibility over bright tabs/bookmarks */
@@ -178,37 +190,37 @@
     .track-artist,
     .lyric-current,
     .lyric-next {
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.82), 0 0 10px rgba(0, 0, 0, 0.48);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.82), 0 0 10px rgba(0, 0, 0, 0.44);
     }
 
     /* ── 4 Material Styles ─────────────────────────────────────────────── */
 
-    /* 1. Liquid Clear: Luminous icy frosted crystal with high-contrast #0f172a ink */
+    /* 1. Liquid Clear: Luminous frosted alabaster crystal with crisp #0f172a ink */
     .island[data-style='liquid_clear']:not(.has-bg) {
       background-color: transparent;
       background-image: linear-gradient(
         155deg,
-        rgba(255, 255, 255, var(--liq-a1, 0.72)) 0%,
-        rgba(237, 245, 255, var(--liq-a2, 0.56)) 52%,
-        rgba(226, 237, 252, var(--liq-a3, 0.50)) 100%
+        rgba(255, 255, 255, var(--liq-a1, 0.84)) 0%,
+        rgba(241, 247, 255, var(--liq-a2, 0.72)) 52%,
+        rgba(232, 241, 253, var(--liq-a3, 0.66)) 100%
       );
-      border: 1px solid rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.92);
       box-shadow:
-        0 0 0 0.75px rgba(15, 23, 42, 0.16),
-        inset 0 1px 0.5px rgba(255, 255, 255, 0.96),
+        0 0 0 0.75px rgba(15, 23, 42, 0.14),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.98),
         inset 0 -1px 0 rgba(15, 23, 42, 0.08),
-        0 7px 14px -5px rgba(15, 23, 42, 0.18),
-        0 2px 5px -1px rgba(15, 23, 42, 0.10);
+        0 7px 14px -5px rgba(15, 23, 42, 0.16),
+        0 2px 5px -1px rgba(15, 23, 42, 0.09);
       color: #0f172a;
     }
 
     .island[data-style='liquid_clear'].is-expanded:not(.has-bg) {
       box-shadow:
-        0 0 0 0.75px rgba(15, 23, 42, 0.18),
+        0 0 0 0.75px rgba(15, 23, 42, 0.16),
         inset 0 1px 0.5px rgba(255, 255, 255, 0.98),
         inset 0 -1px 0 rgba(15, 23, 42, 0.09),
-        0 10px 18px -6px rgba(15, 23, 42, 0.22),
-        0 3px 7px -2px rgba(15, 23, 42, 0.11);
+        0 10px 18px -6px rgba(15, 23, 42, 0.20),
+        0 3px 7px -2px rgba(15, 23, 42, 0.10);
     }
 
     .island[data-style='liquid_clear']:not(.has-bg) .compact-time,
@@ -238,15 +250,18 @@
     .island[data-style='liquid_clear']:not(.has-bg) .compact-time,
     .island[data-style='liquid_clear']:not(.has-bg) .focus-time,
     .island[data-style='liquid_clear']:not(.has-bg) .track-title,
-    .island[data-style='liquid_clear']:not(.has-bg) .lyric-current,
     .island[data-style='liquid_clear']:not(.has-bg) .compact-avatar,
     .island[data-style='liquid_clear']:not(.has-bg) .exp-avatar {
       color: #0f172a;
     }
 
+    .island[data-style='liquid_clear']:not(.has-bg) .lyric-current {
+      color: color-mix(in srgb, var(--di-accent) 42%, #0f172a);
+    }
+
     .island[data-style='liquid_clear']:not(.has-bg) .compact-avatar,
     .island[data-style='liquid_clear']:not(.has-bg) .exp-avatar {
-      background: rgba(15, 23, 42, 0.09);
+      background: rgba(15, 23, 42, 0.08);
     }
 
     .island[data-style='liquid_clear']:not(.has-bg) .focus-status,
@@ -258,29 +273,35 @@
 
     .island[data-style='liquid_clear']:not(.has-bg) .di-btn {
       color: #0f172a;
-      background: rgba(255, 255, 255, 0.64);
-      border-color: rgba(15, 23, 42, 0.14);
     }
 
-    .island[data-style='liquid_clear']:not(.has-bg) .di-btn:hover {
-      background: rgba(255, 255, 255, 0.92);
-      border-color: rgba(15, 23, 42, 0.24);
+    .island[data-style='liquid_clear']:not(.has-bg) .di-btn.is-ghost:hover,
+    .island[data-style='liquid_clear']:not(.has-bg) .di-btn.is-media:hover {
+      background: rgba(15, 23, 42, 0.09);
     }
 
     .island[data-style='liquid_clear']:not(.has-bg) .di-btn.is-primary {
-      background: color-mix(in srgb, var(--di-accent) 22%, rgba(255, 255, 255, 0.72));
-      border-color: color-mix(in srgb, var(--di-accent) 48%, rgba(15, 23, 42, 0.14));
+      color: #0f172a;
+      background: color-mix(in srgb, var(--di-accent) 22%, rgba(255, 255, 255, 0.76));
+      border-color: color-mix(in srgb, var(--di-accent) 48%, rgba(15, 23, 42, 0.16));
     }
 
-    .island[data-style='liquid_clear']:not(.has-bg) .lyric-box,
     .island[data-style='liquid_clear']:not(.has-bg) .album-art {
-      background: rgba(255, 255, 255, 0.54);
-      border-color: rgba(15, 23, 42, 0.11);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+      background: rgba(15, 23, 42, 0.06);
+      border-color: rgba(15, 23, 42, 0.12);
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
     }
 
-    .island[data-style='liquid_clear']:not(.has-bg) .music-tier {
-      border-top-color: rgba(15, 23, 42, 0.11);
+    .island[data-style='liquid_clear']:not(.has-bg) .layout-divider {
+      background: linear-gradient(180deg, transparent 0%, rgba(15, 23, 42, 0.18) 20%, rgba(15, 23, 42, 0.18) 80%, transparent 100%);
+    }
+
+    .island[data-style='liquid_clear'][data-layout='music_stage']:not(.has-bg) .layout-divider {
+      background: linear-gradient(90deg, transparent 0%, rgba(15, 23, 42, 0.16) 10%, rgba(15, 23, 42, 0.16) 90%, transparent 100%);
+    }
+
+    .island[data-style='liquid_clear'][data-layout='cinema_bar']:not(.has-bg) .utility-btns {
+      border-left-color: rgba(15, 23, 42, 0.14);
     }
 
     .island[data-style='liquid_clear']:not(.has-bg).is-music-playing .wave span:nth-child(2),
@@ -289,8 +310,8 @@
     }
 
     .island[data-style='liquid_clear']:not(.has-bg) .distraction-bar {
-      background: rgba(239, 68, 68, 0.14);
-      border-color: rgba(220, 38, 38, 0.34);
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(220, 38, 38, 0.30);
       color: #991b1b;
     }
 
@@ -300,42 +321,42 @@
       color: #ffffff;
     }
 
-    /* 2. Obsidian: True glossy pitch-black Apple Dynamic Island pill */
+    /* 2. Obsidian: True glossy pitch-black MacBook hardware pill */
     .island[data-style='obsidian']:not(.has-bg) {
-      background-color: rgba(5, 6, 10, 0.96);
+      background-color: rgba(4, 5, 8, 0.98);
       background-image: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.11) 0%,
-        rgba(255, 255, 255, 0.02) 34%,
-        transparent 60%
+        rgba(255, 255, 255, 0.09) 0%,
+        rgba(255, 255, 255, 0.015) 32%,
+        transparent 56%
       );
-      border-color: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.12);
       box-shadow:
-        0 0 0 0.75px rgba(0, 0, 0, 0.65),
-        inset 0 1px 0.5px rgba(255, 255, 255, 0.24),
-        inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-        0 7px 14px -5px rgba(0, 0, 0, 0.44),
-        0 2px 5px -1px rgba(0, 0, 0, 0.24);
+        0 0 0 0.75px rgba(0, 0, 0, 0.72),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.22),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+        0 7px 14px -5px rgba(0, 0, 0, 0.46),
+        0 2px 5px -1px rgba(0, 0, 0, 0.26);
     }
 
     .island[data-style='obsidian'].is-expanded:not(.has-bg) {
       box-shadow:
-        0 0 0 0.75px rgba(0, 0, 0, 0.72),
-        inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
-        inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-        0 10px 18px -6px rgba(0, 0, 0, 0.48),
-        0 3px 7px -2px rgba(0, 0, 0, 0.26);
+        0 0 0 0.75px rgba(0, 0, 0, 0.78),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.26),
+        inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+        0 10px 18px -6px rgba(0, 0, 0, 0.50),
+        0 3px 7px -2px rgba(0, 0, 0, 0.28);
     }
 
-    /* 3. Aurora Edge: Smoked crystal with refined luminous accent rim */
+    /* 3. Aurora Edge: Velvety obsidian silk with luminous accent rim */
     .island[data-style='aurora_edge'] {
-      border-color: color-mix(in srgb, var(--di-accent) 62%, rgba(255, 255, 255, 0.36));
+      border-color: color-mix(in srgb, var(--di-accent) 62%, rgba(255, 255, 255, 0.30));
       box-shadow:
-        0 0 0 0.75px rgba(2, 6, 23, 0.34),
-        inset 0 1px 0.5px rgba(255, 255, 255, 0.52),
+        0 0 0 0.75px rgba(0, 0, 0, 0.44),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.44),
         inset 0 0 9px -2px color-mix(in srgb, var(--di-accent) 26%, transparent),
         0 0 11px -2px color-mix(in srgb, var(--di-accent) 30%, transparent),
-        0 9px 17px -6px rgba(2, 6, 23, 0.36);
+        0 9px 17px -6px rgba(0, 0, 0, 0.42);
     }
 
     .island[data-style='aurora_edge'].is-music-playing,
@@ -346,19 +367,19 @@
     @keyframes diAuroraBreath {
       0%, 100% {
         box-shadow:
-          0 0 0 0.75px rgba(2, 6, 23, 0.34),
-          inset 0 1px 0.5px rgba(255, 255, 255, 0.48),
+          0 0 0 0.75px rgba(0, 0, 0, 0.44),
+          inset 0 1px 0.5px rgba(255, 255, 255, 0.42),
           inset 0 0 8px -2px color-mix(in srgb, var(--di-accent) 20%, transparent),
           0 0 9px -2px color-mix(in srgb, var(--di-accent) 24%, transparent),
-          0 9px 16px -6px rgba(2, 6, 23, 0.34);
+          0 9px 16px -6px rgba(0, 0, 0, 0.40);
       }
       50% {
         box-shadow:
-          0 0 0 0.75px rgba(2, 6, 23, 0.36),
-          inset 0 1px 0.5px rgba(255, 255, 255, 0.62),
+          0 0 0 0.75px rgba(0, 0, 0, 0.46),
+          inset 0 1px 0.5px rgba(255, 255, 255, 0.56),
           inset 0 0 10px -2px color-mix(in srgb, var(--di-accent) 34%, transparent),
           0 0 12px -2px color-mix(in srgb, var(--di-accent) 38%, transparent),
-          0 10px 18px -6px rgba(2, 6, 23, 0.38);
+          0 10px 18px -6px rgba(0, 0, 0, 0.44);
       }
     }
 
@@ -427,7 +448,7 @@
       overflow: hidden;
       display: grid;
       place-items: center;
-      background: rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.14);
       font-size: 9px;
       font-weight: 700;
     }
@@ -523,32 +544,27 @@
       50% { transform: scaleY(0.96); }
     }
 
-    /* Expanded Layer (panoramic wider & slimmer, pre-laid out at exact target width) */
+    /* ── Shared Expanded Primitives ────────────────────────────────────── */
     .expanded-wrap {
-      width: 476px;
-      padding: 10px 14px 11px;
+      width: 538px;
+      padding: 11px 16px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 8px;
       opacity: 0;
       visibility: hidden;
       pointer-events: none;
       transform: translate3d(-50%, -7px, 0) scale(0.94);
     }
 
-    .focus-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+    .expanded-main {
       min-width: 0;
     }
 
-    .focus-left {
+    .focus-row {
       display: flex;
       align-items: center;
       gap: 9px;
-      flex: 1;
       min-width: 0;
     }
 
@@ -582,21 +598,30 @@
       color: #ffffff;
     }
 
-    .focus-meta {
+    .focus-body {
       display: flex;
       flex-direction: column;
       flex: 1;
       min-width: 0;
-      gap: 1px;
+      gap: 2px;
+    }
+
+    .focus-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
     }
 
     .focus-time {
-      font-size: 17.5px;
+      font-size: 18px;
       font-weight: 700;
       line-height: 1.05;
-      letter-spacing: -0.025em;
+      letter-spacing: -0.028em;
       font-variant-numeric: tabular-nums;
       color: #ffffff;
+      white-space: nowrap;
     }
 
     .focus-status {
@@ -606,11 +631,11 @@
       width: 100%;
       min-width: 0;
       max-width: none;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 500;
       line-height: 1.2;
       letter-spacing: -0.01em;
-      color: rgba(241, 245, 249, 0.92);
+      color: rgba(241, 245, 249, 0.88);
     }
 
     #exp-status {
@@ -622,63 +647,88 @@
     }
 
     .status-dot {
-      width: 6px;
-      height: 6px;
+      width: 5.5px;
+      height: 5.5px;
       border-radius: 999px;
       background: #22c55e;
       flex-shrink: 0;
+      box-shadow: 0 0 6px rgba(34, 197, 94, 0.55);
     }
 
-    .island[data-phase='break'] .status-dot { background: #38bdf8; }
-    .island[data-status='paused'] .status-dot { background: #f59e0b; }
-    .island[data-guard='distracted'] .status-dot { background: #ef4444; }
+    .island[data-phase='break'] .status-dot { background: #38bdf8; box-shadow: 0 0 6px rgba(56, 189, 248, 0.55); }
+    .island[data-status='paused'] .status-dot { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.55); }
+    .island[data-guard='distracted'] .status-dot { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.65); }
 
-    .btn-row {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      flex-shrink: 0;
-    }
-
+    /* Signature Accent Pause Pill + Borderless Apple Glyphs */
     .di-btn {
-      width: 27px;
-      height: 27px;
+      width: 24px;
+      height: 24px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      background: rgba(255, 255, 255, 0.11);
+      border: none;
+      background: transparent;
       color: #f8fafc;
       display: grid;
       place-items: center;
       cursor: pointer;
       padding: 0;
+      flex-shrink: 0;
       transition:
         background-color 180ms ease,
         border-color 180ms ease,
-        box-shadow 180ms ease,
+        opacity 180ms ease,
         transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    .di-btn:hover {
-      background: rgba(255, 255, 255, 0.22);
-      border-color: rgba(255, 255, 255, 0.42);
-      transform: translateY(-1px);
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
-    }
-
-    .di-btn:active { transform: scale(0.92); }
+    .di-btn:active { transform: scale(0.88); }
 
     .di-btn:focus-visible {
       outline: 2px solid var(--di-accent);
       outline-offset: 1px;
     }
 
+    /* ONLY btn-pause keeps the signature accent circular pill */
     .di-btn.is-primary {
-      background: color-mix(in srgb, var(--di-accent) 28%, transparent);
-      border-color: color-mix(in srgb, var(--di-accent) 56%, transparent);
+      width: 26px;
+      height: 26px;
+      background: color-mix(in srgb, var(--di-accent) 26%, rgba(255, 255, 255, 0.08));
+      border: 1px solid color-mix(in srgb, var(--di-accent) 56%, rgba(255, 255, 255, 0.16));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
     }
 
     .di-btn.is-primary:hover {
-      background: color-mix(in srgb, var(--di-accent) 42%, transparent);
+      background: color-mix(in srgb, var(--di-accent) 42%, rgba(255, 255, 255, 0.12));
+      border-color: color-mix(in srgb, var(--di-accent) 76%, rgba(255, 255, 255, 0.28));
+      transform: scale(1.04);
+    }
+
+    /* Borderless Apple media glyphs */
+    .di-btn.is-media {
+      width: 24px;
+      height: 24px;
+      opacity: 0.90;
+    }
+
+    .di-btn.is-media:hover {
+      background: rgba(255, 255, 255, 0.14);
+      opacity: 1;
+    }
+
+    .di-btn.is-media-main {
+      width: 26px;
+      height: 26px;
+      opacity: 0.98;
+    }
+
+    /* Subtle borderless utility glyphs (Restore / Snap / Dismiss) */
+    .di-btn.is-ghost {
+      width: 22px;
+      height: 22px;
+      opacity: 0.62;
+    }
+
+    .di-btn.is-ghost:hover {
+      background: rgba(255, 255, 255, 0.14);
+      opacity: 1;
     }
 
     .di-btn svg {
@@ -691,13 +741,49 @@
       stroke-linejoin: round;
     }
 
-    /* Music & Verse Sections (panoramic slim profile) */
+    .di-btn.is-media-main svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .di-btn.is-ghost svg {
+      width: 11.5px;
+      height: 11.5px;
+    }
+
+    .utility-btns,
+    .music-controls {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    /* Hairline Divider */
+    .layout-divider {
+      display: none;
+      flex-shrink: 0;
+      width: 1px;
+      height: 46px;
+      background: linear-gradient(
+        180deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.22) 20%,
+        rgba(255, 255, 255, 0.22) 80%,
+        transparent 100%
+      );
+    }
+
+    .island.has-music .layout-divider {
+      display: block;
+    }
+
+    /* Music Zone (unboxed lyrics, warm glowing squircle art) */
     .music-tier {
       display: none;
-      flex-direction: column;
-      gap: 6px;
-      padding-top: 6px;
-      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
       will-change: opacity, transform;
     }
 
@@ -705,100 +791,435 @@
       display: flex;
     }
 
-    .music-row {
+    .album-art {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow:
+        0 4px 12px rgba(0, 0, 0, 0.44),
+        0 0 12px color-mix(in srgb, var(--di-accent) 22%, transparent);
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+    }
+
+    .music-body {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+      gap: 1px;
+    }
+
+    .track-headline {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .track-title {
+      font-size: 12.5px;
+      font-weight: 650;
+      line-height: 1.22;
+      letter-spacing: -0.015em;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .track-artist {
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 1.2;
+      color: rgba(226, 232, 240, 0.72);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 1;
+      min-width: 0;
+    }
+
+    /* Unboxed Apple Music Lyrics directly on obsidian glass */
+    .lyric-box {
+      padding: 0;
+      border: none;
+      background: transparent;
+      box-shadow: none;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      will-change: opacity, transform;
+    }
+
+    .lyric-current {
+      font-size: 11px;
+      font-weight: 550;
+      line-height: 1.28;
+      color: color-mix(in srgb, var(--di-accent) 24%, #ffffff);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: opacity 240ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1), filter 240ms ease;
+    }
+
+    .lyric-current.is-swap {
+      opacity: 0;
+      transform: translateY(4px);
+      filter: blur(2px);
+    }
+
+    .lyric-next {
+      font-size: 10px;
+      line-height: 1.22;
+      color: rgba(203, 213, 225, 0.66);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .lyric-next.is-empty {
+      display: none;
+    }
+
+    .exp-wave {
+      display: none;
+    }
+
+    /* ── LAYOUT 1: Alcove Split (Default ⭐, ~540x83 music / ~352x62 focus) ── */
+    .island[data-layout='alcove_split'].has-music .expanded-wrap {
+      padding: 11px 16px;
+    }
+
+    .island[data-layout='alcove_split'].has-music .expanded-main {
+      display: grid;
+      grid-template-columns: 224px 1px minmax(0, 1fr);
+      grid-template-rows: auto auto;
+      column-gap: 13px;
+      align-items: center;
+    }
+
+    .island[data-layout='alcove_split'].has-music .focus-row {
+      grid-column: 1;
+      grid-row: 1 / 3;
+    }
+
+    .island[data-layout='alcove_split'].has-music .layout-divider {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      height: 50px;
+    }
+
+    .island[data-layout='alcove_split'].has-music .music-tier {
+      grid-column: 3;
+      grid-row: 1 / 3;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .island[data-layout='alcove_split'].has-music .music-body {
+      gap: 1px;
+    }
+
+    .island[data-layout='alcove_split'].has-music .track-artist,
+    .island[data-layout='alcove_split'].has-music .lyric-next {
+      display: none;
+    }
+
+    .island[data-layout='alcove_split'].has-music .music-controls {
+      margin-top: 3px;
+      align-self: flex-start;
+    }
+
+    .island[data-layout='alcove_split'].has-music .utility-btns {
+      grid-column: 3;
+      grid-row: 2;
+      justify-self: end;
+      align-self: end;
+      position: relative;
+      z-index: 3;
+    }
+
+    /* Alcove Split focus-only (~324x60) */
+    .island[data-layout='alcove_split']:not(.has-music) .expanded-wrap {
+      padding: 10px 13px;
+    }
+
+    .island[data-layout='alcove_split']:not(.has-music) .expanded-main {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
     }
 
-    .music-left {
-      display: flex;
+    .island[data-layout='alcove_split']:not(.has-music) .focus-row {
+      flex: 1;
+    }
+
+    /* ── LAYOUT 2: Apple Music Stage (~472x110 music / ~340x58 focus) ──── */
+    .island[data-layout='music_stage'] .expanded-wrap {
+      padding: 9px 14px 11px;
+      gap: 7px;
+    }
+
+    .island[data-layout='music_stage'] .expanded-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: auto auto auto;
+      align-items: center;
+      column-gap: 6px;
+    }
+
+    .island[data-layout='music_stage'] .focus-row {
+      grid-column: 1;
+      grid-row: 1;
+      height: 26px;
+      gap: 7px;
+    }
+
+    .island[data-layout='music_stage'] .exp-avatar-wrap {
+      width: 22px;
+      height: 22px;
+    }
+
+    .island[data-layout='music_stage'] .exp-ring {
+      width: 22px;
+      height: 22px;
+    }
+
+    .island[data-layout='music_stage'] .exp-avatar {
+      width: 16px;
+      height: 16px;
+      font-size: 8.5px;
+    }
+
+    .island[data-layout='music_stage'] .focus-body {
+      flex-direction: row;
       align-items: center;
       gap: 8px;
-      min-width: 0;
-      flex: 1;
     }
 
-    .album-art {
+    .island[data-layout='music_stage'] .focus-top {
+      flex-shrink: 0;
+      gap: 7px;
+    }
+
+    .island[data-layout='music_stage'] .focus-time {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .island[data-layout='music_stage'] .focus-status {
+      flex: 1;
+      width: auto;
+      font-size: 10.5px;
+      color: rgba(226, 232, 240, 0.82);
+    }
+
+    .island[data-layout='music_stage'] .di-btn.is-primary {
+      width: 22px;
+      height: 22px;
+    }
+
+    .island[data-layout='music_stage'] .di-btn.is-primary svg {
+      width: 10.5px;
+      height: 10.5px;
+    }
+
+    .island[data-layout='music_stage'] .utility-btns {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .island[data-layout='music_stage'] .layout-divider {
+      grid-column: 1 / 3;
+      grid-row: 2;
+      width: 100%;
+      height: 1px;
+      margin: 7px 0 8px;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.18) 10%,
+        rgba(255, 255, 255, 0.18) 90%,
+        transparent 100%
+      );
+    }
+
+    .island[data-layout='music_stage'] .music-tier {
+      grid-column: 1 / 3;
+      grid-row: 3;
+      gap: 11px;
+      align-items: center;
+    }
+
+    .island[data-layout='music_stage'] .album-art {
+      width: 46px;
+      height: 46px;
+      border-radius: 11px;
+    }
+
+    .island[data-layout='music_stage'] .music-body {
+      flex-direction: row;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .island[data-layout='music_stage'] .music-text-col {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .island[data-layout='music_stage'] .track-title {
+      font-size: 12.5px;
+    }
+
+    .island[data-layout='music_stage'] .lyric-current {
+      font-size: 11.5px;
+    }
+
+    .island[data-layout='music_stage'] .music-controls {
+      gap: 3px;
+    }
+
+    .island[data-layout='music_stage'] .di-btn.is-media {
+      width: 26px;
+      height: 26px;
+    }
+
+    .island[data-layout='music_stage'] .di-btn.is-media-main {
       width: 30px;
       height: 30px;
-      border-radius: 8px;
-      overflow: hidden;
-      background: rgba(255, 255, 255, 0.1);
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      flex-shrink: 0;
-      display: grid;
-      place-items: center;
     }
 
-    .track-meta {
+    .island[data-layout='music_stage'] .di-btn.is-media-main svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    /* ── LAYOUT 3: Cinema Bar (~516x58, border-radius 29px 1-row HUD) ──── */
+    .island[data-layout='cinema_bar'] .expanded-wrap {
+      padding: 9px 14px;
+      gap: 6px;
+    }
+
+    .island[data-layout='cinema_bar'] .expanded-main {
       display: flex;
-      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      min-height: 38px;
+    }
+
+    .island[data-layout='cinema_bar'] .focus-row {
+      flex-shrink: 0;
+      gap: 8px;
+    }
+
+    .island[data-layout='cinema_bar']:not(.has-music) .focus-row {
+      flex: 1;
+    }
+
+    .island[data-layout='cinema_bar'] .exp-avatar-wrap {
+      width: 30px;
+      height: 30px;
+    }
+
+    .island[data-layout='cinema_bar'] .exp-ring {
+      width: 30px;
+      height: 30px;
+    }
+
+    .island[data-layout='cinema_bar'] .exp-avatar {
+      width: 22px;
+      height: 22px;
+      font-size: 10px;
+    }
+
+    .island[data-layout='cinema_bar'] .focus-body {
+      flex-direction: row;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .island[data-layout='cinema_bar'] .focus-time {
+      font-size: 15px;
+    }
+
+    .island[data-layout='cinema_bar'].has-music .focus-status {
+      display: none;
+    }
+
+    .island[data-layout='cinema_bar'] .di-btn.is-primary {
+      width: 25px;
+      height: 25px;
+    }
+
+    .island[data-layout='cinema_bar'] .layout-divider {
+      height: 24px;
+    }
+
+    .island[data-layout='cinema_bar'] .music-tier {
+      flex: 1;
+      gap: 8px;
+    }
+
+    .island[data-layout='cinema_bar'] .album-art {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+    }
+
+    .island[data-layout='cinema_bar'] .music-body {
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .island[data-layout='cinema_bar'] .music-text-col {
       flex: 1;
       min-width: 0;
-      gap: 1px;
-    }
-
-    .track-title {
-      font-size: 12px;
-      font-weight: 600;
-      line-height: 1.2;
-      color: #ffffff;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .track-artist {
-      font-size: 10.5px;
-      line-height: 1.2;
-      color: rgba(241, 245, 249, 0.92);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .lyric-box {
-      padding: 4px 10px;
-      border-radius: 10px;
-      background: rgba(6, 9, 18, 0.44);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
       display: flex;
       flex-direction: column;
       gap: 1px;
-      min-height: 28px;
-      justify-content: center;
-      will-change: opacity, transform;
     }
 
-    .lyric-current {
+    .island[data-layout='cinema_bar'] .track-title {
       font-size: 11.5px;
-      font-weight: 600;
-      line-height: 1.24;
-      color: #f8fafc;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      transition: opacity 260ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1), filter 260ms ease;
     }
 
-    .lyric-current.is-swap {
-      opacity: 0;
-      transform: translateY(5px);
-      filter: blur(2px);
+    .island[data-layout='cinema_bar'] .track-artist,
+    .island[data-layout='cinema_bar'] .lyric-next {
+      display: none;
     }
 
-    .lyric-next {
-      font-size: 10px;
-      line-height: 1.2;
-      color: rgba(226, 232, 240, 0.78);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+    .island[data-layout='cinema_bar'] .lyric-current {
+      font-size: 10.5px;
     }
 
+    .island[data-layout='cinema_bar'].has-music:not(.no-waveform) .exp-wave {
+      display: inline-flex;
+    }
+
+    .island[data-layout='cinema_bar'] .utility-btns {
+      padding-left: 6px;
+      border-left: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .island[data-layout='cinema_bar'] #btn-snap {
+      display: none;
+    }
+
+    /* Distraction Guard Bar (docked cleanly below expanded-main) */
     .distraction-bar {
       display: none;
       align-items: center;
@@ -806,8 +1227,8 @@
       gap: 8px;
       padding: 5px 10px;
       border-radius: 10px;
-      background: rgba(239, 68, 68, 0.24);
-      border: 1px solid rgba(248, 113, 113, 0.44);
+      background: rgba(239, 68, 68, 0.22);
+      border: 1px solid rgba(248, 113, 113, 0.42);
       font-size: 10.5px;
       font-weight: 600;
       color: #fecaca;
@@ -828,10 +1249,10 @@
     .distraction-cta {
       padding: 3px 9px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.28);
       background: rgba(239, 68, 68, 0.44);
       color: #ffffff;
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
       cursor: pointer;
       flex-shrink: 0;
@@ -855,7 +1276,7 @@
 </head>
 <body>
   <div class="stage">
-    <div id="island" class="island" data-phase="focus" data-status="active" data-guard="off" data-style="dark_glass" data-size="standard">
+    <div id="island" class="island" data-phase="focus" data-status="active" data-guard="off" data-style="dark_glass" data-size="standard" data-layout="alcove_split">
       <div class="island-bg-layer" id="island-bg-layer" aria-hidden="true"></div>
 
       <!-- Compact Pill Layer (overlapping absolute layer, zero flex-flow fight) -->
@@ -876,63 +1297,72 @@
         </div>
       </div>
 
-      <!-- Expanded Island Layer (overlapping absolute layer driven by Fluid Spring v4) -->
+      <!-- Expanded MacBook v5 Layer (3 layouts: alcove_split | music_stage | cinema_bar) -->
       <div class="expanded-wrap" id="expanded-wrap">
-        <div class="focus-row" id="focus-header">
-          <div class="focus-left">
+        <div class="expanded-main" id="expanded-main">
+          <!-- Focus Wing / Top Strip -->
+          <div class="focus-row" id="focus-header">
             <div class="exp-avatar-wrap">
               <svg class="exp-ring" viewBox="0 0 40 40" aria-hidden="true">
-                <circle class="ring-track" cx="20" cy="20" r="17.5" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2.4" />
+                <circle class="ring-track" cx="20" cy="20" r="17.5" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="2.4" />
                 <circle id="exp-arc" cx="20" cy="20" r="17.5" fill="none" stroke="#fb923c" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="109.96" stroke-dashoffset="0" />
               </svg>
               <div class="exp-avatar" id="exp-avatar" data-avatar="mochi"></div>
             </div>
-            <div class="focus-meta">
-              <span class="focus-time" id="exp-time">25:00</span>
+            <div class="focus-body">
+              <div class="focus-top">
+                <span class="focus-time" id="exp-time">25:00</span>
+                <button type="button" class="di-btn is-primary" id="btn-pause" title="Tạm dừng / Tiếp tục">
+                  <svg id="icon-focus-toggle" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                </button>
+              </div>
               <span class="focus-status"><span class="status-dot"></span><span id="exp-status">Deep Focus</span></span>
             </div>
           </div>
-          <div class="btn-row">
-            <button type="button" class="di-btn is-primary" id="btn-pause" title="Tạm dừng / Tiếp tục">
-              <svg id="icon-focus-toggle" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-            </button>
-            <button type="button" class="di-btn" id="btn-restore" title="Mở LockIn">
-              <svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
-            </button>
-            <button type="button" class="di-btn" id="btn-snap" title="Đưa về giữa màn hình">
-              <svg viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
-            </button>
-            <button type="button" class="di-btn" id="btn-dismiss" title="Ẩn Dynamic Island">
-              <svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
-            </button>
-          </div>
-        </div>
 
-        <div class="music-tier" id="music-tier">
-          <div class="music-row">
-            <div class="music-left">
-              <div class="album-art" id="album-art"></div>
-              <div class="track-meta">
-                <span class="track-title" id="track-title">Now Playing</span>
-                <span class="track-artist" id="track-artist">LockIn Music</span>
+          <!-- Hairline Divider (vertical in alcove_split & cinema_bar, horizontal in music_stage) -->
+          <div class="layout-divider" aria-hidden="true"></div>
+
+          <!-- Music Wing / Apple Music Stage -->
+          <div class="music-tier" id="music-tier">
+            <div class="album-art" id="album-art"></div>
+            <div class="music-body">
+              <div class="music-text-col">
+                <div class="track-headline">
+                  <span class="track-title" id="track-title">Now Playing</span>
+                  <span class="track-artist" id="track-artist">LockIn Music</span>
+                </div>
+                <div class="lyric-box" id="lyric-box">
+                  <span class="lyric-current" id="lyric-current">♪ ...</span>
+                  <span class="lyric-next" id="lyric-next"></span>
+                </div>
+              </div>
+              <span class="wave exp-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+              <div class="music-controls">
+                <button type="button" class="di-btn is-media" id="btn-prev" title="Bài trước">
+                  <svg viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+                </button>
+                <button type="button" class="di-btn is-media is-media-main" id="btn-music-toggle" title="Phát / Tạm dừng nhạc">
+                  <svg id="icon-music-toggle" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                </button>
+                <button type="button" class="di-btn is-media" id="btn-next" title="Bài tiếp theo">
+                  <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+                </button>
               </div>
             </div>
-            <div class="btn-row">
-              <button type="button" class="di-btn" id="btn-prev" title="Bài trước">
-                <svg viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
-              </button>
-              <button type="button" class="di-btn" id="btn-music-toggle" title="Phát / Tạm dừng nhạc">
-                <svg id="icon-music-toggle" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-              </button>
-              <button type="button" class="di-btn" id="btn-next" title="Bài tiếp theo">
-                <svg viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
-              </button>
-            </div>
           </div>
 
-          <div class="lyric-box" id="lyric-box">
-            <span class="lyric-current" id="lyric-current">♪ ...</span>
-            <span class="lyric-next" id="lyric-next"></span>
+          <!-- Borderless Apple Utility Glyphs -->
+          <div class="utility-btns">
+            <button type="button" class="di-btn is-ghost" id="btn-restore" title="Mở LockIn">
+              <svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+            </button>
+            <button type="button" class="di-btn is-ghost" id="btn-snap" title="Đưa về giữa màn hình">
+              <svg viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+            </button>
+            <button type="button" class="di-btn is-ghost" id="btn-dismiss" title="Ẩn Dynamic Island">
+              <svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
           </div>
         </div>
 
@@ -973,12 +1403,25 @@
 
       const COMPACT_CIRC = 64.09;
       const EXP_CIRC = 109.96;
-      const EXPANDED_WIDTHS = {
-        compact: 432,
-        standard: 478,
-        wide: 508,
+
+      // Layout-aware panoramic MacBook widths (strictly bounded inside 600px window for zero shadow clipping)
+      const LAYOUT_WIDTHS = {
+        alcove_split: {
+          music: { compact: 492, standard: 540, wide: 564 },
+          focus: { compact: 328, standard: 352, wide: 380 },
+        },
+        music_stage: {
+          music: { compact: 472, standard: 504, wide: 536 },
+          focus: { compact: 332, standard: 356, wide: 384 },
+        },
+        cinema_bar: {
+          music: { compact: 516, standard: 552, wide: 564 },
+          focus: { compact: 316, standard: 340, wide: 368 },
+        },
       };
-      const OPEN_SPRING = { stiffness: 155, damping: 22, mass: 1.05 };
+
+      // Natural Apple Liquid Spring Physics (~1.5% organic liquid settle, ~580ms, 100% interruptible)
+      const OPEN_SPRING = { stiffness: 150, damping: 20, mass: 1.05 };
       const CLOSE_SPRING = { stiffness: 185, damping: 25, mass: 1.0 };
 
       const BG_PRESETS = {
@@ -1029,7 +1472,7 @@
       let hasInitializedLayout = false;
       let currentState = { active: false, lang: 'vi' };
 
-      // ── Interruptible Damped-Spring Physics Engine (Fluid Spring v4) ────
+      // ── Interruptible Damped-Spring Physics Engine (MacBook v5) ─────────
       let isExpanded = false;
       let isSettling = false;
       let springRaf = 0;
@@ -1039,9 +1482,9 @@
         compactW: 108,
         compactH: 36,
         compactR: 18,
-        expandedW: EXPANDED_WIDTHS.standard,
-        expandedH: 64,
-        expandedR: 26,
+        expandedW: LAYOUT_WIDTHS.alcove_split.focus.standard,
+        expandedH: 60,
+        expandedR: 24,
       };
 
       const springs = {
@@ -1075,6 +1518,15 @@
         island.style.height = `${h.toFixed(2)}px`;
         island.style.borderRadius = `${r.toFixed(2)}px`;
 
+        // Physical micro-inhale curve (0.985 -> 1.0) during opening impulse, top-center anchored (0px top shift)
+        if (isSettling && isExpanded && pc > 0.002 && pc < 0.28) {
+          const inhalePhase = Math.sin(remap(pc, 0, 0.28) * Math.PI);
+          const inhaleScale = 1 - 0.015 * inhalePhase;
+          island.style.transform = `scale(${inhaleScale.toFixed(4)})`;
+        } else if (island.style.transform) {
+          island.style.transform = '';
+        }
+
         // Compact row: smooth fade/scale/blur out across p in [0, 0.36]
         const ct = remap(pc, 0, 0.36);
         const cAlpha = 1 - ct;
@@ -1093,8 +1545,8 @@
         const et = remap(pc, 0.20, 1.0);
         const eAlpha = remap(pc, 0.20, 0.72);
         const eScale = 0.94 + 0.06 * et;
-        const eTy = -7 * (1 - et);
-        const eBlur = 4.2 * (1 - remap(pc, 0.20, 0.78));
+        const eTy = -6 * (1 - et);
+        const eBlur = 4.0 * (1 - remap(pc, 0.20, 0.78));
         expandedWrap.style.opacity = eAlpha.toFixed(3);
         expandedWrap.style.transform = et > 0.999
           ? 'translate3d(-50%, 0, 0)'
@@ -1103,18 +1555,18 @@
         expandedWrap.style.pointerEvents = pc > 0.45 ? 'auto' : 'none';
         expandedWrap.style.visibility = eAlpha < 0.005 ? 'hidden' : 'visible';
 
-        // Delicate stagger on music tier and lyric box
-        const mt = remap(pc, 0.34, 0.95);
+        // Delicate stagger on music wing and lyrics
+        const mt = remap(pc, 0.32, 0.94);
         musicTier.style.opacity = mt.toFixed(3);
         musicTier.style.transform = mt > 0.999
           ? 'translate3d(0, 0, 0)'
-          : `translate3d(0, ${(7 * (1 - mt)).toFixed(2)}px, 0)`;
+          : `translate3d(0, ${(6 * (1 - mt)).toFixed(2)}px, 0)`;
 
-        const lt = remap(pc, 0.46, 1.0);
+        const lt = remap(pc, 0.44, 1.0);
         lyricBox.style.opacity = lt.toFixed(3);
         lyricBox.style.transform = lt > 0.999
           ? 'translate3d(0, 0, 0)'
-          : `translate3d(0, ${(9 * (1 - lt)).toFixed(2)}px, 0)`;
+          : `translate3d(0, ${(7 * (1 - lt)).toFixed(2)}px, 0)`;
 
         // Parallax zoom on wallpaper layer synced with spring progress (1.07 -> 1.0)
         const bgScale = 1.07 - 0.07 * pc;
@@ -1208,9 +1660,18 @@
         }
       }
 
+      function resolveExpandedWidth(layout, sizePreset, hasMusic) {
+        const table = LAYOUT_WIDTHS[layout] || LAYOUT_WIDTHS.alcove_split;
+        const group = hasMusic ? table.music : table.focus;
+        return group[sizePreset] || group.standard;
+      }
+
       function measureTargets(instant) {
+        const layout = island.dataset.layout || 'alcove_split';
         const sizePreset = island.dataset.size || 'standard';
-        const expandedW = EXPANDED_WIDTHS[sizePreset] || EXPANDED_WIDTHS.standard;
+        const hasMusic = island.classList.contains('has-music');
+        const hasDistraction = island.classList.contains('has-distraction');
+        const expandedW = resolveExpandedWidth(layout, sizePreset, hasMusic);
         expandedWrap.style.width = `${expandedW - 2}px`;
 
         const rawCompactW = Math.ceil(compactRow.offsetWidth) + 2;
@@ -1220,7 +1681,7 @@
 
         // Prevent subtle 1-3px width jitter when compact structure hasn't changed
         const structureKey = [
-          island.classList.contains('has-music') ? 1 : 0,
+          hasMusic ? 1 : 0,
           island.classList.contains('no-avatar') ? 1 : 0,
           island.classList.contains('no-compact-lyrics') ? 1 : 0,
           island.classList.contains('no-waveform') ? 1 : 0,
@@ -1237,13 +1698,16 @@
         lastCompactStructureKey = structureKey;
 
         const nextExpandedH = Math.max(52, Math.min(176, Math.ceil(expandedWrap.offsetHeight) + 2));
+        const nextExpandedR = layout === 'cinema_bar' && !hasDistraction
+          ? Math.round(nextExpandedH / 2)
+          : Math.min(24, Math.round(nextExpandedH / 2));
 
         targets.compactW = nextCompactW;
         targets.compactH = rawCompactH;
         targets.compactR = Math.round(rawCompactH / 2);
         targets.expandedW = expandedW;
         targets.expandedH = nextExpandedH;
-        targets.expandedR = Math.min(24, Math.round(nextExpandedH / 2));
+        targets.expandedR = nextExpandedR;
 
         const shouldSnap = Boolean(instant || !hasInitializedLayout);
         hasInitializedLayout = true;
@@ -1268,7 +1732,7 @@
         lastBgLayerKey = key;
 
         if (latestBgUrl) {
-          bgLayer.style.backgroundImage = `linear-gradient(180deg, rgba(6, 9, 18, 0.26) 0%, rgba(6, 9, 18, 0.46) 100%), url("${latestBgUrl}")`;
+          bgLayer.style.backgroundImage = `linear-gradient(180deg, rgba(6, 9, 18, 0.24) 0%, rgba(6, 9, 18, 0.44) 100%), url("${latestBgUrl}")`;
           island.classList.add('has-bg');
           return;
         }
@@ -1355,11 +1819,16 @@
         const progress = clamp01(Number(st.progress) || 0);
         const isl = st.island || {};
 
+        const layout = isl.layout === 'music_stage' || isl.layout === 'cinema_bar'
+          ? isl.layout
+          : 'alcove_split';
+
         island.dataset.phase = st.phase || 'focus';
         island.dataset.status = focusActive ? (st.status || 'active') : 'idle';
         island.dataset.guard = st.guard || 'off';
         island.dataset.style = isl.style || 'dark_glass';
         island.dataset.size = isl.size || 'standard';
+        island.dataset.layout = layout;
 
         hoverExpandEnabled = isl.hoverExpand !== false;
         island.classList.toggle('no-avatar', st.showAvatar === false);
@@ -1377,11 +1846,11 @@
               : 0.82
         );
 
-        // Smoked obsidian crystal readability floor: >= 0.42 in normal range, gently down to 0.24 at 100%
-        const alphaNum = t <= 0.85
-          ? 0.90 - (t / 0.85) * 0.44
-          : 0.46 - ((t - 0.85) / 0.15) * 0.22;
-        const alpha = Math.max(0.24, Math.min(0.92, alphaNum)).toFixed(2);
+        // Velvety MacBook Obsidian Silk: 0.94 -> ~0.86 at default 0.82 -> 0.58 at max 1.0 (zero muddy grey wash)
+        const alphaNum = t <= 0.82
+          ? 0.94 - (t / 0.82) * 0.08
+          : 0.86 - ((t - 0.82) / 0.18) * 0.28;
+        const alpha = Math.max(0.58, Math.min(0.94, alphaNum)).toFixed(2);
         island.style.setProperty('--g-alpha', alpha);
 
         // Glass-transparent custom wallpaper (bgTransparent defaults to true)
@@ -1391,16 +1860,16 @@
           ? Math.max(0.22, Math.min(0.70, 0.72 - t * 0.46)).toFixed(2)
           : '0.90';
         island.style.setProperty('--bg-opacity', bgOpacity);
-        const bgVeil = Math.max(0.22, Math.min(0.48, 0.48 - t * 0.22)).toFixed(2);
+        const bgVeil = Math.max(0.24, Math.min(0.48, 0.48 - t * 0.20)).toFixed(2);
         island.style.setProperty('--bg-veil', bgVeil);
 
-        // Luminous icy frosted crystal intensities for liquid_clear
-        island.style.setProperty('--liq-a1', Math.max(0.62, 0.88 - t * 0.24).toFixed(2));
-        island.style.setProperty('--liq-a2', Math.max(0.48, 0.74 - t * 0.24).toFixed(2));
-        island.style.setProperty('--liq-a3', Math.max(0.42, 0.68 - t * 0.24).toFixed(2));
+        // Luminous frosted alabaster crystal intensities for liquid_clear
+        island.style.setProperty('--liq-a1', Math.max(0.72, 0.94 - t * 0.20).toFixed(2));
+        island.style.setProperty('--liq-a2', Math.max(0.58, 0.84 - t * 0.22).toFixed(2));
+        island.style.setProperty('--liq-a3', Math.max(0.52, 0.78 - t * 0.22).toFixed(2));
 
         if (isl.style === 'dark_glass' || isl.style === 'aurora_edge' || !isl.style) {
-          island.style.setProperty('--di-bg', `rgba(10, 14, 24, ${alpha})`);
+          island.style.setProperty('--di-bg', `rgba(11, 13, 20, ${alpha})`);
         } else {
           island.style.removeProperty('--di-bg');
         }
@@ -1417,7 +1886,7 @@
         if (compactTime.textContent !== displayTime) {
           compactTime.textContent = displayTime;
         }
-        const nextExpTime = focusActive ? (st.timeText || '25:00') : (en ? 'LockIn Ready' : 'LockIn Sẵn sàng');
+        const nextExpTime = focusActive ? (st.timeText || '25:00') : (en ? 'LockIn' : 'LockIn');
         if (expTime.textContent !== nextExpTime) {
           expTime.textContent = nextExpTime;
         }
@@ -1487,8 +1956,8 @@
           const activeLyric = music.lyric || '';
           const nextLyric = music.nextLyric || '';
           const fallbackVerse = music.lyricMode === 'instrumental'
-            ? `♪ ${title}`
-            : (activeLyric || `♪ ${title}`);
+            ? `♪ ${artist}`
+            : (activeLyric ? `♪ ${activeLyric}` : `♪ ${artist}`);
 
           nextCompactVerse = activeLyric ? `♪ ${activeLyric}` : `♪ ${title}`;
           if (compactVerse.textContent !== nextCompactVerse) {
@@ -1514,16 +1983,17 @@
             }
           }
 
-          const nextLine = nextLyric || (music.lyricMode === 'instrumental' ? (en ? 'Instrumental / Ambient flow' : 'Nhạc không lời · Tập trung') : '');
+          const nextLine = nextLyric || (music.lyricMode === 'instrumental' ? (en ? 'Instrumental · Ambient flow' : 'Nhạc không lời · Tập trung') : '');
           if (lyricNext.textContent !== nextLine) {
             lyricNext.textContent = nextLine;
           }
           hasNextLyric = Boolean(nextLine);
-          lyricNext.style.display = hasNextLyric ? 'block' : 'none';
+          lyricNext.classList.toggle('is-empty', !hasNextLyric);
         }
 
         // Only re-measure pixel targets when layout-affecting state changes (never on 1Hz digit ticks)
         const layoutKey = [
+          layout,
           island.dataset.size,
           hasMusic ? 1 : 0,
           hasDistraction ? 1 : 0,
@@ -1705,6 +2175,7 @@
         progress: Number(springs.p.value.toFixed(4)),
         expanded: isExpanded,
         settling: isSettling,
+        layout: island.dataset.layout || 'alcove_split',
       });
 
       window.__setIslandExpanded = (expanded, instant = false) => {

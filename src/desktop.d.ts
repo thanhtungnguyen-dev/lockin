@@ -48,6 +48,7 @@ export interface MiniClockPayload {
   /** Dynamic Island customization settings. */
   island?: {
     style: 'dark_glass' | 'liquid_clear' | 'obsidian' | 'aurora_edge';
+    layout?: 'alcove_split' | 'music_stage' | 'cinema_bar';
     size: 'compact' | 'standard' | 'wide';
     accent: 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
     transparency: number;

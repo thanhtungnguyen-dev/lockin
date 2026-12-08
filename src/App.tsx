@@ -1422,6 +1422,7 @@ export function App() {
       music: islandMusic,
       island: {
         style: miniPrefs.style,
+        layout: miniPrefs.layout,
         size: miniPrefs.size,
         accent: miniPrefs.accent,
         transparency: miniPrefs.transparency,

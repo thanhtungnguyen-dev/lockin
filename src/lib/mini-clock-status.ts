@@ -5,6 +5,7 @@
 import type { AppLanguage } from '../types';
 
 export type MiniClockStatusMode = 'fun' | 'calm' | 'custom' | 'off';
+export type IslandLayoutId = 'alcove_split' | 'music_stage' | 'cinema_bar';
 export type IslandStyleId = 'dark_glass' | 'liquid_clear' | 'obsidian' | 'aurora_edge';
 export type IslandSizeId = 'compact' | 'standard' | 'wide';
 export type IslandAccentId = 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
@@ -16,6 +17,8 @@ export interface MiniClockPrefs {
   statusMode: MiniClockStatusMode;
   /** Used when statusMode is 'custom'. */
   customStatus: string;
+  /** MacBook Dynamic Island spatial layout preset. */
+  layout: IslandLayoutId;
   /** Dynamic Island visual material preset. */
   style: IslandStyleId;
   /** Dynamic Island expanded width preset. */
@@ -44,6 +47,7 @@ export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   showAvatar: true,
   statusMode: 'fun',
   customStatus: '',
+  layout: 'alcove_split',
   style: 'dark_glass',
   size: 'standard',
   accent: 'auto',
@@ -61,6 +65,7 @@ export const MINI_CLOCK_CUSTOM_MAX = 48;
 
 export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | null): MiniClockPrefs {
   const mode = p?.statusMode;
+  const layout = p?.layout;
   const style = p?.style;
   const size = p?.size;
   const accent = p?.accent;
@@ -76,6 +81,10 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
     showAvatar: p?.showAvatar ?? DEFAULT_MINI_CLOCK_PREFS.showAvatar,
     statusMode: mode === 'calm' || mode === 'custom' || mode === 'off' || mode === 'fun' ? mode : 'fun',
     customStatus: typeof p?.customStatus === 'string' ? p.customStatus.slice(0, MINI_CLOCK_CUSTOM_MAX) : '',
+    layout:
+      layout === 'alcove_split' || layout === 'music_stage' || layout === 'cinema_bar'
+        ? layout
+        : 'alcove_split',
     style:
       style === 'dark_glass' || style === 'liquid_clear' || style === 'obsidian' || style === 'aurora_edge'
         ? style

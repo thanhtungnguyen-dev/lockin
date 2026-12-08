@@ -304,7 +304,7 @@ function startStaticServer(distDir) {
   return tryListen(0);
 }
 
-const MINI_CLOCK_WIDTH = 548;
+const MINI_CLOCK_WIDTH = 600;
 const MINI_CLOCK_HEIGHT = 216;
 
 function sanitizeThumbnailUrl(v) {
@@ -348,10 +348,15 @@ function sanitizeMiniClockIsland(raw) {
     i.bgPreset === 'sunset_ember'
       ? i.bgPreset
       : 'none';
+  const layout =
+    i.layout === 'music_stage' || i.layout === 'cinema_bar'
+      ? i.layout
+      : 'alcove_split';
   return {
     style,
     size,
     accent,
+    layout,
     transparency: clamp01(i.transparency, 0.82),
     bgPreset,
     bgTransparent: i.bgTransparent !== false,
@@ -1483,7 +1488,7 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.on('mini-clock-set-expanded', () => {
-    // Fixed transparent 548x216 stage keeps Fluid Spring v4 morphs buttery smooth without OS resize jitter
+    // Fixed transparent 600x216 stage keeps MacBook v5 Liquid Spring morphs buttery smooth without OS resize jitter
   });
 
   // Lightweight persistent Windows foreground window watcher (only runs during active Focus)
