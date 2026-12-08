@@ -263,6 +263,7 @@ test('v1.2.8: Animated Motion Spotlight Tour & Microsoft Store Stage 1 readiness
     'expected interactive Settings tab switching and synced theme/themeMode updates'
   );
   assert.ok(tour.includes('useReducedMotion') && tour.includes('ArrowRight') && tour.includes('Escape'), 'expected reduced motion & keyboard nav in OnboardingTour');
+  assert.ok(tour.includes('className="tour-backdrop-svg" aria-hidden="true" onClick={handleAdvance}'), 'clicking backdrop should advance tour, only Skip dismisses');
 
   const settingsView = fs.readFileSync(path.join(root, 'src', 'components', 'SettingsView.tsx'), 'utf8');
   assert.ok(settingsView.includes('requestedCategory'), 'expected requestedCategory external tab sync in SettingsView');

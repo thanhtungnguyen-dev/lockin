@@ -550,6 +550,11 @@ export const OnboardingTour = memo(function OnboardingTour({
     [step, applyStepTarget]
   );
 
+  const handleAdvance = useCallback(() => {
+    if (stepIdx >= TOUR_STEPS.length - 1) onComplete();
+    else goToStep(stepIdx + 1);
+  }, [stepIdx, goToStep, onComplete]);
+
   // Sync view on open
   useEffect(() => {
     if (!open) return;
@@ -604,8 +609,7 @@ export const OnboardingTour = memo(function OnboardingTour({
         onComplete();
       } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
         e.preventDefault();
-        if (stepIdx >= TOUR_STEPS.length - 1) onComplete();
-        else goToStep(stepIdx + 1);
+        handleAdvance();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         if (stepIdx > 0) goToStep(stepIdx - 1);
@@ -613,7 +617,7 @@ export const OnboardingTour = memo(function OnboardingTour({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, stepIdx, goToStep, onComplete]);
+  }, [open, stepIdx, goToStep, handleAdvance, onComplete]);
 
   const cardPos = useMemo(
     () =>
@@ -649,7 +653,7 @@ export const OnboardingTour = memo(function OnboardingTour({
       exit={{ opacity: 0 }}
       transition={{ duration: prefersReduced ? 0.01 : 0.22, ease: MOTION_EASE }}
     >
-      <svg className="tour-backdrop-svg" aria-hidden="true" onClick={onComplete}>
+      <svg className="tour-backdrop-svg" aria-hidden="true" onClick={handleAdvance}>
         <defs>
           <mask id={`tour-mask-${maskId}`}>
             <rect x="0" y="0" width="100%" height="100%" fill="white" />
@@ -701,7 +705,14 @@ export const OnboardingTour = memo(function OnboardingTour({
         }
         animate={{ x: cardPos.left, y: cardPos.top, opacity: 1 }}
         transition={spotTransition}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          const target = e.target as HTMLElement | null;
+          if (target?.closest('button, a, input, select, textarea, [role="tab"], [role="button"]')) {
+            e.stopPropagation();
+            return;
+          }
+          handleAdvance();
+        }}
       >
         <div className="tour-progress-track" aria-hidden="true">
           <motion.div
@@ -875,7 +886,9 @@ export const OnboardingTour = memo(function OnboardingTour({
                 </button>
               ))}
             </div>
-            <span className="tour-kbd-hint">← / → · Esc</span>
+            <span className="tour-kbd-hint">
+              {en ? 'Click anywhere to continue · ← / →' : 'Bấm bất kỳ đâu để tiếp tục · ← / →'}
+            </span>
           </div>
 
           <div className="tour-actions">
@@ -892,10 +905,7 @@ export const OnboardingTour = memo(function OnboardingTour({
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => {
-                if (isLast) onComplete();
-                else goToStep(stepIdx + 1);
-              }}
+              onClick={handleAdvance}
             >
               <span>
                 {isLast ? (en ? 'Get started' : 'Hoàn tất') : en ? 'Next' : 'Tiếp theo'}
