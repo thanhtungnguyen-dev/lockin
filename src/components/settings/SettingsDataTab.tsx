@@ -30,6 +30,7 @@ interface SettingsDataTabProps {
   updateInfo: UpdateCheckResult | null;
   updateChecking: boolean;
   onCheckUpdate: () => void;
+  onReplayTour?: () => void;
   onExportClick: () => void;
   importError: string | null;
   pendingImport: ImportableState | null;
@@ -76,6 +77,7 @@ export const SettingsDataTab = memo(function SettingsDataTab({
   updateInfo,
   updateChecking,
   onCheckUpdate,
+  onReplayTour,
   onExportClick,
   importError,
   pendingImport,
@@ -282,11 +284,23 @@ export const SettingsDataTab = memo(function SettingsDataTab({
                 : `Bản trên mây mới hơn (${new Date(syncConflictRemoteAt).toLocaleString('vi-VN')}). Hãy kéo về trước hoặc chọn ghi đè nếu chắc chắn.`}
             </p>
             <div className="settings-confirm-actions">
-              <button type="button" className="btn btn-sm" disabled={syncBusy} onClick={onPullSync}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label={lang === 'en' ? 'Pull newer file' : 'Kéo bản mới về'}
+                disabled={syncBusy}
+                onClick={onPullSync}
+              >
                 <span>{lang === 'en' ? 'Pull newer file' : 'Kéo bản mới về'}</span>
               </button>
               {onForcePushSync && (
-                <button type="button" className="btn btn-danger btn-sm" disabled={syncBusy} onClick={onForcePushSync}>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  aria-label={lang === 'en' ? 'Overwrite cloud file' : 'Ghi đè bản trên mây'}
+                  disabled={syncBusy}
+                  onClick={onForcePushSync}
+                >
                   <span>{lang === 'en' ? 'Overwrite cloud file' : 'Ghi đè bản trên mây'}</span>
                 </button>
               )}
@@ -297,55 +311,114 @@ export const SettingsDataTab = memo(function SettingsDataTab({
         <div className="settings-row">
           <div className="settings-row-info">
             <span className="settings-label">
-              {lang === 'en' ? 'Software Updates (GitHub Releases)' : 'Kiểm tra bản cập nhật'}
+              {lang === 'en' ? 'Walkthrough & Privacy' : 'Hướng dẫn & Quyền riêng tư'}
             </span>
             <p className="settings-hint">
-              {updateInfo
-                ? updateInfo.ok
-                  ? updateInfo.hasUpdate
-                    ? lang === 'en'
-                      ? `New version v${updateInfo.latestVersion} available (current v${updateInfo.currentVersion}).`
-                      : `Đã có bản mới v${updateInfo.latestVersion} (hiện tại v${updateInfo.currentVersion}).`
-                    : lang === 'en'
-                      ? `You are up to date (v${updateInfo.currentVersion}).`
-                      : `Bạn đang dùng bản mới nhất (v${updateInfo.currentVersion}).`
-                  : lang === 'en'
-                    ? 'Could not reach GitHub Releases right now.'
-                    : 'Không thể kết nối GitHub Releases lúc này.'
-                : lang === 'en'
-                  ? `Current version: v${__APP_VERSION__}`
-                  : `Phiên bản hiện tại: v${__APP_VERSION__}`}
+              {lang === 'en'
+                ? 'Replay the interactive 5-step tour or review LockIn’s offline-first privacy policy.'
+                : 'Xem lại hướng dẫn tương tác 5 bước hoặc đọc chính sách quyền riêng tư cục bộ của LockIn.'}
             </p>
           </div>
           <div className="backup-actions-row">
-            <button type="button" className="btn btn-sm" disabled={updateChecking} onClick={onCheckUpdate}>
-              <RefreshCw size={13} strokeWidth={2} aria-hidden="true" />
-              <span>
-                {updateChecking
-                  ? lang === 'en'
-                    ? 'Checking...'
-                    : 'Đang kiểm tra...'
-                  : lang === 'en'
-                    ? 'Check now'
-                    : 'Kiểm tra ngay'}
-              </span>
-            </button>
-            {updateInfo?.hasUpdate && (
+            {onReplayTour && (
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => {
-                  if (isDesktop && window.desktop?.openExternalUrl) {
-                    void window.desktop.openExternalUrl(updateInfo.releaseUrl);
-                  } else {
-                    window.open(updateInfo.releaseUrl, '_blank', 'noopener,noreferrer');
-                  }
-                }}
+                className="btn btn-sm"
+                aria-label={lang === 'en' ? 'Replay walkthrough tour' : 'Xem lại hướng dẫn'}
+                onClick={onReplayTour}
               >
-                <span>{lang === 'en' ? 'Download' : 'Tải bản mới'}</span>
+                <span>{lang === 'en' ? 'Replay tour' : 'Xem lại hướng dẫn'}</span>
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={lang === 'en' ? 'Open Privacy Policy' : 'Mở Chính sách quyền riêng tư'}
+              onClick={() => {
+                const url = 'https://github.com/thanhtungnguyen-dev/lockin/blob/main/docs/PRIVACY.md';
+                if (isDesktop && window.desktop?.openExternalUrl) {
+                  void window.desktop.openExternalUrl(url);
+                } else {
+                  window.open(url, '_blank', 'noopener,noreferrer');
+                }
+              }}
+            >
+              <span>{lang === 'en' ? 'Privacy Policy' : 'Quyền riêng tư'}</span>
+            </button>
           </div>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-info">
+            <span className="settings-label">
+              {window.desktop?.isWindowsStore
+                ? lang === 'en'
+                  ? 'Software Updates (Microsoft Store)'
+                  : 'Cập nhật ứng dụng (Microsoft Store)'
+                : lang === 'en'
+                  ? 'Software Updates (GitHub Releases)'
+                  : 'Kiểm tra bản cập nhật'}
+            </span>
+            <p className="settings-hint">
+              {window.desktop?.isWindowsStore
+                ? lang === 'en'
+                  ? `Updates are managed automatically by Microsoft Store (v${__APP_VERSION__}).`
+                  : `Ứng dụng tự động cập nhật qua Microsoft Store (v${__APP_VERSION__}).`
+                : updateInfo
+                  ? updateInfo.ok
+                    ? updateInfo.hasUpdate
+                      ? lang === 'en'
+                        ? `New version v${updateInfo.latestVersion} available (current v${updateInfo.currentVersion}).`
+                        : `Đã có bản mới v${updateInfo.latestVersion} (hiện tại v${updateInfo.currentVersion}).`
+                      : lang === 'en'
+                        ? `You are up to date (v${updateInfo.currentVersion}).`
+                        : `Bạn đang dùng bản mới nhất (v${updateInfo.currentVersion}).`
+                    : lang === 'en'
+                      ? 'Could not reach GitHub Releases right now.'
+                      : 'Không thể kết nối GitHub Releases lúc này.'
+                  : lang === 'en'
+                    ? `Current version: v${__APP_VERSION__}`
+                    : `Phiên bản hiện tại: v${__APP_VERSION__}`}
+            </p>
+          </div>
+          {!window.desktop?.isWindowsStore && (
+            <div className="backup-actions-row">
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={updateChecking}
+                aria-label={lang === 'en' ? 'Check for updates' : 'Kiểm tra bản cập nhật'}
+                onClick={onCheckUpdate}
+              >
+                <RefreshCw size={13} strokeWidth={2} aria-hidden="true" />
+                <span>
+                  {updateChecking
+                    ? lang === 'en'
+                      ? 'Checking...'
+                      : 'Đang kiểm tra...'
+                    : lang === 'en'
+                      ? 'Check now'
+                      : 'Kiểm tra ngay'}
+                </span>
+              </button>
+              {updateInfo?.hasUpdate && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  aria-label={lang === 'en' ? 'Download update' : 'Tải bản mới'}
+                  onClick={() => {
+                    if (isDesktop && window.desktop?.openExternalUrl) {
+                      void window.desktop.openExternalUrl(updateInfo.releaseUrl);
+                    } else {
+                      window.open(updateInfo.releaseUrl, '_blank', 'noopener,noreferrer');
+                    }
+                  }}
+                >
+                  <span>{lang === 'en' ? 'Download' : 'Tải bản mới'}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
@@ -364,6 +437,7 @@ export const SettingsDataTab = memo(function SettingsDataTab({
             <button
               type="button"
               className="btn btn-sm"
+              aria-label={s.settings.backupExportBtn}
               data-testid="backup-export-btn"
               onClick={onExportClick}
             >
@@ -421,6 +495,7 @@ export const SettingsDataTab = memo(function SettingsDataTab({
             <button
               type="button"
               className="btn btn-sm"
+              aria-label={s.settings.backupImportBtn}
               hidden={Boolean(pendingImport)}
               data-testid="backup-import-btn"
               onClick={() => fileInputRef.current?.click()}
@@ -442,6 +517,7 @@ export const SettingsDataTab = memo(function SettingsDataTab({
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
+                  aria-label={s.settings.autoBackupRefreshBtn}
                   disabled={autoBackupsLoading}
                   onClick={() => void onLoadAutoBackups()}
                 >
@@ -498,6 +574,7 @@ export const SettingsDataTab = memo(function SettingsDataTab({
               <button
                 type="button"
                 className="btn btn-sm"
+                aria-label={s.settings.bulkImportFileBtn}
                 data-testid="bulk-import-file-btn"
                 onClick={() => bulkFileInputRef.current?.click()}
               >
@@ -577,6 +654,7 @@ export const SettingsDataTab = memo(function SettingsDataTab({
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
+                  aria-label={lang === 'en' ? 'Download update' : 'Tải bản mới'}
                   onClick={() => {
                     onResetAll();
                     setConfirmReset(false);

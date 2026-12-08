@@ -1,0 +1,316 @@
+/* Motion Spotlight Onboarding Tour (first-run walkthrough + Settings replay) */
+
+.tour-root {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  pointer-events: auto;
+  overflow: hidden;
+}
+
+.tour-backdrop-svg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+}
+
+.tour-spotlight-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  border-radius: 16px;
+  pointer-events: none;
+  border: 1.5px solid rgba(129, 140, 248, 0.85);
+  box-shadow:
+    0 0 0 4px rgba(99, 102, 241, 0.22),
+    0 12px 34px -8px rgba(79, 70, 229, 0.45);
+  will-change: transform, width, height;
+}
+
+.tour-card {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: min(390px, calc(100vw - 32px));
+  padding: 18px 20px 16px;
+  border-radius: 20px;
+  background: rgba(20, 22, 34, 0.92);
+  color: #f4f6fb;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 24px 60px -16px rgba(4, 6, 16, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  pointer-events: auto;
+  will-change: transform, opacity;
+}
+
+[data-theme='light'] .tour-card {
+  background: rgba(252, 250, 246, 0.95);
+  color: #1c1917;
+  border-color: rgba(28, 25, 23, 0.12);
+  box-shadow:
+    0 24px 60px -16px rgba(28, 25, 23, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.tour-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.tour-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #c7d2fe;
+  background: rgba(99, 102, 241, 0.22);
+  border: 1px solid rgba(129, 140, 248, 0.34);
+}
+
+[data-theme='light'] .tour-step-pill {
+  color: #4338ca;
+  background: rgba(99, 102, 241, 0.12);
+  border-color: rgba(99, 102, 241, 0.24);
+}
+
+.tour-skip-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: rgba(203, 213, 225, 0.78);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+[data-theme='light'] .tour-skip-btn {
+  color: rgba(87, 83, 78, 0.85);
+}
+
+.tour-skip-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+[data-theme='light'] .tour-skip-btn:hover {
+  color: #1c1917;
+  background: rgba(28, 25, 23, 0.06);
+}
+
+.tour-body-wrap {
+  overflow: hidden;
+  min-height: 76px;
+}
+
+.tour-title {
+  margin: 0 0 6px;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.28;
+}
+
+.tour-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: rgba(226, 232, 240, 0.86);
+}
+
+[data-theme='light'] .tour-desc {
+  color: #57534e;
+}
+
+.tour-prefs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.tour-chip-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+[data-theme='light'] .tour-chip-group {
+  background: rgba(28, 25, 23, 0.05);
+  border-color: rgba(28, 25, 23, 0.09);
+}
+
+.tour-chip {
+  appearance: none;
+  border: 0;
+  border-radius: 7px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(226, 232, 240, 0.78);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+[data-theme='light'] .tour-chip {
+  color: #57534e;
+}
+
+.tour-chip.is-active {
+  background: rgba(99, 102, 241, 0.88);
+  color: #fff;
+}
+
+.tour-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.tour-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tour-dot-btn {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.36);
+  cursor: pointer;
+  transition: width 180ms ease, background-color 180ms ease;
+}
+
+.tour-dot-btn.is-active {
+  width: 22px;
+  background: transparent;
+}
+
+.tour-dot-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #818cf8;
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-flow-strip {
+  position: fixed;
+  right: 20px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(17, 19, 30, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  pointer-events: auto;
+  max-width: calc(100vw - 40px);
+  overflow-x: auto;
+}
+
+[data-theme='light'] .tour-flow-strip {
+  background: rgba(252, 250, 246, 0.92);
+  border-color: rgba(28, 25, 23, 0.12);
+  box-shadow: 0 12px 28px rgba(28, 25, 23, 0.16);
+}
+
+.tour-flow-item {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(203, 213, 225, 0.72);
+  cursor: pointer;
+  white-space: nowrap;
+  z-index: 1;
+}
+
+[data-theme='light'] .tour-flow-item {
+  color: #57534e;
+}
+
+.tour-flow-item.is-active {
+  color: #fff;
+}
+
+[data-theme='light'] .tour-flow-item.is-active {
+  color: #3730a3;
+}
+
+.tour-flow-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.34);
+  border: 1px solid rgba(129, 140, 248, 0.42);
+}
+
+[data-theme='light'] .tour-flow-pill {
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(99, 102, 241, 0.3);
+}
+
+.tour-skip-btn:focus-visible,
+.tour-chip:focus-visible,
+.tour-dot-btn:focus-visible,
+.tour-flow-item:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .tour-flow-strip {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-skip-btn,
+  .tour-chip,
+  .tour-dot-btn {
+    transition: none;
+  }
+}

@@ -705,8 +705,15 @@ function normalizePlan(raw: Partial<AppState['plan']> | undefined): AppState['pl
   };
 }
 
+function detectDefaultLanguage(): AppLanguage {
+  if (typeof navigator !== 'undefined' && typeof navigator.language === 'string') {
+    return navigator.language.toLowerCase().startsWith('vi') ? 'vi' : 'en';
+  }
+  return 'en';
+}
+
 export function loadState(): AppState {
-  const defaultSettings = createDefaultSettings();
+  const defaultSettings = createDefaultSettings(detectDefaultLanguage());
 
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -768,7 +775,7 @@ export function loadState(): AppState {
     // Fallback to clean empty state
   }
 
-  return createEmptyState();
+  return createEmptyState(defaultSettings.language);
 }
 
 export function saveState(state: AppState): void {

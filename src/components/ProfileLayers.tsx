@@ -66,6 +66,8 @@ export function AvatarFrameOverlay({
       src={src}
       alt=""
       aria-hidden="true"
+      width={64}
+      height={64}
       decoding="async"
       className={`avatar-frame-3d${className ? ` ${className}` : ""}`}
     />
@@ -799,6 +801,8 @@ export function SupplyIcon({ id: itemId }: { id: string }) {
         src={webpSrc}
         alt=""
         aria-hidden="true"
+        width={64}
+        height={64}
         decoding="async"
         className="collect-3d-prop"
       />

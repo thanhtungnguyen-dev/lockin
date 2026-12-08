@@ -238,4 +238,22 @@ test('v1.2.5: no hardcoded Ctrl+Shift+F/N, seek-youtube-to, remote_newer guard, 
   assert.ok(dataTab.includes('__APP_VERSION__') && !dataTab.includes('v1.2.1'), 'SettingsDataTab must use dynamic __APP_VERSION__');
 });
 
+test('v1.2.8: Animated Motion Spotlight Tour & Microsoft Store Stage 1 readiness', () => {
+  const tour = fs.readFileSync(path.join(root, 'src', 'components', 'OnboardingTour.tsx'), 'utf8');
+  assert.ok(tour.includes("id: 'board'") && tour.includes("id: 'focus'") && tour.includes("id: 'learning'") && tour.includes("id: 'rank'") && tour.includes("id: 'settings'"), 'expected 5 auto-navigating tour steps');
+  assert.ok(tour.includes('useReducedMotion') && tour.includes('ArrowRight') && tour.includes('Escape'), 'expected reduced motion & keyboard nav in OnboardingTour');
+
+  const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(main.includes('process.windowsStore') && main.includes('storeManaged: true'), 'expected Store update policy guard in main.cjs');
+  assert.ok(main.includes('nativeTheme.shouldUseDarkColors'), 'expected dark cold-start backgroundColor in main.cjs');
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.ok(pkg.author && !pkg.description.includes('â€“'), 'expected clean author & UTF-8 description in package.json');
+  assert.ok(pkg.scripts['app:store'] && pkg.build?.appx?.identityName, 'expected app:store script & appx config');
+  assert.ok(fs.existsSync(path.join(root, 'docs', 'PRIVACY.md')), 'expected docs/PRIVACY.md');
+  for (const tile of ['StoreLogo.png', 'Square44x44Logo.png', 'Square150x150Logo.png', 'Wide310x150Logo.png']) {
+    assert.ok(fs.existsSync(path.join(root, 'build', 'appx', tile)), `expected build/appx/${tile}`);
+  }
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

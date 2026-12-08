@@ -157,6 +157,9 @@ const DailyLeaderboard = lazy(() =>
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
+const OnboardingTour = lazy(() =>
+  import('./components/OnboardingTour').then((m) => ({ default: m.OnboardingTour }))
+);
 const FocusRoom = lazy(() =>
   import('./components/FocusRoom').then((m) => ({ default: m.FocusRoom }))
 );
@@ -254,6 +257,31 @@ export function App() {
   const [quickReviewOpen, setQuickReviewOpen] = useState(false);
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState<boolean>(() => {
+    try {
+      if (localStorage.getItem('lockin_tour_done_v1') === '1') return false;
+      return (
+        state.cards.length === 0 &&
+        state.focus.sessions.length === 0 &&
+        state.plan.items.length === 0
+      );
+    } catch {
+      return false;
+    }
+  });
+  const handleCompleteTour = useCallback(() => {
+    try {
+      localStorage.setItem('lockin_tour_done_v1', '1');
+    } catch {
+      // Ignore storage errors
+    }
+    setTourOpen(false);
+    setFocusRoomOpen(false);
+    setActiveView('board');
+  }, []);
+  const handleReplayTour = useCallback(() => {
+    setTourOpen(true);
+  }, []);
   const [pendingLearningPrefillPlanId, setPendingLearningPrefillPlanId] = useState('');
   if (cmdOpen && !cmdEver) setCmdEver(true);
   if (quickReviewOpen && !quickEver) setQuickEver(true);
@@ -3026,6 +3054,7 @@ export function App() {
                     onBulkAddCards={handleBulkAddCards}
                     onOpenRank={openRankView}
                     onTestNotify={handleTestNotify}
+                    onReplayTour={handleReplayTour}
                     onResetAll={handleResetAll}
                   />
                 </Suspense>
@@ -3256,6 +3285,21 @@ export function App() {
       )}
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} language={language} />
+
+      <AnimatePresence>
+        {tourOpen && (
+          <Suspense fallback={null}>
+            <OnboardingTour
+              open={tourOpen}
+              language={language}
+              theme={resolvedTheme}
+              onUpdateSettings={handleUpdateSettings}
+              onNavigate={handleNavSelect}
+              onComplete={handleCompleteTour}
+            />
+          </Suspense>
+        )}
+      </AnimatePresence>
     </div></PetStyleContext.Provider>
   );
 }

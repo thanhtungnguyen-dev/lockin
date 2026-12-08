@@ -9,6 +9,7 @@ const {
   globalShortcut,
   ipcMain,
   nativeImage,
+  nativeTheme,
   screen,
   session,
   shell,
@@ -738,11 +739,11 @@ async function createWindow() {
     icon: !defaultAppIcon.isEmpty() ? defaultAppIcon : undefined,
     titleBarStyle: 'hidden',
     titleBarOverlay: {
-      color: '#fbf8f2',
-      symbolColor: '#3b4252',
+      color: nativeTheme.shouldUseDarkColors ? '#141118' : '#fbf8f2',
+      symbolColor: nativeTheme.shouldUseDarkColors ? '#e7e2d8' : '#3b4252',
       height: 44,
     },
-    backgroundColor: '#fbf8f2',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141118' : '#fbf8f2',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -2534,10 +2535,13 @@ app.whenReady().then(async () => {
     }
   });
 
-  // GitHub Releases Update Checker
+  // GitHub Releases Update Checker (disabled on Microsoft Store builds per Policy 10.2.4)
   ipcMain.handle('check-app-update', async () => {
     try {
       const currentVersion = app.getVersion();
+      if (process.windowsStore) {
+        return { ok: true, currentVersion, storeManaged: true };
+      }
       const resp = await fetch('https://api.github.com/repos/thanhtungnguyen-dev/lockin/releases/latest', {
         headers: {
           'User-Agent': `LockIn/${currentVersion}`,

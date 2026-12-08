@@ -98,6 +98,7 @@ export interface DesktopBridge {
     payload?: { title?: string; body?: string; mood?: string }
   ) => void;
   isDesktop: true;
+  isWindowsStore?: boolean;
   notify: (payload: DesktopNotifyPayload) => Promise<void> | void;
   setLaunchAtStartup: (
     payload: boolean | { enabled: boolean; minimized?: boolean }
@@ -223,6 +224,7 @@ export interface DesktopBridge {
   checkAppUpdate?: () => Promise<{
     ok: boolean;
     currentVersion: string;
+    storeManaged?: boolean;
     latestVersion?: string;
     releaseUrl?: string;
     releaseNotes?: string;

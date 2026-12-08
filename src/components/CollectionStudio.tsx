@@ -298,6 +298,8 @@ export function CollectionStudio({
             src={pet3dUrl}
             alt=""
             aria-hidden="true"
+            width={72}
+            height={72}
             decoding="async"
             className="collect-3d-prop"
           />
@@ -492,7 +494,14 @@ export function CollectionStudio({
             )}
             <span className="collect-chest-icon" aria-hidden="true">
               {chest3dUrl && (
-                <img src={chest3dUrl} alt="" decoding="async" className="collect-chest-3d-img" />
+                <img
+                  src={chest3dUrl}
+                  alt=""
+                  width={56}
+                  height={56}
+                  decoding="async"
+                  className="collect-chest-3d-img"
+                />
               )}
             </span>
             <div>

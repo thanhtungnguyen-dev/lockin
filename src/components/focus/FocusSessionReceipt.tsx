@@ -97,6 +97,7 @@ export const FocusSessionReceipt = memo(function FocusSessionReceipt({
         <input
           type="text"
           className="field-input focus-receipt-input"
+          aria-label={en ? 'Session reflection' : 'Ghi chú sau phiên học'}
           maxLength={160}
           value={text}
           onChange={(e) => {
@@ -108,7 +109,6 @@ export const FocusSessionReceipt = memo(function FocusSessionReceipt({
               ? 'What did you finish? (optional, saved to Weekly Insights)'
               : 'Vừa hoàn thành gì? (tùy chọn, lưu vào Báo cáo tuần)'
           }
-          aria-label={en ? 'Session reflection' : 'Ghi chú sau phiên học'}
           data-testid="focus-receipt-input"
         />
         <button

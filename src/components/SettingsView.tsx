@@ -105,6 +105,7 @@ interface SettingsViewProps {
   onExportBackup?: () => void;
   onBulkAddCards?: (items: BulkCardDraft[]) => void;
   onOpenRank?: () => void;
+  onReplayTour?: () => void;
 }
 
 const SettingsClockDigits = memo(function SettingsClockDigits({ tz }: { tz: TzSetting }) {
@@ -146,6 +147,7 @@ export const SettingsView = memo(function SettingsView({
   onExportBackup,
   onBulkAddCards,
   onOpenRank: _onOpenRank,
+  onReplayTour,
 }: SettingsViewProps) {
   const prefersReduced = useReducedMotion();
   const [confirmReset, setConfirmReset] = useState(false);
@@ -1687,6 +1689,7 @@ export const SettingsView = memo(function SettingsView({
                       updateInfo={updateInfo}
                       updateChecking={updateChecking}
                       onCheckUpdate={handleCheckUpdate}
+                      onReplayTour={onReplayTour}
                       onExportClick={handleExportClick}
                       importError={importError}
                       pendingImport={pendingImport}

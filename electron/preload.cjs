@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desktop', {
   isDesktop: true,
+  isWindowsStore: Boolean(process.windowsStore),
   setStreakBrand:(stage,streak)=>ipcRenderer.send('streak-brand',stage,streak),
   setAppLogoIcon:(dataUrl,tooltip)=>ipcRenderer.send('app-logo-icon',dataUrl,tooltip),
   streakReminder:(stage,lang,payload)=>ipcRenderer.send('streak-reminder',stage,lang,payload),
