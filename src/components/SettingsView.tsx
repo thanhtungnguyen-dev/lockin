@@ -157,6 +157,7 @@ export const SettingsView = memo(function SettingsView({
   const [autoBackupsLoading, setAutoBackupsLoading] = useState(false);
   const [syncFolderPath, setSyncFolderPath] = useState('');
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const [syncConflictRemoteAt, setSyncConflictRemoteAt] = useState<string | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
   const syncWebInputRef = useRef<HTMLInputElement | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
@@ -182,19 +183,31 @@ export const SettingsView = memo(function SettingsView({
     }
   };
 
-  const handlePushSync = async () => {
+  const SYNC_LAST_AT_KEY = 'lockin_last_sync_at';
+
+  const handlePushSync = async (force = false) => {
     setSyncBusy(true);
     setSyncStatus(null);
+    setSyncConflictRemoteAt(null);
     try {
       const json = exportBackupJson(state);
       if (isDesktop && window.desktop?.pushSyncFile) {
-        const res = await window.desktop.pushSyncFile(json);
+        const lastSyncAt = Number(localStorage.getItem(SYNC_LAST_AT_KEY) || 0) || 0;
+        const res = await window.desktop.pushSyncFile({ jsonString: json, lastSyncAt, force });
         if (res?.ok) {
+          try {
+            localStorage.setItem(SYNC_LAST_AT_KEY, String(res.mtimeMs || Date.now()));
+          } catch {
+            // Ignore storage errors
+          }
           setSyncStatus(
             lang === 'en'
               ? 'Pushed lockin-sync.json to sync folder.'
               : 'Đã đẩy lockin-sync.json lên thư mục đồng bộ.'
           );
+        } else if (res?.error === 'remote_newer') {
+          setSyncConflictRemoteAt(res.remoteUpdatedAt || new Date().toISOString());
+          setSyncStatus(null);
         } else {
           setSyncStatus(
             lang === 'en'
@@ -222,6 +235,7 @@ export const SettingsView = memo(function SettingsView({
     }
     setSyncBusy(true);
     setSyncStatus(null);
+    setSyncConflictRemoteAt(null);
     try {
       const res = await window.desktop.pullSyncFile();
       if (!res?.ok || !res.content) {
@@ -238,6 +252,11 @@ export const SettingsView = memo(function SettingsView({
         return;
       }
       onImportState?.(parsed.state);
+      try {
+        localStorage.setItem(SYNC_LAST_AT_KEY, String(res.mtimeMs || Date.now()));
+      } catch {
+        // Ignore storage errors
+      }
       setSyncStatus(
         lang === 'en' ? 'Synced state restored!' : 'Đã khôi phục dữ liệu đồng bộ!'
       );
@@ -1653,10 +1672,16 @@ export const SettingsView = memo(function SettingsView({
                       onUpdateSettings={onUpdateSettings}
                       syncFolderPath={syncFolderPath}
                       syncStatus={syncStatus}
+                      syncConflictRemoteAt={syncConflictRemoteAt}
                       syncBusy={syncBusy}
                       syncWebInputRef={syncWebInputRef}
                       onPickSyncFolder={handlePickSyncFolder}
-                      onPushSync={handlePushSync}
+                      onPushSync={() => {
+                        void handlePushSync(false);
+                      }}
+                      onForcePushSync={() => {
+                        void handlePushSync(true);
+                      }}
                       onPullSync={handlePullSync}
                       onWebSyncFile={handleWebSyncFile}
                       updateInfo={updateInfo}

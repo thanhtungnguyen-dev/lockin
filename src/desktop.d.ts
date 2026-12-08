@@ -149,6 +149,7 @@ export interface DesktopBridge {
     author: string;
     liveCaption?: string;
   } | null>;
+  seekYoutubeTo?: (sec: number) => Promise<boolean>;
   fetchYoutubeChapters?: (videoId: string) => Promise<{
     chapters: Array<{ startSec: number; endSec: number; title: string }>;
     durationSec?: number;
@@ -191,8 +192,24 @@ export interface DesktopBridge {
   onActiveWindow?: (cb: (info: { proc: string; title: string; url?: string }) => void) => () => void;
   getSyncConfig?: () => Promise<{ folderPath: string }>;
   pickSyncFolder?: () => Promise<{ ok: boolean; folderPath: string }>;
-  pushSyncFile?: (jsonString: string) => Promise<{ ok: boolean; path?: string; updatedAt?: string; error?: string }>;
-  pullSyncFile?: () => Promise<{ ok: boolean; content?: string; updatedAt?: string; error?: string }>;
+  pushSyncFile?: (
+    payload: string | { jsonString: string; lastSyncAt?: number; force?: boolean }
+  ) => Promise<{
+    ok: boolean;
+    path?: string;
+    updatedAt?: string;
+    mtimeMs?: number;
+    remoteUpdatedAt?: string;
+    remoteMtimeMs?: number;
+    error?: string;
+  }>;
+  pullSyncFile?: () => Promise<{
+    ok: boolean;
+    content?: string;
+    updatedAt?: string;
+    mtimeMs?: number;
+    error?: string;
+  }>;
   checkAppUpdate?: () => Promise<{
     ok: boolean;
     currentVersion: string;

@@ -3057,7 +3057,8 @@ export function App() {
                     <button className="btn" aria-pressed={rankSection==='board'} onClick={()=>setRankSection('board')}>{language==='en'?'Daily leaderboard':'Bảng xếp hạng ngày'}</button>
                   </nav>
                   {rankSection==='board'?<div className="wlb-scroll"><DailyLeaderboard language={language} myMinutes={dayFocusMin}
-                    myName={state.settings.profileName} myAvatar={state.settings.profileAvatar} myFrame={state.rewards?.equipped.frame} still={quietMotion} /></div>:
+                    myName={state.settings.profileName} myAvatar={state.settings.profileAvatar} myFrame={state.rewards?.equipped.frame}
+                    dailyFocus={state.focus.daily} todayKey={todayKey} still={quietMotion} /></div>:
                   rankSection==='shop'?<div className="collection-scroll"><CollectionStudio state={state} dispatch={dispatch} today={todayKey} streak={streak}
                     rank={s.rank.tiers[rankProgress.currentRank.id].title} still={quietMotion}
                     status={richStatus} /></div>:

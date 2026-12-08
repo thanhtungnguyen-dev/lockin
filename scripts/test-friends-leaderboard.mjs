@@ -18,6 +18,7 @@ import {
   rivalMinutesForRank,
   rivalRankChange,
   rivalStandings,
+  buildWeeklyPersonalStandings,
 } from '../src/lib/friends-leaderboard.ts';
 import { FEATURES, isFeatureOn } from '../src/lib/features.ts';
 
@@ -184,5 +185,29 @@ assert.equal(climbTier(2), 'podium');
 assert.equal(climbTier(3), 'podium');
 assert.equal(climbTier(4), 'climb');
 assert.equal(climbTier(10), 'climb');
+
+// Weekly personal race (VS Yourself 7d + All-time Personal Best).
+{
+  const daily = {
+    '2026-12-07': 45 * 60, // Yesterday: 45m
+    '2026-12-06': 90 * 60, // 2 days ago: 90m
+    '2026-11-15': 150 * 60, // Older all-time record: 150m
+  };
+  const race = buildWeeklyPersonalStandings(daily, '2026-12-08', 60, 'vi', 'Tùng');
+  // 7 days (Today + 6 past days) + 1 all-time Personal Best row = 8 entries
+  assert.equal(race.board.length, 8);
+  assert.equal(race.board[0].boss, true);
+  assert.equal(race.board[0].minutes, 150);
+  assert.equal(race.board[1].minutes, 90);
+  assert.equal(race.board[2].isMe, true);
+  assert.equal(race.board[2].minutes, 60);
+  assert.equal(race.weeklyBestMinutes, 90);
+  assert.equal(race.allTimeBestMinutes, 150);
+
+  // Tie with yesterday (45m vs 45m): yesterday stays ahead until you beat it
+  const tie = buildWeeklyPersonalStandings({ '2026-12-07': 45 * 60 }, '2026-12-08', 45, 'en');
+  assert.equal(tie.board[0].isMe, undefined);
+  assert.equal(tie.board[1].isMe, true);
+}
 
 console.log('friends leaderboard tests passed');

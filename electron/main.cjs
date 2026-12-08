@@ -1385,7 +1385,7 @@ app.whenReady().then(async () => {
       if (!search.toString()) return [];
       const resp = await fetch(`https://lrclib.net/api/search?${search.toString()}`, {
         headers: {
-          'User-Agent': 'LockIn/1.2.1 (https://github.com/thanhtungnguyen-dev/lockin)',
+          'User-Agent': `LockIn/${app.getVersion()} (https://github.com/thanhtungnguyen-dev/lockin)`,
         },
         signal: AbortSignal.timeout(6000),
       });
@@ -1404,6 +1404,21 @@ app.whenReady().then(async () => {
   const YT_CAPTION_LANG_PREF_EN = ['en', 'vi', 'ja', 'ko'];
   const YT_CAPTION_NOISE_RE =
     /^(?:[\[(【]\s*(?:music|âm\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời))?|tiếng\s*nhạc|applause|vỗ\s*tay|tiếng\s*vỗ\s*tay|laughter|cười|cheering|instrumental|singing|humming|foreign|inaudible|silence|im\s*lặng|intro|outro|beat|sfx|sound(?:\s*effects?)?|tiếng\s*động|♪+|♫+)\s*[\])】]|[♪♫♩♬\s._~-]+)$/iu;
+  const YT_INLINE_NOISE_TAG_RE =
+    /[\[(【]\s*(?:âm\s*nhạc|tiếng\s*nhạc|nhạc(?:\s*(?:nền|dạo|không\s*lời))?|tiếng\s*vỗ\s*tay|vỗ\s*tay|tiếng\s*cười|cười|im\s*lặng|hát|tiếng\s*động|music(?:\s*playing)?|upbeat\s*music|soft\s*music|background\s*music|applause|laughter|instrumental|cheering|silence|foreign|singing|humming|sigh(?:ing)?|groaning|screaming|coughing|crying|sfx|sound(?:\s*effects?)?|inaudible)\s*[\])】]/giu;
+
+  function stripCaptionNoise(rawText) {
+    if (typeof rawText !== 'string') return '';
+    const cleaned = rawText
+      .normalize('NFC')
+      .replace(YT_INLINE_NOISE_TAG_RE, ' ')
+      .replace(/[♪♫♬♩]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleaned || YT_CAPTION_NOISE_RE.test(cleaned)) return '';
+    if (!/[\p{L}\p{N}]/u.test(cleaned)) return '';
+    return cleaned;
+  }
 
   function findYouTubeChildFrame() {
     if (!mainWindow || mainWindow.isDestroyed()) return null;
@@ -1564,7 +1579,13 @@ app.whenReady().then(async () => {
           liveCaption,
         };
       })()`);
-      return res && typeof res === 'object' ? res : null;
+      if (res && typeof res === 'object') {
+        if (typeof res.liveCaption === 'string') {
+          res.liveCaption = stripCaptionNoise(res.liveCaption);
+        }
+        return res;
+      }
+      return null;
     } catch {
       return null;
     }
@@ -1721,12 +1742,15 @@ app.whenReady().then(async () => {
         for (const sp of spans) {
           const curLen = chunkWords.join(' ').length;
           const wordGapMs = sp.offsetMs - prevWordOffsetMs;
-          if (chunkWords.length > 0 && (curLen + 1 + sp.word.length > 64 || wordGapMs > 1800)) {
-            rawEvents.push({
-              timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))),
-              durSec: Math.max(0.4, (sp.offsetMs - (chunkStartMs - pStartMs)) / 1000),
-              text: chunkWords.join(' ').replace(/\s+/g, ' ').trim(),
-            });
+          if (chunkWords.length > 0 && (curLen + 1 + sp.word.length > 42 || wordGapMs > 1600)) {
+            const cleanedChunk = stripCaptionNoise(chunkWords.join(' '));
+            if (cleanedChunk) {
+              rawEvents.push({
+                timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))),
+                durSec: Math.max(0.4, (sp.offsetMs - (chunkStartMs - pStartMs)) / 1000),
+                text: cleanedChunk,
+              });
+            }
             chunkWords = [];
             chunkStartMs = pStartMs + sp.offsetMs;
           }
@@ -1734,20 +1758,20 @@ app.whenReady().then(async () => {
           prevWordOffsetMs = sp.offsetMs;
         }
         if (chunkWords.length > 0) {
-          rawEvents.push({
-            timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))),
-            durSec: Math.max(0.4, pDurSec - (chunkStartMs - pStartMs) / 1000),
-            text: chunkWords.join(' ').replace(/\s+/g, ' ').trim(),
-          });
+          const cleanedChunk = stripCaptionNoise(chunkWords.join(' '));
+          if (cleanedChunk) {
+            rawEvents.push({
+              timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))),
+              durSec: Math.max(0.4, pDurSec - (chunkStartMs - pStartMs) / 1000),
+              text: cleanedChunk,
+            });
+          }
         }
         continue;
       }
 
       const timeSec = Math.max(0, Number((pStartMs / 1000).toFixed(3)));
-      const text = decodeXmlEntities(inner.replace(/<[^>]+>/g, ' '))
-        .replace(/\r?\n+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+      const text = stripCaptionNoise(decodeXmlEntities(inner.replace(/<[^>]+>/g, ' ')));
       if (text) rawEvents.push({ timeSec, durSec: pDurSec, text });
     }
     if (rawEvents.length === 0) {
@@ -1759,17 +1783,14 @@ app.whenReady().then(async () => {
         const dMatch = attrs.match(/\bdur="(\d+(?:\.\d+)?)"/);
         const timeSec = Math.max(0, Number(Number(sMatch[1]).toFixed(3)));
         const durSec = dMatch ? Math.max(0.2, Number(dMatch[1])) : 1.5;
-        const text = decodeXmlEntities((m[2] || '').replace(/<[^>]+>/g, ' '))
-          .replace(/\r?\n+/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim();
+        const text = stripCaptionNoise(decodeXmlEntities((m[2] || '').replace(/<[^>]+>/g, ' ')));
         if (text) rawEvents.push({ timeSec, durSec, text });
       }
     }
     const lines = [];
     for (const ev of rawEvents) {
-      if (YT_CAPTION_NOISE_RE.test(ev.text)) continue;
-      const cleanText = ev.text.slice(0, 160);
+      const cleanText = stripCaptionNoise(ev.text).slice(0, 160);
+      if (!cleanText) continue;
       const prev = lines[lines.length - 1];
       if (prev && prev.text === cleanText && ev.timeSec - prev.timeSec < 0.8) {
         continue;
@@ -1903,24 +1924,21 @@ app.whenReady().then(async () => {
 
           for (const ev of events) {
             if (!ev || typeof ev.tStartMs !== 'number' || !Array.isArray(ev.segs)) continue;
-            const rawText = ev.segs
-              .map((s) => (s && typeof s.utf8 === 'string' ? s.utf8 : ''))
-              .join('')
-              .replace(/\r?\n+/g, ' ')
-              .replace(/\s+/g, ' ')
-              .trim();
-            if (!rawText || YT_CAPTION_NOISE_RE.test(rawText)) continue;
+            const rawText = stripCaptionNoise(
+              ev.segs.map((s) => (s && typeof s.utf8 === 'string' ? s.utf8 : '')).join('')
+            );
+            if (!rawText) continue;
 
-            if (isAsr && ev.segs.length >= 2 && rawText.length > 64) {
+            if (isAsr && ev.segs.length >= 2 && rawText.length > 42) {
               let chunk = [];
               let chunkStartMs = ev.tStartMs + (typeof ev.segs[0]?.tOffsetMs === 'number' ? ev.segs[0].tOffsetMs : 0);
               for (const seg of ev.segs) {
                 const w = seg && typeof seg.utf8 === 'string' ? seg.utf8.replace(/\r?\n+/g, ' ').trim() : '';
                 if (!w) continue;
                 const offMs = typeof seg.tOffsetMs === 'number' ? seg.tOffsetMs : 0;
-                if (chunk.length > 0 && chunk.join(' ').length + 1 + w.length > 64) {
-                  const txt = chunk.join(' ').replace(/\s+/g, ' ').trim().slice(0, 160);
-                  if (txt && !YT_CAPTION_NOISE_RE.test(txt)) {
+                if (chunk.length > 0 && chunk.join(' ').length + 1 + w.length > 42) {
+                  const txt = stripCaptionNoise(chunk.join(' ')).slice(0, 160);
+                  if (txt) {
                     lines.push({ timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))), text: txt });
                   }
                   chunk = [];
@@ -1929,8 +1947,8 @@ app.whenReady().then(async () => {
                 chunk.push(w);
               }
               if (chunk.length > 0) {
-                const txt = chunk.join(' ').replace(/\s+/g, ' ').trim().slice(0, 160);
-                if (txt && !YT_CAPTION_NOISE_RE.test(txt)) {
+                const txt = stripCaptionNoise(chunk.join(' ')).slice(0, 160);
+                if (txt) {
                   lines.push({ timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))), text: txt });
                 }
               }
@@ -2071,23 +2089,74 @@ app.whenReady().then(async () => {
               return;
             }
           } else {
-            const sel = action === 'music-next' ? '.ytp-next-button' : '.ytp-prev-button';
-            const clicked = await ytFrame.executeJavaScript(
+            const frameUrl = ytFrame.url || '';
+            const hasPlaylist = /[?&]list=/.test(frameUrl);
+            if (hasPlaylist) {
+              const sel = action === 'music-next' ? '.ytp-next-button' : '.ytp-prev-button';
+              const clicked = await ytFrame.executeJavaScript(
+                `(() => {
+                  const btn = document.querySelector(${JSON.stringify(sel)});
+                  if (!btn || btn.offsetParent === null) return false;
+                  if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return false;
+                  btn.click();
+                  return true;
+                })()`,
+                true
+              );
+              if (clicked) return;
+            }
+          }
+        } else if (action === 'music-toggle') {
+          const spFrame = frames.find((f) => {
+            try {
+              return /open\.spotify\.com\/embed\//i.test(f.url || '');
+            } catch {
+              return false;
+            }
+          });
+          if (spFrame && !spFrame.detached) {
+            const toggled = await spFrame.executeJavaScript(
               `(() => {
-                const btn = document.querySelector(${JSON.stringify(sel)});
+                const btn = document.querySelector('[data-testid="play-pause-button"], button[aria-label*="Play" i], button[aria-label*="Pause" i]');
                 if (!btn) return false;
                 btn.click();
                 return true;
               })()`,
               true
             );
-            if (clicked) return;
+            if (toggled) return;
           }
         }
       } catch {
         // Fall back to renderer postMessage bridge
       }
       mainWindow.webContents.send('mini-clock-action', action);
+    }
+  });
+
+  ipcMain.handle('seek-youtube-to', async (_event, targetSec) => {
+    const sec = Number(targetSec);
+    if (!Number.isFinite(sec) || sec < 0) return false;
+    const ytFrame = findYouTubeChildFrame();
+    if (!ytFrame || ytFrame.detached) return false;
+    try {
+      return Boolean(
+        await ytFrame.executeJavaScript(
+          `(() => {
+            const v = document.querySelector('video');
+            if (!v) return false;
+            v.currentTime = ${sec};
+            if (v.paused) {
+              const p = v.play();
+              if (p && p.catch) p.catch(() => {});
+            }
+            return true;
+          })()`,
+          true
+        )
+      );
+    } catch {
+      return false;
     }
   });
 
@@ -2328,17 +2397,45 @@ app.whenReady().then(async () => {
       return { ok: false, folderPath: '' };
     }
   });
-  ipcMain.handle('sync-push-file', (_event, jsonString) => {
+  ipcMain.handle('sync-push-file', (_event, payload) => {
     try {
+      const jsonString =
+        typeof payload === 'string'
+          ? payload
+          : payload && typeof payload.jsonString === 'string'
+            ? payload.jsonString
+            : '';
+      const lastSyncAt =
+        payload && typeof payload === 'object' && Number.isFinite(Number(payload.lastSyncAt))
+          ? Number(payload.lastSyncAt)
+          : 0;
+      const force = Boolean(payload && typeof payload === 'object' && payload.force);
       const { folderPath } = readSyncConfig();
-      if (!folderPath || !fs.existsSync(folderPath) || typeof jsonString !== 'string') {
+      if (!folderPath || !fs.existsSync(folderPath) || !jsonString) {
         return { ok: false, error: 'no_folder' };
       }
       const target = path.join(folderPath, 'lockin-sync.json');
+      if (!force && lastSyncAt > 0 && fs.existsSync(target)) {
+        const existingStat = fs.statSync(target);
+        if (existingStat.mtimeMs > lastSyncAt + 1500) {
+          return {
+            ok: false,
+            error: 'remote_newer',
+            remoteUpdatedAt: existingStat.mtime.toISOString(),
+            remoteMtimeMs: existingStat.mtimeMs,
+          };
+        }
+      }
       const tmp = path.join(folderPath, `lockin-sync.json.tmp-${process.pid}`);
       fs.writeFileSync(tmp, jsonString, 'utf8');
       fs.renameSync(tmp, target);
-      return { ok: true, path: target, updatedAt: new Date().toISOString() };
+      const writtenStat = fs.statSync(target);
+      return {
+        ok: true,
+        path: target,
+        updatedAt: writtenStat.mtime.toISOString(),
+        mtimeMs: writtenStat.mtimeMs,
+      };
     } catch {
       return { ok: false, error: 'write_failed' };
     }
@@ -2351,7 +2448,7 @@ app.whenReady().then(async () => {
       if (!fs.existsSync(target)) return { ok: false, error: 'not_found' };
       const content = fs.readFileSync(target, 'utf8');
       const stat = fs.statSync(target);
-      return { ok: true, content, updatedAt: stat.mtime.toISOString() };
+      return { ok: true, content, updatedAt: stat.mtime.toISOString(), mtimeMs: stat.mtimeMs };
     } catch {
       return { ok: false, error: 'read_failed' };
     }
@@ -2567,15 +2664,6 @@ app.whenReady().then(async () => {
   ipcMain.handle('update-global-shortcuts', (_event, cfg) => registerGlobalShortcuts(cfg));
 
   try {
-    globalShortcut.register('CommandOrControl+Shift+F', () => {
-      showAndNavigate('focus');
-    });
-    globalShortcut.register('CommandOrControl+Shift+N', () => {
-      showAndNavigate('board');
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('global-action', 'quick-add');
-      }
-    });
     registerGlobalShortcuts(DEFAULT_GLOBAL_SHORTCUTS);
   } catch {
     // Ignore global shortcut conflicts with other apps

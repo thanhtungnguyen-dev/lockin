@@ -7,6 +7,8 @@ import {
   alignLyricsWithCaptions,
   buildLyricsSearchCandidates,
   clearLyricsSessionCache,
+  correctAutoCaptionsWithOfficialLyrics,
+  correctLiveCaptionLine,
   fetchLyricsForTrack,
   filterCaptionLines,
   getActiveChapter,
@@ -20,6 +22,7 @@ import {
   parseYouTubeTitle,
   scoreLrcCandidate,
   setTrackLyricOffset,
+  stripCaptionNoise,
 } from '../src/lib/lyrics.ts';
 import {
   parseMusicUrl,
@@ -455,7 +458,7 @@ await test('playback & offset: extrapolatePlaybackTime honors playbackRate, sync
 });
 
 await test('Plan A+: compilation chapters, 12s gap-fill, negative-shift guard, direct telemetry & maxExtrapolateSec', () => {
-  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v6');
+  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v7');
 
   const desc = [
     '00:00 Nơi Này Có Anh - Sơn Tùng M-TP',
@@ -541,8 +544,10 @@ await test('Plan A+: compilation chapters, 12s gap-fill, negative-shift guard, d
   assert.ok(mainCjs.includes('parseYouTubeTimedTextXml'), 'expected XML timedtext parser in main.cjs');
   assert.ok(mainCjs.includes('https://music.163.com/api/search/get') && mainCjs.includes('appver=1.5.0.75771'), 'expected NetEase POST endpoint + Cookie');
   const focusRoom = fs.readFileSync(path.join(root, 'src', 'components', 'FocusRoom.tsx'), 'utf8');
-  assert.ok(focusRoom.includes('activeVideoId') && focusRoom.includes('musicTimeSecRef'), 'expected playlist activeVideoId & non-churning timer ref');
-  assert.ok(focusRoom.includes('liveDomCaption'), 'expected Live CC Mirror wiring in FocusRoom.tsx');
+  const musicHook = fs.readFileSync(path.join(root, 'src', 'hooks', 'useFocusMusicLyrics.ts'), 'utf8');
+  assert.ok(focusRoom.includes('useFocusMusicLyrics('), 'expected FocusRoom to delegate music/lyrics to useFocusMusicLyrics hook');
+  assert.ok(musicHook.includes('activeVideoId') && musicHook.includes('musicTimeSecRef'), 'expected playlist activeVideoId & non-churning timer ref in useFocusMusicLyrics');
+  assert.ok(musicHook.includes('liveDomCaption'), 'expected Live CC Mirror wiring in useFocusMusicLyrics');
   assert.ok(mainCjs.includes('.ytp-caption-segment') && !mainCjs.includes('shouldMergeAsr'), 'expected Live CC read & zero backward ASR merge');
 
   // Clean negative shift for trimmed straight-into-music playlists
@@ -600,6 +605,43 @@ await test('Priority #1: fetchLyricsForTrack returns YouTube Auto-Captions over 
     globalThis.window = origWindow;
     globalThis.localStorage = origStorage;
   }
+});
+
+await test('v1.2.5: stripCaptionNoise removes inline [âm nhạc]/[Vỗ tay]/(Music) and filterCaptionLines splits long lines', () => {
+  assert.equal(stripCaptionNoise('xin trao hết tất cả [âm nhạc] những nhớ thương'), 'xin trao hết tất cả những nhớ thương');
+  assert.equal(stripCaptionNoise('[Music] Hello world [Applause] ♪'), 'Hello world');
+  assert.equal(stripCaptionNoise('[âm nhạc]'), '');
+
+  const splitRes = filterCaptionLines([
+    { timeSec: 1.0, text: '[âm nhạc] ' },
+    { timeSec: 5.0, text: 'Người theo hương hoa mây mù giăng lối, làn sương khói phôi phai đưa bước ai xa rồi' },
+    { timeSec: 11.0, text: 'Câu tiếp theo' },
+  ]);
+  assert.equal(splitRes.length, 3, 'long 83-char caption should split into 2 compact lines + next line');
+  assert.ok(splitRes[0].text.length <= 52 && splitRes[1].text.length <= 52);
+  assert.ok(splitRes[1].timeSec > splitRes[0].timeSec && splitRes[1].timeSec < splitRes[2].timeSec);
+});
+
+await test('v1.2.5: 2-layer ASR spelling repair fixes Vietnamese/English typos while preserving exact timestamps', () => {
+  const asr = [
+    { timeSec: 12.4, text: 'lạc chôi giữa đời' },
+    { timeSec: 16.8, text: 'sương khói phôi fai đưa bước ai xa gồi' },
+    { timeSec: 21.0, text: 'câu ngẫu nhiên không có trong lời' },
+  ];
+  const official = [
+    'Lạc trôi giữa đời',
+    'Sương khói phôi phai đưa bước ai xa rồi',
+  ];
+  const repaired = correctAutoCaptionsWithOfficialLyrics(asr, official);
+  assert.equal(repaired.correctedCount, 2);
+  assert.equal(repaired.lines[0].text, 'Lạc trôi giữa đời');
+  assert.equal(repaired.lines[0].timeSec, 12.4);
+  assert.equal(repaired.lines[1].text, 'Sương khói phôi phai đưa bước ai xa rồi');
+  assert.equal(repaired.lines[1].timeSec, 16.8);
+  assert.equal(repaired.lines[2].text, 'câu ngẫu nhiên không có trong lời');
+
+  const liveFixed = correctLiveCaptionLine('[âm nhạc] lạc chôi giữa đời ♪', repaired.lines, 0);
+  assert.equal(liveFixed, 'Lạc trôi giữa đời');
 });
 
 console.log(`\nAll ${passed} lyrics engine tests passed.`);

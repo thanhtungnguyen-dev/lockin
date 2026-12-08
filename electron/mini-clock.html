@@ -471,12 +471,28 @@
       white-space: nowrap;
     }
 
+    .island[data-size="compact"] {
+      --compact-verse-max: 256px;
+    }
+
+    .island[data-size="standard"] {
+      --compact-verse-max: 320px;
+    }
+
+    .island[data-size="wide"] {
+      --compact-verse-max: 390px;
+    }
+
+    .island.is-idle-music .compact-time {
+      display: none;
+    }
+
     .compact-music {
       display: none;
       align-items: center;
       gap: 7px;
       min-width: 0;
-      max-width: 292px;
+      max-width: calc(var(--compact-verse-max, 320px) + 42px);
     }
 
     .island.has-music .compact-music {
@@ -501,9 +517,14 @@
       color: rgba(241, 245, 249, 0.92);
       white-space: nowrap;
       overflow: hidden;
-      max-width: 248px;
-      mask-image: linear-gradient(90deg, #000 90%, transparent 100%);
-      -webkit-mask-image: linear-gradient(90deg, #000 90%, transparent 100%);
+      max-width: var(--compact-verse-max, 320px);
+    }
+
+    .compact-verse.is-overflowing,
+    .lyric-current.is-overflowing {
+      padding-right: 12px;
+      mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+      -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
     }
 
     .marquee-text {
@@ -872,8 +893,6 @@
       color: color-mix(in srgb, var(--di-accent) 24%, #ffffff);
       white-space: nowrap;
       overflow: hidden;
-      mask-image: linear-gradient(90deg, #000 92%, transparent 100%);
-      -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent 100%);
       transition: opacity 240ms ease, transform 260ms cubic-bezier(0.22, 1, 0.36, 1), filter 240ms ease;
     }
 
@@ -1678,20 +1697,23 @@
           clearTimeout(prev);
           marqueeTimers.delete(key);
         }
+        containerEl.classList.remove('is-overflowing');
         innerEl.style.transition = 'none';
         innerEl.style.transform = 'translate3d(0, 0, 0)';
         if (prefersReducedMotion()) return;
         requestAnimationFrame(() => {
           const overflow = innerEl.scrollWidth - containerEl.clientWidth;
-          if (overflow <= 4) return;
+          containerEl.classList.toggle('is-overflowing', overflow > 3);
+          if (overflow <= 3) return;
           const waitId = setTimeout(() => {
             marqueeTimers.delete(key);
             const curOverflow = innerEl.scrollWidth - containerEl.clientWidth;
-            if (curOverflow <= 4 || prefersReducedMotion()) return;
-            const duration = Math.min(4800, Math.max(1800, Math.round(curOverflow * 28)));
+            containerEl.classList.toggle('is-overflowing', curOverflow > 3);
+            if (curOverflow <= 3 || prefersReducedMotion()) return;
+            const duration = Math.min(3600, Math.max(1200, Math.round(curOverflow * 22)));
             innerEl.style.transition = `transform ${duration}ms linear`;
-            innerEl.style.transform = `translate3d(-${Math.ceil(curOverflow + 4)}px, 0, 0)`;
-          }, 650);
+            innerEl.style.transform = `translate3d(-${Math.ceil(curOverflow + 10)}px, 0, 0)`;
+          }, 260);
           marqueeTimers.set(key, waitId);
         });
       }
@@ -1901,12 +1923,13 @@
 
         const rawCompactW = Math.ceil(compactRow.offsetWidth) + 2;
         const rawCompactH = Math.max(36, Math.ceil(compactRow.offsetHeight) + 2);
-        let nextCompactW = Math.max(96, Math.min(444, rawCompactW));
+        let nextCompactW = Math.max(96, Math.min(520, rawCompactW));
         if (nextCompactW % 2 !== 0) nextCompactW += 1;
 
         // Prevent subtle 1-3px width jitter when compact structure hasn't changed
         const structureKey = [
           hasMusic ? 1 : 0,
+          island.classList.contains('is-idle-music') ? 1 : 0,
           island.classList.contains('no-avatar') ? 1 : 0,
           island.classList.contains('no-compact-lyrics') ? 1 : 0,
           island.classList.contains('no-waveform') ? 1 : 0,
@@ -2168,6 +2191,7 @@
         const music = st.music || {};
         const hasMusic = Boolean(music.active);
         island.classList.toggle('has-music', hasMusic);
+        island.classList.toggle('is-idle-music', !focusActive && hasMusic);
         island.classList.toggle('is-music-playing', hasMusic && Boolean(music.playing));
 
         let nextCompactVerse = '';

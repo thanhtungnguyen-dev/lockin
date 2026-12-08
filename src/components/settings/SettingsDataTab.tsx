@@ -19,10 +19,12 @@ interface SettingsDataTabProps {
   onUpdateSettings: (partial: Partial<Settings>) => void;
   syncFolderPath: string;
   syncStatus: string | null;
+  syncConflictRemoteAt?: string | null;
   syncBusy: boolean;
   syncWebInputRef: RefObject<HTMLInputElement | null>;
   onPickSyncFolder: () => void;
   onPushSync: () => void;
+  onForcePushSync?: () => void;
   onPullSync: () => void;
   onWebSyncFile: (e: ChangeEvent<HTMLInputElement>) => void;
   updateInfo: UpdateCheckResult | null;
@@ -63,10 +65,12 @@ export const SettingsDataTab = memo(function SettingsDataTab({
   onUpdateSettings,
   syncFolderPath,
   syncStatus,
+  syncConflictRemoteAt,
   syncBusy,
   syncWebInputRef,
   onPickSyncFolder,
   onPushSync,
+  onForcePushSync,
   onPullSync,
   onWebSyncFile,
   updateInfo,
@@ -239,11 +243,23 @@ export const SettingsDataTab = memo(function SettingsDataTab({
                 <span>{lang === 'en' ? 'Choose folder' : 'Chọn thư mục'}</span>
               </button>
             )}
-            <button type="button" className="btn btn-sm" disabled={syncBusy} onClick={onPushSync}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={syncBusy}
+              aria-label={lang === 'en' ? 'Push Sync' : 'Đẩy đồng bộ'}
+              onClick={onPushSync}
+            >
               <Upload size={13} strokeWidth={2} aria-hidden="true" />
               <span>{lang === 'en' ? 'Push Sync' : 'Đẩy đồng bộ'}</span>
             </button>
-            <button type="button" className="btn btn-sm" disabled={syncBusy} onClick={onPullSync}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={syncBusy}
+              aria-label={lang === 'en' ? 'Pull Sync' : 'Kéo về'}
+              onClick={onPullSync}
+            >
               <Download size={13} strokeWidth={2} aria-hidden="true" />
               <span>{lang === 'en' ? 'Pull Sync' : 'Kéo về'}</span>
             </button>
@@ -258,6 +274,25 @@ export const SettingsDataTab = memo(function SettingsDataTab({
           </div>
         </div>
         {syncStatus && <p className="settings-banner-note">{syncStatus}</p>}
+        {syncConflictRemoteAt && (
+          <div className="settings-confirm-banner" role="alert">
+            <p className="settings-confirm-text">
+              {lang === 'en'
+                ? `Cloud sync file is newer (${new Date(syncConflictRemoteAt).toLocaleString()}). Pull first or overwrite anyway?`
+                : `Bản trên mây mới hơn (${new Date(syncConflictRemoteAt).toLocaleString('vi-VN')}). Hãy kéo về trước hoặc chọn ghi đè nếu chắc chắn.`}
+            </p>
+            <div className="settings-confirm-actions">
+              <button type="button" className="btn btn-sm" disabled={syncBusy} onClick={onPullSync}>
+                <span>{lang === 'en' ? 'Pull newer file' : 'Kéo bản mới về'}</span>
+              </button>
+              {onForcePushSync && (
+                <button type="button" className="btn btn-danger btn-sm" disabled={syncBusy} onClick={onForcePushSync}>
+                  <span>{lang === 'en' ? 'Overwrite cloud file' : 'Ghi đè bản trên mây'}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="settings-row">
           <div className="settings-row-info">
@@ -278,8 +313,8 @@ export const SettingsDataTab = memo(function SettingsDataTab({
                     ? 'Could not reach GitHub Releases right now.'
                     : 'Không thể kết nối GitHub Releases lúc này.'
                 : lang === 'en'
-                  ? 'Current version: v1.2.1'
-                  : 'Phiên bản hiện tại: v1.2.1'}
+                  ? `Current version: v${__APP_VERSION__}`
+                  : `Phiên bản hiện tại: v${__APP_VERSION__}`}
             </p>
           </div>
           <div className="backup-actions-row">

@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('desktop', {
   fetchLyrics: (query) => ipcRenderer.invoke('fetch-lyrics', query),
   fetchYoutubeCaptions: (videoId) => ipcRenderer.invoke('fetch-youtube-captions', videoId),
   pollYoutubePlayback: () => ipcRenderer.invoke('poll-youtube-playback'),
+  seekYoutubeTo: (sec) => ipcRenderer.invoke('seek-youtube-to', sec),
   fetchYoutubeChapters: (videoId) => ipcRenderer.invoke('fetch-youtube-chapters', videoId),
   fetchNeteaseLyrics: (query) => ipcRenderer.invoke('fetch-netease-lyrics', query),
   onMiniClockAction: (cb) => {
@@ -83,7 +84,7 @@ contextBridge.exposeInMainWorld('desktop', {
   },
   getSyncConfig: () => ipcRenderer.invoke('sync-get-config'),
   pickSyncFolder: () => ipcRenderer.invoke('sync-pick-folder'),
-  pushSyncFile: (jsonString) => ipcRenderer.invoke('sync-push-file', jsonString),
+  pushSyncFile: (payload) => ipcRenderer.invoke('sync-push-file', payload),
   pullSyncFile: () => ipcRenderer.invoke('sync-pull-file'),
   checkAppUpdate: () => ipcRenderer.invoke('check-app-update'),
   openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),

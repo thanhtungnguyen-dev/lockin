@@ -292,3 +292,130 @@ export function formatFocusMinutes(min: number, en: boolean) {
   if (!h) return en ? `${m}m` : `${m}p`;
   return en ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}g ${String(m).padStart(2, '0')}p`;
 }
+
+/* ---------------------------------------------------------------------------------------------- */
+/* Weekly personal race (Today vs last 7 days + All-time Personal Best)                           */
+/* ---------------------------------------------------------------------------------------------- */
+
+const PERSONAL_BADGES: readonly RivalBadge[] = ['timer', 'flame', 'hourglass', 'moon', 'cap', 'calendar'];
+const PERSONAL_HUES = [210, 185, 152, 28, 322, 290] as const;
+
+function parseDayKeyLocal(dayKey: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((dayKey || '').trim());
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return dt;
+}
+
+function formatDayKeyLocal(dt: Date): string {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function weekdayShort(dt: Date, en: boolean): string {
+  const dow = dt.getDay();
+  if (en) return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dow] ?? '';
+  return ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][dow] ?? '';
+}
+
+function shortDateLabel(dt: Date, en: boolean): string {
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  return en ? `${mm}/${dd}` : `${dd}/${mm}`;
+}
+
+export interface WeeklyPersonalResult {
+  board: FriendStanding[];
+  weeklyBestMinutes: number;
+  allTimeBestMinutes: number;
+}
+
+export function buildWeeklyPersonalStandings(
+  dailyFocus: Readonly<Record<string, number>> | undefined,
+  todayKey: string,
+  myMinutes: number,
+  language: 'vi' | 'en' = 'vi',
+  myName?: string
+): WeeklyPersonalResult {
+  const en = language === 'en';
+  const anchor = parseDayKeyLocal(todayKey) ?? new Date();
+  const safeMyMin = Math.max(0, Math.floor(myMinutes));
+  const map = dailyFocus ?? {};
+
+  const windowKeys = new Set<string>();
+  const pastEntries: FriendStanding[] = [];
+  let weeklyPastBest = 0;
+
+  for (let offset = 0; offset < 7; offset++) {
+    const dt = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - offset);
+    const key = formatDayKeyLocal(dt);
+    windowKeys.add(key);
+
+    if (offset === 0) continue;
+
+    const min = Math.max(0, Math.floor((Number(map[key]) || 0) / 60));
+    if (min > weeklyPastBest) weeklyPastBest = min;
+    const wd = weekdayShort(dt, en);
+    const sd = shortDateLabel(dt, en);
+    const label =
+      offset === 1
+        ? en
+          ? `Yesterday (${wd})`
+          : `Hôm qua (${wd})`
+        : `${wd} · ${sd}`;
+
+    pastEntries.push({
+      id: `self-day-${key}`,
+      name: label,
+      minutes: min,
+      hue: PERSONAL_HUES[(offset - 1) % PERSONAL_HUES.length],
+      badge: PERSONAL_BADGES[(offset - 1) % PERSONAL_BADGES.length],
+    });
+  }
+
+  let allTimeBestMinutes = Math.max(safeMyMin, weeklyPastBest);
+  let olderBestKey = '';
+  let olderBestMin = 0;
+  for (const [k, sec] of Object.entries(map)) {
+    if (k === formatDayKeyLocal(anchor)) continue;
+    const min = Math.max(0, Math.floor((Number(sec) || 0) / 60));
+    if (min > allTimeBestMinutes) allTimeBestMinutes = min;
+    if (!windowKeys.has(k) && min > olderBestMin) {
+      olderBestMin = min;
+      olderBestKey = k;
+    }
+  }
+
+  if (olderBestMin > 0 && olderBestMin > weeklyPastBest) {
+    const parsedBest = parseDayKeyLocal(olderBestKey);
+    const dateSuffix = parsedBest ? shortDateLabel(parsedBest, en) : olderBestKey;
+    pastEntries.push({
+      id: `self-best-${olderBestKey}`,
+      name: en ? `Personal Best · ${dateSuffix}` : `Kỷ lục cá nhân · ${dateSuffix}`,
+      minutes: olderBestMin,
+      hue: 42,
+      badge: 'boss',
+      boss: true,
+    });
+  }
+
+  const todayLabel = myName?.trim()
+    ? en
+      ? `Today · ${myName.trim()}`
+      : `Hôm nay · ${myName.trim()}`
+    : en
+      ? 'Today'
+      : 'Hôm nay';
+
+  return {
+    board: standingsWithMe(pastEntries, safeMyMin, todayLabel),
+    weeklyBestMinutes: Math.max(safeMyMin, weeklyPastBest),
+    allTimeBestMinutes,
+  };
+}

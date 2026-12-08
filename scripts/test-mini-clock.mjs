@@ -223,4 +223,19 @@ test('Multi-monitor support and RAM reduction invariants hold', () => {
   assert.ok(visionEngine.includes('IDLE_TEARDOWN_MS = 8_000'), 'expected faster idle teardown for MediaPipe worker');
 });
 
+test('v1.2.5: no hardcoded Ctrl+Shift+F/N, seek-youtube-to, remote_newer guard, dynamic version, adaptive island fade', () => {
+  const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(!main.includes("globalShortcut.register('CommandOrControl+Shift+F'"), 'must not register hardcoded Ctrl+Shift+F');
+  assert.ok(!main.includes("globalShortcut.register('CommandOrControl+Shift+N'"), 'must not register hardcoded Ctrl+Shift+N');
+  assert.ok(main.includes("ipcMain.handle('seek-youtube-to'"), 'expected seek-youtube-to IPC handler for chapter jumping');
+  assert.ok(main.includes("error: 'remote_newer'"), 'expected remote_newer conflict guard in sync-push-file');
+  assert.ok(main.includes('stripCaptionNoise'), 'expected inline [âm nhạc] noise stripper in main.cjs');
+
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(html.includes('is-overflowing') && html.includes('is-idle-music'), 'expected conditional overflow fade & idle music hide');
+
+  const dataTab = fs.readFileSync(path.join(root, 'src', 'components', 'settings', 'SettingsDataTab.tsx'), 'utf8');
+  assert.ok(dataTab.includes('__APP_VERSION__') && !dataTab.includes('v1.2.1'), 'SettingsDataTab must use dynamic __APP_VERSION__');
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

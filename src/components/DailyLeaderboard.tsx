@@ -6,8 +6,9 @@
  */
 import { Crown, Target } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useMemo, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import {
+  buildWeeklyPersonalStandings,
   formatFocusMinutes,
   minutesToPass,
   nextAbove,
@@ -26,21 +27,47 @@ export interface DailyLeaderboardProps {
   myName?: string;
   myAvatar?: string | null;
   myFrame?: string;
+  dailyFocus?: Readonly<Record<string, number>>;
+  todayKey?: string;
   still: boolean;
 }
 
 const EASE: [number, number, number, number] = [0.2, 0, 0, 1];
 
-export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, myFrame, still }: DailyLeaderboardProps) {
+export function DailyLeaderboard({
+  language,
+  myMinutes,
+  myName,
+  myAvatar,
+  myFrame,
+  dailyFocus,
+  todayKey,
+  still,
+}: DailyLeaderboardProps) {
   const prefersReduced = useReducedMotion();
   const isStill = still || Boolean(prefersReduced);
   const en = language === 'en';
+  const [mode, setMode] = useState<'rivals' | 'personal'>('rivals');
   const youLabel = en ? 'You' : 'Bạn';
   const name = myName?.trim() || youLabel;
-  const board = useMemo(
+
+  const rivalsBoard = useMemo(
     () => standingsWithMe(rivalStandings(myMinutes, language), myMinutes, name),
     [myMinutes, language, name],
   );
+  const personalBoard = useMemo(
+    () =>
+      buildWeeklyPersonalStandings(
+        dailyFocus,
+        todayKey || '',
+        myMinutes,
+        language,
+        myName,
+      ).board,
+    [dailyFocus, todayKey, myMinutes, language, myName],
+  );
+
+  const board = mode === 'personal' ? personalBoard : rivalsBoard;
   const myRank = rankOf(board);
   const target = nextAbove(board);
   const need = target ? minutesToPass(target, myMinutes) : 0;
@@ -56,9 +83,13 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, myFram
         <div className="wlb-title">
           <h2 id="wlb-title">{en ? 'Daily leaderboard' : 'Bảng xếp hạng ngày'}</h2>
           <p>
-            {en
-              ? 'Focus time today. Starts over at midnight.'
-              : 'Thời gian Focus hôm nay. Làm mới lúc 0 giờ.'}
+            {mode === 'personal'
+              ? en
+                ? 'Race today against your last 7 days and personal record.'
+                : 'Đua hôm nay với 7 ngày gần nhất & kỷ lục cá nhân của bạn.'
+              : en
+                ? 'Focus time today. Starts over at midnight.'
+                : 'Thời gian Focus hôm nay. Làm mới lúc 0 giờ.'}
           </p>
         </div>
         <div className="wlb-myrank" aria-label={en ? `Your rank: ${myRank} of ${board.length}` : `Hạng của bạn: ${myRank} trên ${board.length}`}>
@@ -71,6 +102,27 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, myFram
         </div>
       </header>
 
+      <div className="wlb-tabs" role="tablist" aria-label={en ? 'Leaderboard mode' : 'Chế độ bảng xếp hạng'}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'rivals'}
+          className={`wlb-tab${mode === 'rivals' ? ' is-active' : ''}`}
+          onClick={() => setMode('rivals')}
+        >
+          {en ? 'VS Rivals' : 'Đấu với Bot'}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'personal'}
+          className={`wlb-tab${mode === 'personal' ? ' is-active' : ''}`}
+          onClick={() => setMode('personal')}
+        >
+          {en ? 'VS Yourself (7d)' : 'Đua với bản thân (7 ngày)'}
+        </button>
+      </div>
+
       <div className="wlb-target" data-top={myRank === 1}>
         <span className="wlb-target-icon" aria-hidden="true">
           {myRank === 1 ? <Crown size={16} strokeWidth={2.2} /> : <Target size={16} strokeWidth={2.2} />}
@@ -79,11 +131,19 @@ export function DailyLeaderboard({ language, myMinutes, myName, myAvatar, myFram
           <p className="wlb-target-text">
             {target
               ? en
-                ? <>Focus <strong>{formatFocusMinutes(need, true)}</strong> more to pass <strong>{target.name}</strong></>
+                ? <>Focus <strong>{formatFocusMinutes(need, true)}</strong> more to beat <strong>{target.name}</strong></>
                 : <>Focus thêm <strong>{formatFocusMinutes(need, false)}</strong> để vượt <strong>{target.name}</strong></>
-              : en
-                ? <>You beat the <strong>Final Boss</strong>. The board is yours today.</>
-                : <>Bạn đã hạ <strong>Trùm Cuối</strong>. Hôm nay bảng là của bạn.</>}
+              : mode === 'personal'
+                ? myMinutes > 0
+                  ? en
+                    ? <>New personal best! <strong>Today</strong> is your strongest focus run.</>
+                    : <>Kỷ lục mới! <strong>Hôm nay</strong> là ngày bạn tập trung đỉnh nhất.</>
+                  : en
+                    ? <>Start a Focus session to set today&apos;s pace.</>
+                    : <>Bắt đầu 1 phiên Focus để mở màn kỷ lục tuần này.</>
+                : en
+                  ? <>You beat the <strong>Final Boss</strong>. The board is yours today.</>
+                  : <>Bạn đã hạ <strong>Trùm Cuối</strong>. Hôm nay bảng là của bạn.</>}
           </p>
           <span className="wlb-target-bar" aria-hidden="true">
             <motion.span
