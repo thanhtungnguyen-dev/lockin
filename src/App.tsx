@@ -115,6 +115,7 @@ import type {
   ImportableState,
   PlanItem,
   PlanStatus,
+  SettingsCategory,
   ColumnId,
   FocusPresetKey,
   FocusSessionQuality,
@@ -257,6 +258,7 @@ export function App() {
   const [quickReviewOpen, setQuickReviewOpen] = useState(false);
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [settingsTabRequest, setSettingsTabRequest] = useState<{ category: SettingsCategory; nonce: number } | null>(null);
   const [tourOpen, setTourOpen] = useState<boolean>(() => {
     try {
       if (localStorage.getItem('lockin_tour_done_v1') === '1') return false;
@@ -2458,6 +2460,16 @@ export function App() {
     setFocusRoomOpen(false);
     setActiveView('rank');
   }, []);
+  const handleTourSelectSettingsTab = useCallback((category: SettingsCategory) => {
+    setFocusRoomOpen(false);
+    setActiveView('settings');
+    setSettingsTabRequest({ category, nonce: Date.now() });
+  }, []);
+  const handleTourSelectRankSection = useCallback((section: 'profile' | 'shop' | 'board') => {
+    setFocusRoomOpen(false);
+    setActiveView('rank');
+    setRankSection(section);
+  }, []);
   const handleLearningStartFocus = useCallback((planItem?: PlanItem) => {
     if (planItem) {
       setFocusPreselect({ id: planItem.id, nonce: Date.now() });
@@ -3055,6 +3067,7 @@ export function App() {
                     onOpenRank={openRankView}
                     onTestNotify={handleTestNotify}
                     onReplayTour={handleReplayTour}
+                    requestedCategory={settingsTabRequest}
                     onResetAll={handleResetAll}
                   />
                 </Suspense>
@@ -3295,6 +3308,9 @@ export function App() {
               theme={resolvedTheme}
               onUpdateSettings={handleUpdateSettings}
               onNavigate={handleNavSelect}
+              onSelectBoardKind={handleSwitchBoard}
+              onSelectRankSection={handleTourSelectRankSection}
+              onSelectSettingsTab={handleTourSelectSettingsTab}
               onComplete={handleCompleteTour}
             />
           </Suspense>

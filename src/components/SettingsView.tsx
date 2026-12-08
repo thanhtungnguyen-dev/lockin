@@ -68,6 +68,7 @@ import type {
   ImportableState,
   PerformanceProfile,
   Settings,
+  SettingsCategory,
   StudyProfileId,
 } from '../types';
 
@@ -80,17 +81,6 @@ const SettingsShortcutsTab = lazy(() =>
 const SettingsDataTab = lazy(() =>
   import('./settings/SettingsDataTab').then((m) => ({ default: m.SettingsDataTab }))
 );
-
-type SettingsCategory =
-  | 'account'
-  | 'background'
-  | 'island'
-  | 'effects'
-  | 'focus'
-  | 'audio'
-  | 'shortcuts'
-  | 'notifications'
-  | 'data';
 
 interface SettingsViewProps {
   state: AppState;
@@ -106,6 +96,7 @@ interface SettingsViewProps {
   onBulkAddCards?: (items: BulkCardDraft[]) => void;
   onOpenRank?: () => void;
   onReplayTour?: () => void;
+  requestedCategory?: { category: SettingsCategory; nonce: number } | null;
 }
 
 const SettingsClockDigits = memo(function SettingsClockDigits({ tz }: { tz: TzSetting }) {
@@ -148,6 +139,7 @@ export const SettingsView = memo(function SettingsView({
   onBulkAddCards,
   onOpenRank: _onOpenRank,
   onReplayTour,
+  requestedCategory,
 }: SettingsViewProps) {
   const prefersReduced = useReducedMotion();
   const [confirmReset, setConfirmReset] = useState(false);
@@ -298,6 +290,12 @@ export const SettingsView = memo(function SettingsView({
   const [bulkText, setBulkText] = useState('');
   const [bulkImportedCount, setBulkImportedCount] = useState<number | null>(null);
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>('account');
+  useEffect(() => {
+    if (!requestedCategory) return;
+    setActiveCategory(requestedCategory.category);
+    const scroller = document.querySelector('.win-content-surface');
+    if (scroller) scroller.scrollTop = 0;
+  }, [requestedCategory]);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);

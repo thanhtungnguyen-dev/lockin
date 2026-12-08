@@ -421,3 +421,14 @@ export interface ColumnMeta {
   isRepetition: boolean;
   group: 'today-work' | 'spaced-schedule';
 }
+
+export type SettingsCategory =
+  | 'account'
+  | 'background'
+  | 'island'
+  | 'effects'
+  | 'focus'
+  | 'audio'
+  | 'shortcuts'
+  | 'notifications'
+  | 'data';

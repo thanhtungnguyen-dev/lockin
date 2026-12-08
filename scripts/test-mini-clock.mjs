@@ -240,8 +240,32 @@ test('v1.2.5: no hardcoded Ctrl+Shift+F/N, seek-youtube-to, remote_newer guard, 
 
 test('v1.2.8: Animated Motion Spotlight Tour & Microsoft Store Stage 1 readiness', () => {
   const tour = fs.readFileSync(path.join(root, 'src', 'components', 'OnboardingTour.tsx'), 'utf8');
-  assert.ok(tour.includes("id: 'board'") && tour.includes("id: 'focus'") && tour.includes("id: 'learning'") && tour.includes("id: 'rank'") && tour.includes("id: 'settings'"), 'expected 5 auto-navigating tour steps');
+  for (const id of [
+    'board-plan',
+    'board-memory',
+    'learning',
+    'calendar',
+    'focus',
+    'rank',
+    'settings-account-bg',
+    'settings-island-effects',
+    'settings-focus-ai',
+    'settings-audio',
+    'settings-shortcuts-notify',
+    'settings-data',
+  ]) {
+    assert.ok(tour.includes(`id: '${id}'`), `expected tour step ${id}`);
+  }
+  assert.ok(
+    tour.includes('onSelectSettingsTab') &&
+      tour.includes("theme: 'light', themeMode: 'light'") &&
+      tour.includes("theme: 'dark', themeMode: 'dark'"),
+    'expected interactive Settings tab switching and synced theme/themeMode updates'
+  );
   assert.ok(tour.includes('useReducedMotion') && tour.includes('ArrowRight') && tour.includes('Escape'), 'expected reduced motion & keyboard nav in OnboardingTour');
+
+  const settingsView = fs.readFileSync(path.join(root, 'src', 'components', 'SettingsView.tsx'), 'utf8');
+  assert.ok(settingsView.includes('requestedCategory'), 'expected requestedCategory external tab sync in SettingsView');
 
   const main = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
   assert.ok(main.includes('process.windowsStore') && main.includes('storeManaged: true'), 'expected Store update policy guard in main.cjs');
