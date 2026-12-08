@@ -1,7 +1,7 @@
 {
   "name": "lockin",
   "private": true,
-  "version": "1.2.6",
+  "version": "1.2.7",
   "description": "LockIn â€“ Focus, Plan & Spaced Study",
   "main": "electron/main.cjs",
   "type": "module",

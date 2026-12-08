@@ -1936,10 +1936,12 @@
           currentState.active ? 'a' : 'i',
         ].join('|');
 
+        // Prevent lyric-by-lyric horizontal pill width bouncing while still fitting long verses cleanly
+        const hysteresis = hasMusic ? 22 : 3;
         if (
           hasInitializedLayout &&
           structureKey === lastCompactStructureKey &&
-          Math.abs(nextCompactW - targets.compactW) <= 3
+          Math.abs(nextCompactW - targets.compactW) <= hysteresis
         ) {
           nextCompactW = targets.compactW;
         }

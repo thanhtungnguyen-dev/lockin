@@ -1411,6 +1411,7 @@ app.whenReady().then(async () => {
     if (typeof rawText !== 'string') return '';
     const cleaned = rawText
       .normalize('NFC')
+      .replace(/(?:^|\s)(?:>>+|»+)\s*/g, ' ')
       .replace(YT_INLINE_NOISE_TAG_RE, ' ')
       .replace(/[♪♫♬♩]+/g, ' ')
       .replace(/\s+/g, ' ')
@@ -1800,7 +1801,7 @@ app.whenReady().then(async () => {
         for (const sp of spans) {
           const curLen = chunkWords.join(' ').length;
           const wordGapMs = sp.offsetMs - prevWordOffsetMs;
-          if (chunkWords.length > 0 && (curLen + 1 + sp.word.length > 42 || wordGapMs > 1600)) {
+          if (chunkWords.length > 0 && (curLen + 1 + sp.word.length > 56 || wordGapMs > 1800)) {
             const cleanedChunk = stripCaptionNoise(chunkWords.join(' '));
             if (cleanedChunk) {
               rawEvents.push({
@@ -1858,6 +1859,141 @@ app.whenReady().then(async () => {
     return lines;
   }
 
+  function parseJson3Captions(trimmedBody, isAsr) {
+    let capJson;
+    try {
+      capJson = JSON.parse(trimmedBody);
+    } catch {
+      return [];
+    }
+    const events = Array.isArray(capJson?.events) ? capJson.events : [];
+    const lines = [];
+    for (const ev of events) {
+      if (!ev || typeof ev.tStartMs !== 'number' || !Array.isArray(ev.segs)) continue;
+      const rawText = stripCaptionNoise(
+        ev.segs.map((s) => (s && typeof s.utf8 === 'string' ? s.utf8 : '')).join('')
+      );
+      if (!rawText) continue;
+
+      if (isAsr && ev.segs.length >= 2 && rawText.length > 56) {
+        let chunk = [];
+        let chunkStartMs = ev.tStartMs + (typeof ev.segs[0]?.tOffsetMs === 'number' ? ev.segs[0].tOffsetMs : 0);
+        for (const seg of ev.segs) {
+          const w = seg && typeof seg.utf8 === 'string' ? seg.utf8.replace(/\r?\n+/g, ' ').trim() : '';
+          if (!w) continue;
+          const offMs = typeof seg.tOffsetMs === 'number' ? seg.tOffsetMs : 0;
+          if (chunk.length > 0 && chunk.join(' ').length + 1 + w.length > 56) {
+            const txt = stripCaptionNoise(chunk.join(' ')).slice(0, 160);
+            if (txt) {
+              lines.push({ timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))), text: txt });
+            }
+            chunk = [];
+            chunkStartMs = ev.tStartMs + offMs;
+          }
+          chunk.push(w);
+        }
+        if (chunk.length > 0) {
+          const txt = stripCaptionNoise(chunk.join(' ')).slice(0, 160);
+          if (txt) {
+            lines.push({ timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))), text: txt });
+          }
+        }
+        continue;
+      }
+
+      const timeSec = Math.max(0, Number((ev.tStartMs / 1000).toFixed(3)));
+      const cleanText = rawText.slice(0, 160);
+      const prev = lines[lines.length - 1];
+      if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) {
+        continue;
+      }
+      lines.push({ timeSec, text: cleanText });
+    }
+    return lines;
+  }
+
+  async function tryDownloadCaptionTracks(tracks, langPref, acceptLang, viaFrame = null) {
+    if (!Array.isArray(tracks) || tracks.length === 0) return null;
+    const candidates = tracks
+      .map((track, idx) => ({ track, idx }))
+      .filter(
+        ({ track }) =>
+          track &&
+          typeof track.baseUrl === 'string' &&
+          /^https:\/\/(?:www\.)?youtube\.com\/api\/timedtext/i.test(track.baseUrl)
+      );
+    if (candidates.length === 0) return null;
+
+    const scoreCandidate = ({ track, idx }) => {
+      const isManual = track.kind !== 'asr';
+      const lc = typeof track.languageCode === 'string' ? track.languageCode.toLowerCase() : '';
+      let langRank = langPref.length;
+      for (let i = 0; i < langPref.length; i++) {
+        if (lc === langPref[i] || lc.startsWith(`${langPref[i]}-`)) {
+          langRank = i;
+          break;
+        }
+      }
+      return langRank * 40 + (isManual ? 0 : 15) + idx * 0.001;
+    };
+    candidates.sort((a, b) => scoreCandidate(a) - scoreCandidate(b));
+
+    for (const cand of candidates.slice(0, 3)) {
+      const chosen = cand.track;
+      const isAsr = chosen.kind === 'asr';
+      const urlsToTry = [
+        chosen.baseUrl.includes('fmt=')
+          ? chosen.baseUrl.replace(/([?&])fmt=[^&]*/i, '$1fmt=json3')
+          : `${chosen.baseUrl}${chosen.baseUrl.includes('?') ? '&' : '?'}fmt=json3`,
+        chosen.baseUrl,
+      ];
+
+      for (const captionUrl of urlsToTry) {
+        let trimmedBody = '';
+        if (viaFrame && !viaFrame.detached) {
+          try {
+            const body = await viaFrame.executeJavaScript(
+              `fetch(${JSON.stringify(captionUrl)}).then(r => r.ok ? r.text() : '').catch(() => '')`
+            );
+            trimmedBody = typeof body === 'string' ? body.trim() : '';
+          } catch {
+            trimmedBody = '';
+          }
+        } else {
+          try {
+            const capResp = await fetch(captionUrl, {
+              headers: {
+                'User-Agent': YT_CAPTION_UA,
+                'Accept-Language': acceptLang,
+              },
+              signal: AbortSignal.timeout(4500),
+            });
+            if (capResp.ok) {
+              const rawBody = await capResp.text();
+              trimmedBody = rawBody ? rawBody.trim() : '';
+            }
+          } catch {
+            trimmedBody = '';
+          }
+        }
+        if (!trimmedBody) continue;
+        const lines = trimmedBody.startsWith('<')
+          ? parseYouTubeTimedTextXml(trimmedBody, isAsr)
+          : trimmedBody.startsWith('{')
+            ? parseJson3Captions(trimmedBody, isAsr)
+            : [];
+        if (lines.length >= 3) {
+          return {
+            lang: typeof chosen.languageCode === 'string' ? chosen.languageCode : 'und',
+            isAuto: isAsr,
+            lines,
+          };
+        }
+      }
+    }
+    return null;
+  }
+
   ipcMain.handle('fetch-youtube-captions', async (_event, videoIdOrOpts) => {
     try {
       const rawId =
@@ -1875,10 +2011,15 @@ app.whenReady().then(async () => {
       const langPref = langHint === 'en' ? YT_CAPTION_LANG_PREF_EN : YT_CAPTION_LANG_PREF_VI;
       const acceptLang = langHint === 'en' ? 'en-US,en;q=0.9,vi;q=0.8' : 'vi,en-US;q=0.9,en;q=0.8';
 
-      // Tier 1: Read captionTracks directly from the active YouTube player iframe (live PoT session)
-      let tracks = null;
+      // Tier 1: YouTube Innertube ANDROID client (returns clean XML timedtext without PoToken cookies)
+      const player = await fetchInnertubePlayer(rawId, langHint);
+      const itTracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+      const tier1 = await tryDownloadCaptionTracks(itTracks, langPref, acceptLang, null);
+      if (tier1) return tier1;
+
+      // Tier 2: Read captionTracks & fetch inside active YouTube player iframe (inherits live PoToken session)
       const ytFrame = findYouTubeChildFrame();
-      if (ytFrame) {
+      if (ytFrame && !ytFrame.detached) {
         try {
           const frameTracks = await ytFrame.executeJavaScript(`(() => {
             try {
@@ -1892,145 +2033,26 @@ app.whenReady().then(async () => {
               return Array.isArray(opt) && opt.length > 0 ? opt : null;
             } catch { return null; }
           })()`);
-          if (Array.isArray(frameTracks) && frameTracks.length > 0) {
-            tracks = frameTracks;
-          }
+          const tier2 = await tryDownloadCaptionTracks(frameTracks, langPref, acceptLang, ytFrame);
+          if (tier2) return tier2;
         } catch {
           // Ignore frame script failures
         }
       }
 
-      // Tier 2: YouTube Innertube ANDROID client
-      if (!tracks) {
-        const player = await fetchInnertubePlayer(rawId, langHint);
-        const itTracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
-        if (Array.isArray(itTracks) && itTracks.length > 0) {
-          tracks = itTracks;
-        }
-      }
-
-      // Tier 3: Fallback to HTML scrape
-      if (!tracks) {
-        const watchResp = await fetch(`https://www.youtube.com/watch?v=${rawId}`, {
-          headers: {
-            'User-Agent': YT_CAPTION_UA,
-            'Accept-Language': acceptLang,
-          },
-          signal: AbortSignal.timeout(5500),
-        });
-        if (watchResp.ok) {
-          const html = await watchResp.text();
-          tracks = extractJsonArrayAfter(html, '"captionTracks":');
-        }
-      }
-
-      if (!Array.isArray(tracks) || tracks.length === 0) return null;
-
-      const candidates = tracks
-        .map((track, idx) => ({ track, idx }))
-        .filter(
-          ({ track }) =>
-            track &&
-            typeof track.baseUrl === 'string' &&
-            /^https:\/\/(?:www\.)?youtube\.com\/api\/timedtext/i.test(track.baseUrl)
-        );
-      if (candidates.length === 0) return null;
-
-      const scoreCandidate = ({ track, idx }) => {
-        const isManual = track.kind !== 'asr';
-        const lc = typeof track.languageCode === 'string' ? track.languageCode.toLowerCase() : '';
-        let langRank = langPref.length;
-        for (let i = 0; i < langPref.length; i++) {
-          if (lc === langPref[i] || lc.startsWith(`${langPref[i]}-`)) {
-            langRank = i;
-            break;
-          }
-        }
-        return langRank * 40 + (isManual ? 0 : 15) + idx * 0.001;
-      };
-      candidates.sort((a, b) => scoreCandidate(a) - scoreCandidate(b));
-
-      for (const cand of candidates.slice(0, 3)) {
-        const chosen = cand.track;
-        const isAsr = chosen.kind === 'asr';
-        const captionUrl = chosen.baseUrl.includes('fmt=')
-          ? chosen.baseUrl.replace(/([?&])fmt=[^&]*/i, '$1fmt=json3')
-          : `${chosen.baseUrl}${chosen.baseUrl.includes('?') ? '&' : '?'}fmt=json3`;
-
-        const capResp = await fetch(captionUrl, {
-          headers: {
-            'User-Agent': YT_CAPTION_UA,
-            'Accept-Language': acceptLang,
-          },
-          signal: AbortSignal.timeout(4500),
-        });
-        if (!capResp.ok) continue;
-        const rawBody = await capResp.text();
-        const trimmedBody = rawBody ? rawBody.trim() : '';
-        if (!trimmedBody) continue;
-        let lines = [];
-        if (trimmedBody.startsWith('<')) {
-          lines = parseYouTubeTimedTextXml(trimmedBody, isAsr);
-        } else if (trimmedBody.startsWith('{')) {
-          let capJson;
-          try {
-            capJson = JSON.parse(trimmedBody);
-          } catch {
-            continue;
-          }
-          const events = Array.isArray(capJson?.events) ? capJson.events : [];
-
-          for (const ev of events) {
-            if (!ev || typeof ev.tStartMs !== 'number' || !Array.isArray(ev.segs)) continue;
-            const rawText = stripCaptionNoise(
-              ev.segs.map((s) => (s && typeof s.utf8 === 'string' ? s.utf8 : '')).join('')
-            );
-            if (!rawText) continue;
-
-            if (isAsr && ev.segs.length >= 2 && rawText.length > 42) {
-              let chunk = [];
-              let chunkStartMs = ev.tStartMs + (typeof ev.segs[0]?.tOffsetMs === 'number' ? ev.segs[0].tOffsetMs : 0);
-              for (const seg of ev.segs) {
-                const w = seg && typeof seg.utf8 === 'string' ? seg.utf8.replace(/\r?\n+/g, ' ').trim() : '';
-                if (!w) continue;
-                const offMs = typeof seg.tOffsetMs === 'number' ? seg.tOffsetMs : 0;
-                if (chunk.length > 0 && chunk.join(' ').length + 1 + w.length > 42) {
-                  const txt = stripCaptionNoise(chunk.join(' ')).slice(0, 160);
-                  if (txt) {
-                    lines.push({ timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))), text: txt });
-                  }
-                  chunk = [];
-                  chunkStartMs = ev.tStartMs + offMs;
-                }
-                chunk.push(w);
-              }
-              if (chunk.length > 0) {
-                const txt = stripCaptionNoise(chunk.join(' ')).slice(0, 160);
-                if (txt) {
-                  lines.push({ timeSec: Math.max(0, Number((chunkStartMs / 1000).toFixed(3))), text: txt });
-                }
-              }
-              continue;
-            }
-
-            const timeSec = Math.max(0, Number((ev.tStartMs / 1000).toFixed(3)));
-            const cleanText = rawText.slice(0, 160);
-            const prev = lines[lines.length - 1];
-            if (prev && prev.text === cleanText && timeSec - prev.timeSec < 0.8) {
-              continue;
-            }
-            lines.push({ timeSec, text: cleanText });
-          }
-        } else {
-          continue;
-        }
-        if (lines.length >= 3) {
-          return {
-            lang: typeof chosen.languageCode === 'string' ? chosen.languageCode : 'und',
-            isAuto: isAsr,
-            lines,
-          };
-        }
+      // Tier 3: Watch HTML scrape fallback
+      const watchResp = await fetch(`https://www.youtube.com/watch?v=${rawId}`, {
+        headers: {
+          'User-Agent': YT_CAPTION_UA,
+          'Accept-Language': acceptLang,
+        },
+        signal: AbortSignal.timeout(5500),
+      });
+      if (watchResp.ok) {
+        const html = await watchResp.text();
+        const htmlTracks = extractJsonArrayAfter(html, '"captionTracks":');
+        const tier3 = await tryDownloadCaptionTracks(htmlTracks, langPref, acceptLang, null);
+        if (tier3) return tier3;
       }
       return null;
     } catch {

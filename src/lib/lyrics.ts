@@ -48,7 +48,7 @@ interface LrcLibCandidate {
   syncedLyrics?: string | null;
 }
 
-export const CACHE_KEY = 'lockin_lyrics_cache_v8';
+export const CACHE_KEY = 'lockin_lyrics_cache_v9';
 export const LYRIC_OFFSET_KEY = 'lockin_lyric_offsets_v1';
 const MAX_CACHE_ENTRIES = 60;
 const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
@@ -519,6 +519,7 @@ export function stripCaptionNoise(rawText: string): string {
   if (!rawText || typeof rawText !== 'string') return '';
   const cleaned = decodeHtmlEntities(rawText)
     .normalize('NFC')
+    .replace(/(?:^|\s)(?:>>+|»+)\s*/g, ' ')
     .replace(INLINE_CAPTION_NOISE_TAG_RE, ' ')
     .replace(/[♪♫♬♩]+/g, ' ')
     .replace(/\r?\n+/g, ' ')
@@ -531,7 +532,7 @@ export function stripCaptionNoise(rawText: string): string {
 
 function splitLongCaptionLine(line: LyricLine, nextTimeSec: number | null): LyricLine[] {
   const txt = line.text;
-  if (txt.length <= 52) return [line];
+  if (txt.length <= 68) return [line];
   const gap = nextTimeSec !== null ? nextTimeSec - line.timeSec : 4.2;
   if (gap < 2.2) return [line];
 

@@ -461,7 +461,7 @@ await test('playback & offset: extrapolatePlaybackTime honors playbackRate, sync
 });
 
 await test('Plan A+: compilation chapters, 12s gap-fill, negative-shift guard, direct telemetry & maxExtrapolateSec', () => {
-  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v8');
+  assert.equal(CACHE_KEY, 'lockin_lyrics_cache_v9');
 
   const desc = [
     '00:00 Nơi Này Có Anh - Sơn Tùng M-TP',
@@ -689,6 +689,20 @@ await test('v1.2.6: Word-Stream repairs pnO5o1udKuE cross-line ASR typos (bốt-
   assert.equal(wrongSong.accepted, false);
   assert.equal(wrongSong.matchedCount, 0);
   assert.equal(wrongSong.lines[4].text, 'làm bốt tim em');
+});
+
+await test('v1.2.7: zero dual-writer ping-pong in App.tsx & ANDROID caption tier never shadowed by 0-byte iframe tracks', () => {
+  assert.equal(stripCaptionNoise('>> âm thầm [âm nhạc]'), 'âm thầm');
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const appTsx = fs.readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
+  assert.ok(!appTsx.includes('getCachedLyrics('), 'App.tsx must not run a competing getCachedLyrics interval');
+  const hook = fs.readFileSync(path.join(root, 'src', 'hooks', 'useFocusMusicLyrics.ts'), 'utf8');
+  assert.ok(hook.includes('activeSearchLines.length > 0'), 'liveDomCaption must be suppressed whenever timed lines exist');
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes('tryDownloadCaptionTracks'), 'fetch-youtube-captions must use tryDownloadCaptionTracks per tier');
+  const idxAndroid = mainCjs.indexOf('const tier1 = await tryDownloadCaptionTracks(itTracks');
+  const idxIframe = mainCjs.indexOf('const tier2 = await tryDownloadCaptionTracks(frameTracks');
+  assert.ok(idxAndroid > 0 && idxIframe > idxAndroid, 'ANDROID client must run before iframe PoToken fallback');
 });
 
 console.log(`\nAll ${passed} lyrics engine tests passed.`);

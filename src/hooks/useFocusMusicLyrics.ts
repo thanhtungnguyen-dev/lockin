@@ -480,24 +480,24 @@ export function useFocusMusicLyrics({
       ? getActiveLyricLine(activeSearchLines, activeLookupTimeSec, lyricOffsetSec)
       : { current: '', next: '', index: -1 };
 
-  const activeSpellingCorrected = Boolean(
-    (activeRepairedChapter?.spellingCorrected ||
-      lyricsResult?.spellingCorrected ||
-      (lyricsResult?.alignedWithVideo && lyricsResult.source !== 'youtube-captions')) &&
-      computedLyric.current
-  );
-  const liveDomCaption = activeSpellingCorrected
-    ? ''
-    : correctLiveCaptionLine(liveDomCaptionRaw, activeSearchLines, computedLyric.index);
+  // Only fall back to mutating DOM Live CC when no timed lyrics/captions exist yet.
+  const liveDomCaption =
+    activeSearchLines.length > 0
+      ? ''
+      : correctLiveCaptionLine(liveDomCaptionRaw, activeSearchLines, computedLyric.index);
   const hasLiveDomCaption = Boolean(liveDomCaption);
   const activeLyric = hasLiveDomCaption
     ? { current: liveDomCaption, next: computedLyric.next, index: computedLyric.index }
     : computedLyric;
 
-  // Emit live music + lyric telemetry to App / Dynamic Island
+  const lastEmittedSigRef = useRef('');
+
+  // Emit live music + lyric telemetry to App / Dynamic Island (deduped)
   useEffect(() => {
     if (!onMusicStateChange) return;
     if (!activeEmbedUrl) {
+      if (lastEmittedSigRef.current === 'inactive') return;
+      lastEmittedSigRef.current = 'inactive';
       onMusicStateChange({
         active: false,
         playing: false,
@@ -510,17 +510,37 @@ export function useFocusMusicLyrics({
       });
       return;
     }
+    const resolvedTitle =
+      effectiveTrackTitle || (activeMusicEmbed?.provider === 'spotify' ? 'Spotify' : 'YouTube Music');
+    const resolvedArtist = useChapterMode && activeChapter ? musicTitle || musicArtist : musicArtist;
+    const resolvedMode = hasLiveDomCaption ? 'synced' : (lyricsResult?.mode ?? 'instrumental');
+    const resolvedChapterStart = useChapterMode && activeChapter ? activeChapter.startSec : 0;
+    const resolvedTrackKey = activeRepairedChapter?.spellingCorrected ? activeRepairedKey : trackCacheKey;
+    const sig = [
+      musicPlaying ? '1' : '0',
+      resolvedTitle,
+      resolvedArtist,
+      musicThumb,
+      activeLyric.current,
+      activeLyric.next,
+      resolvedMode,
+      resolvedTrackKey,
+      hasLiveDomCaption ? '1' : '0',
+    ].join('|');
+    if (lastEmittedSigRef.current === sig) return;
+    lastEmittedSigRef.current = sig;
+
     onMusicStateChange({
       active: true,
       playing: musicPlaying,
-      title: effectiveTrackTitle || (activeMusicEmbed?.provider === 'spotify' ? 'Spotify' : 'YouTube Music'),
-      artist: useChapterMode && activeChapter ? musicTitle || musicArtist : musicArtist,
+      title: resolvedTitle,
+      artist: resolvedArtist,
       thumbnail: musicThumb,
       lyric: activeLyric.current,
       nextLyric: activeLyric.next,
-      lyricMode: hasLiveDomCaption ? 'synced' : (lyricsResult?.mode ?? 'instrumental'),
-      chapterStartSec: useChapterMode && activeChapter ? activeChapter.startSec : 0,
-      chapterTrackKey: trackCacheKey,
+      lyricMode: resolvedMode,
+      chapterStartSec: resolvedChapterStart,
+      chapterTrackKey: resolvedTrackKey,
       liveCaptionActive: hasLiveDomCaption,
     });
   }, [
@@ -539,6 +559,8 @@ export function useFocusMusicLyrics({
     hasLiveDomCaption,
     lyricsResult?.mode,
     trackCacheKey,
+    activeRepairedChapter?.spellingCorrected,
+    activeRepairedKey,
   ]);
 
   // Auto-unload YouTube/Spotify iframe after 60s when paused & switched to Ambient tab to free ~180-250 MB RAM

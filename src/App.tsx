@@ -17,18 +17,10 @@ import { SummaryStrip } from './components/SummaryStrip';
 import { TitleBar } from './components/TitleBar';
 import { ToastStack } from './components/Toast';
 import {
-  extrapolatePlaybackTime,
-  getPlaybackTelemetrySnapshot,
   resetPlaybackTelemetry,
   syncPlaybackTelemetryState,
   type DynamicIslandMusicState,
 } from './lib/youtube-bridge';
-import {
-  getActiveLyricLine,
-  getCachedLyrics,
-  getTrackLyricOffset,
-  subscribeLyricOffsetChanges,
-} from './lib/lyrics';
 import { parseMusicUrl } from './lib/youtube';
 import { useImmersiveFocus } from './hooks/useImmersiveFocus';
 import { useFocusGuard, type FocusGuardAutoPauseEvent } from './hooks/useFocusGuard';
@@ -1249,6 +1241,7 @@ export function App() {
   }, [state.settings.youtubeUrl]);
 
   // Keep playback telemetry anchor synchronized with active/playing state and track switches.
+  // Note: useFocusMusicLyrics (FocusRoom) is the single authoritative emitter for islandMusic.
   useEffect(() => {
     if (!islandMusic.active) {
       resetPlaybackTelemetry('', false);
@@ -1256,67 +1249,6 @@ export function App() {
     }
     syncPlaybackTelemetryState(islandMusic.playing, activeMusicTrackKey || undefined);
   }, [islandMusic.active, islandMusic.playing, activeMusicTrackKey]);
-
-  // Wall-clock lyric extrapolation locked to real YouTube/Spotify telemetry + playbackRate + user nudge
-  useEffect(() => {
-    if (!islandMusic.active || !islandMusic.playing || islandMusic.liveCaptionActive) return;
-    const tick = () => {
-      const snap = getPlaybackTelemetrySnapshot();
-      if (!snap.hasTelemetry || !snap.playing) return;
-      const cacheKey =
-        islandMusic.chapterTrackKey ||
-        snap.videoId ||
-        activeMusicTrackKey;
-      if (!cacheKey) return;
-      const cached = getCachedLyrics(cacheKey);
-      if (!cached || cached.mode === 'instrumental' || cached.lines.length === 0) return;
-      const liveTimeSec = extrapolatePlaybackTime(
-        snap.currentTime,
-        snap.updatedAtMs,
-        Date.now(),
-        snap.playing,
-        snap.duration || undefined,
-        snap.playbackRate,
-        2.5
-      );
-      const trackLocalSec =
-        cached.source === 'youtube-captions'
-          ? liveTimeSec
-          : Math.max(0, liveTimeSec - (islandMusic.chapterStartSec ?? 0));
-      const userOffsetSec = getTrackLyricOffset(cacheKey);
-      const activeLine = getActiveLyricLine(cached.lines, trackLocalSec, userOffsetSec);
-      setIslandMusic((prev) => {
-        if (!prev.active || !prev.playing || prev.liveCaptionActive) return prev;
-        if (
-          prev.lyric === activeLine.current &&
-          prev.nextLyric === activeLine.next &&
-          prev.lyricMode === cached.mode
-        ) {
-          return prev;
-        }
-        return {
-          ...prev,
-          lyric: activeLine.current,
-          nextLyric: activeLine.next,
-          lyricMode: cached.mode,
-        };
-      });
-    };
-    tick();
-    const unsubOffset = subscribeLyricOffsetChanges(tick);
-    const id = window.setInterval(tick, 120);
-    return () => {
-      unsubOffset();
-      window.clearInterval(id);
-    };
-  }, [
-    islandMusic.active,
-    islandMusic.playing,
-    islandMusic.liveCaptionActive,
-    islandMusic.chapterTrackKey,
-    islandMusic.chapterStartSec,
-    activeMusicTrackKey,
-  ]);
   const [windowDistractionAlert, setWindowDistractionAlert] = useState('');
   const [windowDistractionSince, setWindowDistractionSince] = useState(0);
   const windowGuardDwellRef = useRef<{ label: string; since: number; lastNotified: number } | null>(null);
