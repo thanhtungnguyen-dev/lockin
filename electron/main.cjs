@@ -312,7 +312,7 @@ function startStaticServer(distDir) {
 }
 
 const MINI_CLOCK_WIDTH = 600;
-const MINI_CLOCK_HEIGHT = 216;
+const MINI_CLOCK_HEIGHT = 260;
 
 function sanitizeThumbnailUrl(v) {
   if (typeof v !== 'string') return '';
@@ -416,7 +416,7 @@ function sanitizeMiniClockReaction(raw) {
   if (!kind || !id || !title) return null;
   const subtitle = typeof raw.subtitle === 'string' ? raw.subtitle.replace(/[\u0000-\u001f]/g, ' ').slice(0, 96) : '';
   const dur = Number(raw.durationMs);
-  const durationMs = Number.isFinite(dur) ? Math.max(1500, Math.min(8000, Math.round(dur))) : 3800;
+  const durationMs = Number.isFinite(dur) ? Math.max(1500, Math.min(9000, Math.round(dur))) : 3800;
   const cta = sanitizeReactionBtn(raw.cta);
   const secondaryCta = sanitizeReactionBtn(raw.secondaryCta);
   return {
@@ -425,6 +425,7 @@ function sanitizeMiniClockReaction(raw) {
     title,
     subtitle,
     durationMs,
+    forceShow: Boolean(raw.forceShow),
     ...(cta ? { cta } : {}),
     ...(secondaryCta ? { secondaryCta } : {}),
   };
@@ -494,6 +495,8 @@ function sendMiniClockBg() {
 
 const MINI_CLOCK_IDLE_DESTROY_MS = 90_000;
 let miniClockIdleDestroyTimer = null;
+let lastTriggeredReactionId = '';
+let miniClockTempShowTimer = null;
 
 function getAnchorMiniClockBounds(anchor, targetDisplay) {
   let display = targetDisplay;
@@ -733,6 +736,10 @@ function showMiniClock() {
 }
 
 function hideMiniClock() {
+  if (miniClockTempShowTimer) {
+    clearTimeout(miniClockTempShowTimer);
+    miniClockTempShowTimer = null;
+  }
   if (miniClockIdleDestroyTimer) {
     clearTimeout(miniClockIdleDestroyTimer);
     miniClockIdleDestroyTimer = null;
@@ -928,6 +935,10 @@ async function createWindow() {
   for (const ev of ['minimize', 'restore', 'hide', 'show']) mainWindow.on(ev, sendWindowVisibility);
 
   mainWindow.on('minimize', () => {
+    if (miniClockTempShowTimer) {
+      clearTimeout(miniClockTempShowTimer);
+      miniClockTempShowTimer = null;
+    }
     const allowIdle = miniClockState.island?.alwaysOnMinimize !== false;
     if (!miniClockDismissed && (allowIdle || miniClockState.active)) {
       showMiniClock();
@@ -2233,18 +2244,50 @@ app.whenReady().then(async () => {
     if (!wasActive && miniClockState.active) {
       miniClockDismissed = false;
     }
-    sendMiniClockState();
+    const rx = miniClockState.reaction;
+    const isNewReaction = Boolean(rx && rx.id && rx.id !== lastTriggeredReactionId);
+    if (isNewReaction) {
+      lastTriggeredReactionId = rx.id;
+    }
+    const mainHidden = Boolean(
+      mainWindow && !mainWindow.isDestroyed() && (mainWindow.isMinimized() || !mainWindow.isVisible())
+    );
+    const hasActiveReaction = Boolean(rx && rx.id);
+    const isCelebrationKind = Boolean(
+      rx && (rx.forceShow || rx.kind === 'focus_complete' || rx.kind === 'streak_up' || rx.kind === 'break_done')
+    );
+
+    if (isNewReaction && isCelebrationKind && !miniClockDismissed && miniClockState.island?.reactionsEnabled !== false) {
+      if (miniClockTempShowTimer) {
+        clearTimeout(miniClockTempShowTimer);
+        miniClockTempShowTimer = null;
+      }
+      showMiniClock();
+      sendMiniClockState(true);
+      if (!mainHidden) {
+        const holdMs = (Number(rx.durationMs) || 5200) + 950;
+        const triggeredId = rx.id;
+        miniClockTempShowTimer = setTimeout(() => {
+          miniClockTempShowTimer = null;
+          const stillOpen = mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized() && mainWindow.isVisible();
+          if (stillOpen && lastTriggeredReactionId === triggeredId) {
+            hideMiniClock();
+          }
+        }, holdMs);
+      }
+    } else {
+      sendMiniClockState();
+    }
+
     syncMainWindowThrottling();
     const allowIdle = miniClockState.island?.alwaysOnMinimize !== false;
     if (
       !miniClockDismissed &&
-      (allowIdle || miniClockState.active) &&
-      mainWindow &&
-      !mainWindow.isDestroyed() &&
-      (mainWindow.isMinimized() || !mainWindow.isVisible())
+      (allowIdle || miniClockState.active || miniClockState.status === 'break-offer' || hasActiveReaction) &&
+      mainHidden
     ) {
       showMiniClock();
-    } else if (!allowIdle && !miniClockState.active) {
+    } else if (!allowIdle && !miniClockState.active && miniClockState.status !== 'break-offer' && !hasActiveReaction && !miniClockTempShowTimer) {
       hideMiniClock();
     }
   });

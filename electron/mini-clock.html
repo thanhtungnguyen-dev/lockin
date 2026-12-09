@@ -19,15 +19,25 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Generous transparent stage inside the 600x216 window so shadows never touch window bounds */
+    /* Generous transparent stage inside the 600x260 window so shadows, 3D arm & confetti never touch bounds */
     .stage {
+      position: relative;
       width: 600px;
-      height: 216px;
+      height: 260px;
       display: flex;
       justify-content: center;
       align-items: flex-start;
       padding: 16px 14px 22px;
       pointer-events: none;
+    }
+
+    .fx-canvas {
+      position: absolute;
+      inset: 0;
+      width: 600px;
+      height: 260px;
+      pointer-events: none;
+      z-index: 25;
     }
 
     .island {
@@ -1416,50 +1426,51 @@
       display: flex;
     }
 
+    .island[data-reaction='focus_complete'] { --rx-color: #fbbf24; }
+    .island[data-reaction='streak_up'] { --rx-color: #fde047; }
+    .island[data-reaction='shield_blocked'] { --rx-color: #fb7185; }
+    .island[data-reaction='halfway'] { --rx-color: #fb923c; }
+    .island[data-reaction='last_minute'] { --rx-color: #f97316; }
+    .island[data-reaction='paused_reminder'] { --rx-color: #a78bfa; }
+    .island[data-reaction='break_done'] { --rx-color: #34d399; }
+    .island[data-reaction='focus_start'] { --rx-color: #38bdf8; }
+
     .island[data-reaction='focus_complete'] .reaction-bar {
-      --rx-color: #fbbf24;
       --rx-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.24) 0%, rgba(251, 146, 60, 0.14) 100%);
       --rx-border: rgba(251, 191, 36, 0.48);
     }
 
     .island[data-reaction='streak_up'] .reaction-bar {
-      --rx-color: #fde047;
       --rx-bg: linear-gradient(135deg, rgba(250, 204, 21, 0.24) 0%, rgba(168, 85, 247, 0.18) 100%);
       --rx-border: rgba(253, 224, 71, 0.52);
     }
 
     .island[data-reaction='shield_blocked'] .reaction-bar {
-      --rx-color: #fb7185;
       --rx-bg: linear-gradient(135deg, rgba(244, 63, 94, 0.24) 0%, rgba(239, 68, 68, 0.16) 100%);
       --rx-border: rgba(251, 113, 133, 0.52);
     }
 
     .island[data-reaction='halfway'] .reaction-bar {
-      --rx-color: #fb923c;
       --rx-bg: rgba(251, 146, 60, 0.20);
       --rx-border: rgba(251, 146, 60, 0.46);
     }
 
     .island[data-reaction='last_minute'] .reaction-bar {
-      --rx-color: #f97316;
       --rx-bg: linear-gradient(135deg, rgba(249, 115, 22, 0.24) 0%, rgba(239, 68, 68, 0.16) 100%);
       --rx-border: rgba(251, 146, 60, 0.54);
     }
 
     .island[data-reaction='paused_reminder'] .reaction-bar {
-      --rx-color: #a78bfa;
       --rx-bg: rgba(139, 92, 246, 0.20);
       --rx-border: rgba(167, 139, 250, 0.46);
     }
 
     .island[data-reaction='break_done'] .reaction-bar {
-      --rx-color: #34d399;
       --rx-bg: rgba(16, 185, 129, 0.20);
       --rx-border: rgba(52, 211, 153, 0.46);
     }
 
     .island[data-reaction='focus_start'] .reaction-bar {
-      --rx-color: #38bdf8;
       --rx-bg: rgba(56, 189, 248, 0.18);
       --rx-border: rgba(56, 189, 248, 0.44);
     }
@@ -1872,9 +1883,307 @@
       display: inline-block;
     }
 
+    /* ── Full-Island Showtime Takeover (Cute Glancing Face + 3D Arm + Fireworks) ── */
+    @keyframes diShowtimeGlance {
+      0% { transform: translateX(0); }
+      18% { transform: translateX(-4.8px); }
+      38% { transform: translateX(-4.8px); }
+      58% { transform: translateX(5px); }
+      74% { transform: translateX(5px); }
+      88%, 100% { transform: translateX(0); }
+    }
+
+    @keyframes diShowtimeEyesCheer {
+      0%, 70% { opacity: 1; transform: scaleY(1); }
+      76% { opacity: 0; transform: scaleY(0.15); }
+      100% { opacity: 0; transform: scaleY(0.15); }
+    }
+
+    @keyframes diShowtimeHappyArc {
+      0%, 72% { opacity: 0; transform: scale(0.75) translateY(2px); }
+      82% { opacity: 1; transform: scale(1.08) translateY(-1px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    @keyframes diWakeBlink {
+      0%, 44%, 52%, 100% { transform: scaleY(1); }
+      48% { transform: scaleY(0.12); }
+    }
+
+    @keyframes diArmRise3D {
+      0% { opacity: 0; transform: translate3d(14px, 44px, 0) scale(0.66) rotate(14deg); }
+      58% { opacity: 1; transform: translate3d(0, -6px, 0) scale(1.07) rotate(-5deg); }
+      80% { opacity: 1; transform: translate3d(0, 2px, 0) scale(0.98) rotate(2deg); }
+      100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+    }
+
+    @keyframes diArmBob3D {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+      50% { transform: translate3d(0, -4px, 0) rotate(-3deg); }
+    }
+
+    @keyframes diSheenSweep {
+      0% { transform: translateX(-120%) skewX(-20deg); opacity: 0; }
+      25% { opacity: 0.45; }
+      100% { transform: translateX(260%) skewX(-20deg); opacity: 0; }
+    }
+
+    .island.is-showtime {
+      overflow: hidden;
+      border-width: 1.25px;
+    }
+
+    .island.is-showtime[data-reaction='focus_complete'] {
+      border-color: rgba(251, 191, 36, 0.56);
+      background-image:
+        radial-gradient(240px 130px at 82% 72%, rgba(251, 191, 36, 0.24) 0%, transparent 72%),
+        radial-gradient(220px 120px at 14% 55%, rgba(244, 114, 182, 0.14) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(15, 23, 42, 0.22) 100%);
+      box-shadow:
+        0 0 0 1px rgba(251, 191, 36, 0.25),
+        0 18px 38px -8px rgba(0, 0, 0, 0.55),
+        0 0 28px -4px rgba(245, 158, 11, 0.34);
+    }
+
+    .island.is-showtime[data-reaction='streak_up'] {
+      border-color: rgba(253, 224, 71, 0.62);
+      background-image:
+        radial-gradient(240px 130px at 84% 72%, rgba(250, 204, 21, 0.28) 0%, transparent 72%),
+        radial-gradient(240px 130px at 16% 52%, rgba(168, 85, 247, 0.24) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(15, 23, 42, 0.22) 100%);
+      box-shadow:
+        0 0 0 1px rgba(253, 224, 71, 0.3),
+        0 18px 38px -8px rgba(0, 0, 0, 0.58),
+        0 0 32px -4px rgba(250, 204, 21, 0.38);
+    }
+
+    .island.is-showtime[data-reaction='shield_blocked'] {
+      border-color: rgba(251, 113, 133, 0.62);
+      background-image:
+        radial-gradient(240px 130px at 84% 72%, rgba(244, 63, 94, 0.24) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(127, 29, 29, 0.22) 100%);
+    }
+
+    .island.is-showtime[data-reaction='paused_reminder'] {
+      border-color: rgba(167, 139, 250, 0.54);
+      background-image:
+        radial-gradient(240px 130px at 82% 70%, rgba(139, 92, 246, 0.24) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(30, 27, 75, 0.25) 100%);
+    }
+
+    .island.is-showtime[data-reaction='break_done'] {
+      border-color: rgba(52, 211, 153, 0.56);
+      background-image:
+        radial-gradient(240px 130px at 82% 70%, rgba(16, 185, 129, 0.24) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(6, 78, 59, 0.22) 100%);
+    }
+
+    .island.is-showtime[data-style='liquid_clear']:not(.has-bg) {
+      background-color: rgba(248, 250, 252, 0.94);
+      box-shadow:
+        0 0 0 1px rgba(15, 23, 42, 0.08),
+        0 18px 36px -8px rgba(15, 23, 42, 0.22);
+    }
+
+    .showtime-stage {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px 12px 12px;
+      z-index: 6;
+      pointer-events: none;
+    }
+
+    .island.is-showtime .showtime-stage {
+      display: flex;
+      pointer-events: auto;
+    }
+
+    .island.is-showtime .compact-row,
+    .island.is-showtime .expanded-wrap {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
+
+    .showtime-sheen {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 38%;
+      background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.24) 50%, transparent 100%);
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    .island.is-showtime .showtime-sheen {
+      animation: diSheenSweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+    }
+
+    .showtime-face-wrap {
+      position: relative;
+      width: 82px;
+      height: 76px;
+      flex-shrink: 0;
+      border-radius: 22px;
+      background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .showtime-face-wrap {
+      background: radial-gradient(circle at 50% 35%, rgba(15, 23, 42, 0.05) 0%, rgba(15, 23, 42, 0.02) 100%);
+      border-color: rgba(15, 23, 42, 0.1);
+    }
+
+    .showtime-face-wrap svg {
+      width: 74px;
+      height: 62px;
+      overflow: visible;
+    }
+
+    .st-pupils-glance {
+      animation: diShowtimeGlance 2.5s cubic-bezier(0.37, 0, 0.25, 1) forwards;
+    }
+
+    .st-eyes-open {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: diShowtimeEyesCheer 2.7s ease-in-out forwards;
+    }
+
+    .st-eyes-happy {
+      transform-box: fill-box;
+      transform-origin: center;
+      opacity: 0;
+      animation: diShowtimeHappyArc 2.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .st-eyes-blink {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: diWakeBlink 2.8s ease-in-out infinite;
+    }
+
+    .showtime-center {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      z-index: 2;
+    }
+
+    .showtime-kicker {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #fde047;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .island[data-reaction='shield_blocked'] .showtime-kicker { color: #fda4af; }
+    .island[data-reaction='paused_reminder'] .showtime-kicker { color: #c4b5fd; }
+    .island[data-reaction='break_done'] .showtime-kicker { color: #6ee7b7; }
+    .island[data-reaction='focus_start'] .showtime-kicker { color: #7dd3fc; }
+
+    .showtime-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .showtime-sub {
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1.25;
+      color: rgba(226, 232, 240, 0.86);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .showtime-kicker {
+      color: #0369a1;
+    }
+    .island[data-style='liquid_clear']:not(.has-bg) .showtime-title {
+      color: #0f172a;
+    }
+    .island[data-style='liquid_clear']:not(.has-bg) .showtime-sub {
+      color: rgba(15, 23, 42, 0.72);
+    }
+
+    .showtime-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .showtime-actions:empty {
+      display: none;
+    }
+
+    .showtime-arm-wrap {
+      position: relative;
+      width: 92px;
+      height: 102px;
+      align-self: flex-end;
+      margin-bottom: -14px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .showtime-arm-aura {
+      position: absolute;
+      inset: 14px 8px 8px 8px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(251, 191, 36, 0.34) 0%, transparent 72%);
+      filter: blur(8px);
+      z-index: 0;
+    }
+
+    .island[data-reaction='shield_blocked'] .showtime-arm-aura {
+      background: radial-gradient(circle, rgba(244, 63, 94, 0.32) 0%, transparent 72%);
+    }
+
+    .island[data-reaction='break_done'] .showtime-arm-aura {
+      background: radial-gradient(circle, rgba(52, 211, 153, 0.30) 0%, transparent 72%);
+    }
+
+    .showtime-arm-wrap svg {
+      position: relative;
+      z-index: 1;
+      width: 92px;
+      height: 102px;
+      overflow: visible;
+      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.42));
+      transform-origin: 55% 100%;
+      animation:
+        diArmRise3D 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+        diArmBob3D 2.2s ease-in-out 760ms infinite;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .island, .island::after, .island-bg-layer, .di-btn, .lyric-current, .reaction-icon-wrap svg,
-      .rx-spark, .rx-confetti, .rx-zzz, .rx-pupils, .rx-steam, .reaction-sweep {
+      .rx-spark, .rx-confetti, .rx-zzz, .rx-pupils, .rx-steam, .reaction-sweep,
+      .st-pupils-glance, .st-eyes-open, .st-eyes-happy, .st-eyes-blink,
+      .showtime-arm-wrap svg, .showtime-sheen {
         transition: none;
         animation: none !important;
       }
@@ -1887,8 +2196,27 @@
 </head>
 <body>
   <div class="stage">
+    <canvas id="fx-canvas" class="fx-canvas" width="600" height="260" aria-hidden="true"></canvas>
     <div id="island" class="island" data-phase="focus" data-status="active" data-guard="off" data-style="dark_glass" data-size="standard" data-layout="alcove_split">
       <div class="island-bg-layer" id="island-bg-layer" aria-hidden="true"></div>
+
+      <!-- Full-Island Showtime Takeover (Cute Glancing Face + Sculpted 3D Arm + CTAs) -->
+      <div class="showtime-stage" id="showtime-stage" role="status" title="Bấm để ẩn">
+        <div class="showtime-sheen" aria-hidden="true"></div>
+        <div class="showtime-face-wrap" id="showtime-face-wrap" aria-hidden="true">
+          <svg id="showtime-face-svg" viewBox="0 0 88 70"></svg>
+        </div>
+        <div class="showtime-center">
+          <span class="showtime-kicker" id="showtime-kicker"></span>
+          <span class="showtime-title" id="showtime-title"></span>
+          <span class="showtime-sub" id="showtime-sub"></span>
+          <div class="showtime-actions" id="showtime-actions"></div>
+        </div>
+        <div class="showtime-arm-wrap" id="showtime-arm-wrap" aria-hidden="true">
+          <span class="showtime-arm-aura" aria-hidden="true"></span>
+          <svg id="showtime-arm-svg" viewBox="0 0 96 104"></svg>
+        </div>
+      </div>
 
       <!-- Compact Pill Layer (overlapping absolute layer, zero flex-flow fight) -->
       <div class="compact-row" id="compact-row">
@@ -2138,10 +2466,354 @@
       const reactionActionsEl = document.getElementById('reaction-actions');
       const compactReactionSvg = document.getElementById('compact-reaction-svg');
       const compactReactionText = document.getElementById('compact-reaction-text');
+      const showtimeStage = document.getElementById('showtime-stage');
+      const showtimeFaceSvg = document.getElementById('showtime-face-svg');
+      const showtimeArmSvg = document.getElementById('showtime-arm-svg');
+      const showtimeKickerEl = document.getElementById('showtime-kicker');
+      const showtimeTitleEl = document.getElementById('showtime-title');
+      const showtimeSubEl = document.getElementById('showtime-sub');
+      const showtimeActionsEl = document.getElementById('showtime-actions');
+      const fxCanvas = document.getElementById('fx-canvas');
+      const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
       let lastReactionId = '';
       let reactionHideTimer = null;
       let reactionAutoCloseMs = 3800;
       let isHoveringReaction = false;
+      let fxParticles = [];
+      let fxRaf = 0;
+      let fxLastTime = 0;
+      let fxDelayedTimer = null;
+
+      function stopShowtimeConfetti() {
+        if (fxDelayedTimer) {
+          clearTimeout(fxDelayedTimer);
+          fxDelayedTimer = null;
+        }
+        if (fxRaf) {
+          cancelAnimationFrame(fxRaf);
+          fxRaf = 0;
+        }
+        fxParticles = [];
+        fxLastTime = 0;
+        if (fxCtx && fxCanvas) {
+          fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+        }
+      }
+
+      function stepFxFrame(dtSec) {
+        if (!fxCtx || !fxCanvas) return;
+        fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+        const alive = [];
+        for (const p of fxParticles) {
+          p.age += dtSec;
+          if (p.age >= p.life) continue;
+          p.vy += p.gravity * dtSec;
+          p.vx *= Math.pow(p.drag, dtSec * 60);
+          p.vy *= Math.pow(p.drag, dtSec * 60);
+          p.x += p.vx * dtSec;
+          p.y += p.vy * dtSec;
+          p.rot += p.vRot * dtSec;
+          p.flip += p.vFlip * dtSec;
+          if (p.y > fxCanvas.height + 12) continue;
+          const t = p.age / p.life;
+          const alpha = t > 0.72 ? Math.max(0, 1 - (t - 0.72) / 0.28) : 1;
+          fxCtx.save();
+          fxCtx.globalAlpha = alpha;
+          fxCtx.translate(p.x, p.y);
+          fxCtx.rotate(p.rot);
+          if (p.spark) {
+            fxCtx.fillStyle = p.color;
+            fxCtx.shadowColor = p.color;
+            fxCtx.shadowBlur = 8;
+            fxCtx.beginPath();
+            fxCtx.arc(0, 0, p.w * 0.55, 0, Math.PI * 2);
+            fxCtx.fill();
+          } else {
+            const sy = Math.cos(p.flip);
+            fxCtx.scale(1, Math.abs(sy) < 0.2 ? 0.2 : sy);
+            fxCtx.fillStyle = p.color;
+            fxCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          }
+          fxCtx.restore();
+          alive.push(p);
+        }
+        fxParticles = alive;
+      }
+
+      function tickFxLoop(now) {
+        fxRaf = 0;
+        const dt = fxLastTime ? Math.min(0.05, (now - fxLastTime) / 1000) : 1 / 60;
+        fxLastTime = now;
+        stepFxFrame(dt);
+        if (fxParticles.length > 0) {
+          fxRaf = requestAnimationFrame(tickFxLoop);
+        }
+      }
+
+      function spawnBurst(cx, cy, count, angleMin, angleMax, speedMin, speedMax, colors, spark = false) {
+        for (let i = 0; i < count; i++) {
+          const ang = angleMin + Math.random() * (angleMax - angleMin);
+          const spd = speedMin + Math.random() * (speedMax - speedMin);
+          fxParticles.push({
+            x: cx + (Math.random() - 0.5) * 14,
+            y: cy + (Math.random() - 0.5) * 10,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            gravity: spark ? 210 : 320,
+            drag: spark ? 0.94 : 0.965,
+            w: spark ? 4 + Math.random() * 3 : 6 + Math.random() * 5,
+            h: spark ? 4 : 3.5 + Math.random() * 3.5,
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 10,
+            flip: Math.random() * Math.PI * 2,
+            vFlip: (Math.random() - 0.5) * 12,
+            color: colors[i % colors.length],
+            age: 0,
+            life: spark ? 0.85 + Math.random() * 0.45 : 1.7 + Math.random() * 0.9,
+            spark,
+          });
+        }
+        if (!fxRaf && fxCtx) {
+          fxLastTime = 0;
+          fxRaf = requestAnimationFrame(tickFxLoop);
+        }
+      }
+
+      function fireShowtimeConfetti(kind, immediate = false) {
+        stopShowtimeConfetti();
+        if (prefersReducedMotion() || (kind !== 'focus_complete' && kind !== 'streak_up')) return;
+        const paperColors = ['#fbbf24', '#fb7185', '#38bdf8', '#34d399', '#c084fc', '#fde047', '#f97316'];
+        const sparkColors = ['#fde047', '#fbbf24', '#ffffff', '#fb923c'];
+        const launchCannons = () => {
+          spawnBurst(118, 76, 30, Math.PI * 0.72, Math.PI * 1.45, 130, 290, paperColors, false);
+          spawnBurst(482, 76, 30, -Math.PI * 0.45, Math.PI * 0.28, 130, 290, paperColors, false);
+          spawnBurst(300, 128, 18, Math.PI * 0.12, Math.PI * 0.88, 95, 220, paperColors, false);
+          spawnBurst(462, 62, 16, 0, Math.PI * 2, 70, 195, sparkColors, true);
+        };
+        if (immediate) {
+          launchCannons();
+        } else {
+          spawnBurst(462, 74, 14, -Math.PI, 0, 75, 175, sparkColors, true);
+          fxDelayedTimer = setTimeout(() => {
+            fxDelayedTimer = null;
+            launchCannons();
+          }, 380);
+        }
+      }
+
+      function buildShowtimeFaceSvg(svgEl, kind) {
+        if (!svgEl) return;
+        svgEl.textContent = '';
+        const ns = 'http://www.w3.org/2000/svg';
+        const mk = (tag, attrs, parent = svgEl) => {
+          const el = document.createElementNS(ns, tag);
+          for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+          parent.appendChild(el);
+          return el;
+        };
+
+        const defs = mk('defs', {});
+        const cheekGrad = mk('radialGradient', { id: 'stCheek', cx: '50%', cy: '50%', r: '50%' }, defs);
+        mk('stop', { offset: '0%', 'stop-color': '#fb7185', 'stop-opacity': '0.78' }, cheekGrad);
+        mk('stop', { offset: '100%', 'stop-color': '#fb7185', 'stop-opacity': '0' }, cheekGrad);
+
+        const bodyGrad = mk('linearGradient', { id: 'stMochiSkin', x1: '0%', y1: '0%', x2: '0%', y2: '100%' }, defs);
+        mk('stop', { offset: '0%', 'stop-color': '#ffffff', 'stop-opacity': '0.16' }, bodyGrad);
+        mk('stop', { offset: '100%', 'stop-color': '#ffffff', 'stop-opacity': '0.02' }, bodyGrad);
+
+        // Soft cute forehead aura
+        mk('ellipse', { cx: 44, cy: 36, rx: 36, ry: 28, fill: 'url(#stMochiSkin)' });
+
+        if (kind === 'paused_reminder') {
+          // Rosy sleepy cheeks + peaceful closed curve eyes + tiny yawn 'o'
+          mk('ellipse', { cx: 20, cy: 43, rx: 8.5, ry: 5, fill: 'url(#stCheek)' });
+          mk('ellipse', { cx: 68, cy: 43, rx: 8.5, ry: 5, fill: 'url(#stCheek)' });
+          mk('path', { d: 'M21 31c3.5 5 11.5 5 15 0', fill: 'none', stroke: '#e2e8f0', 'stroke-width': 3.2, 'stroke-linecap': 'round' });
+          mk('path', { d: 'M52 31c3.5 5 11.5 5 15 0', fill: 'none', stroke: '#e2e8f0', 'stroke-width': 3.2, 'stroke-linecap': 'round' });
+          mk('ellipse', { cx: 44, cy: 45, rx: 3.6, ry: 4.5, fill: '#f472b6', stroke: '#fbcfe8', 'stroke-width': 1.2 });
+          const z1 = mk('text', { x: 64, y: 18, fill: '#c4b5fd', 'font-size': 12, 'font-weight': 800 });
+          z1.textContent = 'z';
+          const z2 = mk('text', { x: 73, y: 12, fill: '#ddd6fe', 'font-size': 10, 'font-weight': 800 });
+          z2.textContent = 'Z';
+          return;
+        }
+
+        if (kind === 'shield_blocked') {
+          // Cute stern glaring eyes darting left-right
+          mk('ellipse', { cx: 19, cy: 45, rx: 8, ry: 4.5, fill: 'url(#stCheek)' });
+          mk('ellipse', { cx: 69, cy: 45, rx: 8, ry: 4.5, fill: 'url(#stCheek)' });
+          mk('ellipse', { cx: 28, cy: 33, rx: 10.5, ry: 11, fill: '#ffffff' });
+          mk('ellipse', { cx: 60, cy: 33, rx: 10.5, ry: 11, fill: '#ffffff' });
+          const g = mk('g', { class: 'rx-pupils' });
+          mk('circle', { cx: 30, cy: 34, r: 5.5, fill: '#881337' }, g);
+          mk('circle', { cx: 62, cy: 34, r: 5.5, fill: '#881337' }, g);
+          mk('circle', { cx: 32, cy: 31.5, r: 2, fill: '#ffffff' }, g);
+          mk('circle', { cx: 64, cy: 31.5, r: 2, fill: '#ffffff' }, g);
+          mk('path', { d: 'M17 18.5 38 25M71 18.5 50 25', fill: 'none', stroke: '#fda4af', 'stroke-width': 3.4, 'stroke-linecap': 'round' });
+          mk('path', { d: 'M37 49q7-3.5 14 0', fill: 'none', stroke: '#fecdd3', 'stroke-width': 2.6, 'stroke-linecap': 'round' });
+          return;
+        }
+
+        // focus_complete | streak_up | break_done | focus_start | halfway | last_minute
+        mk('ellipse', { cx: 17, cy: 45, rx: 9.5, ry: 5.5, fill: 'url(#stCheek)' });
+        mk('ellipse', { cx: 71, cy: 45, rx: 9.5, ry: 5.5, fill: 'url(#stCheek)' });
+
+        const isCheer = kind === 'focus_complete' || kind === 'streak_up';
+        const openWrap = mk('g', { class: isCheer ? 'st-eyes-open' : 'st-eyes-blink' });
+        mk('ellipse', { cx: 28, cy: 31, rx: 11, ry: 12.2, fill: '#ffffff' }, openWrap);
+        mk('ellipse', { cx: 60, cy: 31, rx: 11, ry: 12.2, fill: '#ffffff' }, openWrap);
+        const pupils = mk('g', { class: isCheer ? 'st-pupils-glance' : '' }, openWrap);
+        mk('circle', { cx: 28, cy: 32, r: 6.1, fill: '#1e1b4b' }, pupils);
+        mk('circle', { cx: 60, cy: 32, r: 6.1, fill: '#1e1b4b' }, pupils);
+        mk('circle', { cx: 30.3, cy: 29.3, r: 2.3, fill: '#ffffff' }, pupils);
+        mk('circle', { cx: 62.3, cy: 29.3, r: 2.3, fill: '#ffffff' }, pupils);
+        mk('circle', { cx: 25.8, cy: 34.4, r: 1.1, fill: '#fde047' }, pupils);
+        mk('circle', { cx: 57.8, cy: 34.4, r: 1.1, fill: '#fde047' }, pupils);
+
+        if (isCheer) {
+          const happyWrap = mk('g', { class: 'st-eyes-happy' });
+          mk('path', { d: 'M18 33c3.5-8 16.5-8 20 0', fill: 'none', stroke: '#fde047', 'stroke-width': 3.6, 'stroke-linecap': 'round' }, happyWrap);
+          mk('path', { d: 'M50 33c3.5-8 16.5-8 20 0', fill: 'none', stroke: '#fde047', 'stroke-width': 3.6, 'stroke-linecap': 'round' }, happyWrap);
+        }
+
+        // Cheerful smile
+        mk('path', {
+          d: isCheer ? 'M34 45q10 11 20 0Z' : 'M35 46q9 8 18 0',
+          fill: isCheer ? '#fb7185' : 'none',
+          stroke: isCheer ? '#fef3c7' : '#f59e0b',
+          'stroke-width': isCheer ? 2.4 : 2.8,
+          'stroke-linecap': 'round',
+          'stroke-linejoin': 'round',
+        });
+
+        if (kind === 'streak_up' || kind === 'focus_complete') {
+          mk('path', { d: 'M12 14l1.4 3.4 3.4 1.4-3.4 1.4L12 23.6l-1.4-3.4-3.4-1.4 3.4-1.4Z', fill: '#fde047' });
+          mk('path', { d: 'M76 12l1.1 2.7 2.7 1.1-2.7 1.1-1.1 2.7-1.1-2.7-2.7-1.1 2.7-1.1Z', fill: '#fef08a' });
+        }
+      }
+
+      function buildShowtimeArmSvg(svgEl, kind) {
+        if (!svgEl) return;
+        svgEl.textContent = '';
+        const ns = 'http://www.w3.org/2000/svg';
+        const mk = (tag, attrs, parent = svgEl) => {
+          const el = document.createElementNS(ns, tag);
+          for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+          parent.appendChild(el);
+          return el;
+        };
+        const defs = mk('defs', {});
+
+        // 3D Volumetric Skin/Clay Gradients
+        const cuffGrad = mk('linearGradient', { id: 'armCuff3d', x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, defs);
+        mk('stop', { offset: '0%', 'stop-color': '#334155' }, cuffGrad);
+        mk('stop', { offset: '55%', 'stop-color': '#1e293b' }, cuffGrad);
+        mk('stop', { offset: '100%', 'stop-color': '#0f172a' }, cuffGrad);
+
+        const skinGrad = mk('radialGradient', { id: 'skin3d', cx: '34%', cy: '28%', r: '72%' }, defs);
+        mk('stop', { offset: '0%', 'stop-color': '#fef08a' }, skinGrad);
+        mk('stop', { offset: '42%', 'stop-color': '#fbbf24' }, skinGrad);
+        mk('stop', { offset: '84%', 'stop-color': '#ea580c' }, skinGrad);
+        mk('stop', { offset: '100%', 'stop-color': '#9a3412' }, skinGrad);
+
+        const fingerGrad = mk('linearGradient', { id: 'finger3d', x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, defs);
+        mk('stop', { offset: '0%', 'stop-color': '#fde68a' }, fingerGrad);
+        mk('stop', { offset: '52%', 'stop-color': '#f59e0b' }, fingerGrad);
+        mk('stop', { offset: '100%', 'stop-color': '#c2410c' }, fingerGrad);
+
+        if (kind === 'shield_blocked') {
+          // 3D Arm + Glossy Coral-Red Stop Shield
+          const sg = mk('linearGradient', { id: 'shield3d', x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, defs);
+          mk('stop', { offset: '0%', 'stop-color': '#fda4af' }, sg);
+          mk('stop', { offset: '45%', 'stop-color': '#f43f5e' }, sg);
+          mk('stop', { offset: '100%', 'stop-color': '#9f1239' }, sg);
+          mk('path', { d: 'M30 104 L34 72 L62 72 L66 104 Z', fill: 'url(#armCuff3d)', stroke: '#fb7185', 'stroke-width': 1.5 });
+          mk('path', { d: 'M48 14 C65 20 77 23 77 23 V48 C77 67 48 80 48 80 C48 80 19 67 19 48 V23 C19 23 31 20 48 14 Z', fill: 'url(#shield3d)', stroke: '#fecdd3', 'stroke-width': 1.6 });
+          mk('path', { d: 'M36 46 L44 54 L61 36', fill: 'none', stroke: '#ffffff', 'stroke-width': 5.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+          return;
+        }
+
+        if (kind === 'streak_up') {
+          // 3D Arm + Gleaming Golden Trophy
+          const tg = mk('linearGradient', { id: 'trophy3d', x1: '15%', y1: '0%', x2: '85%', y2: '100%' }, defs);
+          mk('stop', { offset: '0%', 'stop-color': '#fef9c3' }, tg);
+          mk('stop', { offset: '45%', 'stop-color': '#facc15' }, tg);
+          mk('stop', { offset: '100%', 'stop-color': '#b45309' }, tg);
+          mk('path', { d: 'M32 104 L36 74 L60 74 L64 104 Z', fill: 'url(#armCuff3d)', stroke: '#fde047', 'stroke-width': 1.5 });
+          mk('path', { d: 'M26 24 H70 V42 C70 56 59 64 48 64 C37 64 26 56 26 42 Z', fill: 'url(#trophy3d)', stroke: '#fef08a', 'stroke-width': 1.4 });
+          mk('path', { d: 'M26 29 H16 C16 42 22 47 28 47 M70 29 H80 C80 42 74 47 68 47', fill: 'none', stroke: '#fde047', 'stroke-width': 4, 'stroke-linecap': 'round' });
+          mk('rect', { x: 43, y: 63, width: 10, height: 11, rx: 2, fill: '#d97706' });
+          mk('rect', { x: 32, y: 72, width: 32, height: 7, rx: 3.5, fill: 'url(#trophy3d)' });
+          mk('polygon', { points: '48 31 51 38 58 39 53 44 54 51 48 47.5 42 51 43 44 38 39 45 38', fill: '#fffbeb' });
+          return;
+        }
+
+        if (kind === 'break_done') {
+          // 3D Hand holding Steaming 3D Mint Ceramic Mug
+          const mg = mk('linearGradient', { id: 'mug3d', x1: '0%', y1: '0%', x2: '100%', y2: '100%' }, defs);
+          mk('stop', { offset: '0%', 'stop-color': '#a7f3d0' }, mg);
+          mk('stop', { offset: '55%', 'stop-color': '#10b981' }, mg);
+          mk('stop', { offset: '100%', 'stop-color': '#065f46' }, mg);
+          mk('path', { d: 'M28 104 L34 74 L62 74 L68 104 Z', fill: 'url(#armCuff3d)', stroke: '#34d399', 'stroke-width': 1.5 });
+          mk('path', { d: 'M36 27c0-5 5-7 5-12M50 25c0-5 5-7 5-12', class: 'rx-steam', fill: 'none', stroke: '#a7f3d0', 'stroke-width': 3, 'stroke-linecap': 'round' });
+          mk('rect', { x: 24, y: 34, width: 44, height: 42, rx: 12, fill: 'url(#mug3d)', stroke: '#d1fae5', 'stroke-width': 1.5 });
+          mk('path', { d: 'M68 42h7a7 7 0 0 1 0 16h-7', fill: 'none', stroke: '#6ee7b7', 'stroke-width': 4.5, 'stroke-linecap': 'round' });
+          mk('ellipse', { cx: 46, cy: 36, rx: 18, ry: 4, fill: '#064e3b' });
+          return;
+        }
+
+        if (kind === 'paused_reminder') {
+          // 3D Lavender Plush Crescent Moon
+          const moonG = mk('radialGradient', { id: 'moon3d', cx: '35%', cy: '30%', r: '70%' }, defs);
+          mk('stop', { offset: '0%', 'stop-color': '#f5f3ff' }, moonG);
+          mk('stop', { offset: '55%', 'stop-color': '#c4b5fd' }, moonG);
+          mk('stop', { offset: '100%', 'stop-color': '#6d28d9' }, moonG);
+          mk('path', { d: 'M62 24A24 24 0 1 0 74 66A19 19 0 1 1 62 24Z', fill: 'url(#moon3d)', stroke: '#ede9fe', 'stroke-width': 1.4 });
+          mk('circle', { cx: 24, cy: 26, r: 3, fill: '#fde047' });
+          mk('circle', { cx: 74, cy: 26, r: 2.2, fill: '#ddd6fe' });
+          return;
+        }
+
+        // Default & focus_complete: Sculpted 3D Arm + Volumetric Thumbs-Up Hand rising from Dynamic Island!
+        // Forearm + navy/gold sleeve cuff emerging from bottom edge (y=104)
+        mk('path', { d: 'M14 104 L18 74 L42 74 L46 104 Z', fill: 'url(#armCuff3d)', stroke: '#fbbf24', 'stroke-width': 1.6 });
+        mk('rect', { x: 16, y: 74, width: 28, height: 5, rx: 2.5, fill: '#fbbf24' });
+        // Rounded 3D palm + upright sculpted thumb
+        mk('path', {
+          d: 'M24 76 L24 46 C24 41 29 38 33 37 L42 15 C44.5 9.5 53 9.5 55.5 15 C57.5 19.5 56 26 53.5 34 L73 34 C80 34 84 40 82.5 47 L78 70 C76.5 76.5 71 80 64 80 L28 80 C25 80 24 78 24 76 Z',
+          fill: 'url(#skin3d)',
+          stroke: '#fef3c7',
+          'stroke-width': 1.5,
+        });
+        // Glossy 3D thumb highlight + nail rim
+        mk('path', { d: 'M46 16.5 C47.5 13 51.5 13.5 52.5 17', fill: 'none', stroke: '#fffbeb', 'stroke-width': 2.2, 'stroke-linecap': 'round' });
+        // 4 volumetric 3D curled finger pillows with ambient occlusion
+        for (const [fy, fw] of [[37, 25], [47, 27], [57, 25], [67, 21]]) {
+          mk('rect', {
+            x: 56,
+            y: fy,
+            width: fw,
+            height: 9.2,
+            rx: 4.6,
+            fill: 'url(#finger3d)',
+            stroke: '#9a3412',
+            'stroke-width': 1.1,
+          });
+          mk('line', {
+            x1: 60,
+            y1: fy + 2.4,
+            x2: 56 + fw - 5,
+            y2: fy + 2.4,
+            stroke: '#fef3c7',
+            'stroke-width': 1.3,
+            'stroke-linecap': 'round',
+            opacity: 0.72,
+          });
+        }
+        // Sparkle stars around the 3D Like hand
+        mk('path', { d: 'M78 16l1.5 3.6 3.6 1.5-3.6 1.5-1.5 3.6-1.5-3.6-3.6-1.5 3.6-1.5Z', fill: '#fde047' });
+        mk('circle', { cx: 21, cy: 26, r: 2.6, fill: '#fef08a' });
+      }
 
       function setReactionParticles(kind, style) {
         if (!reactionParticles) return;
@@ -2272,53 +2944,83 @@
           clearTimeout(reactionHideTimer);
           reactionHideTimer = null;
         }
-        island.classList.remove('is-reaction-shake', 'is-sprint-pulse');
+        stopShowtimeConfetti();
+        island.classList.remove('is-reaction-shake', 'is-sprint-pulse', 'is-showtime');
         if (island.classList.contains('has-reaction')) {
           island.classList.remove('has-reaction');
           delete island.dataset.reaction;
           if (reactionActionsEl) reactionActionsEl.textContent = '';
+          if (showtimeActionsEl) showtimeActionsEl.textContent = '';
           lastLayoutKey = '';
           measureTargets(false);
         }
       }
 
-      function triggerReactionUi(reaction, style) {
+      function resolveShowtimeKicker(kind, en) {
+        if (kind === 'focus_complete') return en ? 'Session Complete' : 'Hoàn thành xuất sắc';
+        if (kind === 'streak_up') return en ? 'Milestone Unlocked' : 'Cột mốc rực rỡ';
+        if (kind === 'shield_blocked') return en ? 'Distraction Blocked' : 'Lá chắn kích hoạt';
+        if (kind === 'paused_reminder') return en ? 'Focus Check-in' : 'Nhắc nhẹ';
+        if (kind === 'break_done') return en ? 'Break Complete' : 'Sẵn sàng hiệp mới';
+        if (kind === 'last_minute') return en ? 'Final Sprint' : 'Nước rút cuối';
+        if (kind === 'halfway') return en ? 'Halfway Check' : 'Nửa chặng đường';
+        return en ? 'LockIn Active' : 'Vào guồng học';
+      }
+
+      function renderReactionActionButtons(container, reaction) {
+        if (!container) return;
+        container.textContent = '';
+        const btns = [
+          reaction.cta ? { ...reaction.cta, secondary: false } : null,
+          reaction.secondaryCta ? { ...reaction.secondaryCta, secondary: true } : null,
+        ].filter(Boolean);
+        for (const b of btns) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = b.secondary ? 'reaction-cta is-secondary' : 'reaction-cta';
+          btn.textContent = b.label;
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            window.miniClock?.reactionAction?.(b.action);
+            dismissReaction();
+            if (!isPointerInside && !quickNoteOpen && isExpanded) {
+              setExpanded(false, false);
+            }
+          });
+          container.appendChild(btn);
+        }
+      }
+
+      function triggerReactionUi(reaction, style, previewOpts) {
         if (!reaction || !reaction.kind) return;
         const rKind = reaction.kind;
         const rStyle = style || 'lively';
+        const en = currentState.lang === 'en';
+        const useShowtime = rStyle !== 'minimal';
         island.dataset.reaction = rKind;
         island.dataset.reactionStyle = rStyle;
         island.classList.add('has-reaction');
+        island.classList.toggle('is-showtime', useShowtime);
         island.classList.toggle('is-reaction-shake', rKind === 'shield_blocked' && !prefersReducedMotion());
         island.classList.toggle('is-sprint-pulse', rKind === 'last_minute' && !prefersReducedMotion());
-        setReactionSvg(reactionSvg, rKind, rStyle);
-        setReactionSvg(compactReactionSvg, rKind, rStyle);
-        setReactionParticles(rKind, rStyle);
-        reactionTitleEl.textContent = reaction.title || '';
-        reactionSubEl.textContent = reaction.subtitle || '';
-        compactReactionText.textContent = rKind === 'focus_complete' ? '+1' : '';
-        if (reactionActionsEl) {
-          reactionActionsEl.textContent = '';
-          const btns = [
-            reaction.cta ? { ...reaction.cta, secondary: false } : null,
-            reaction.secondaryCta ? { ...reaction.secondaryCta, secondary: true } : null,
-          ].filter(Boolean);
-          for (const b of btns) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = b.secondary ? 'reaction-cta is-secondary' : 'reaction-cta';
-            btn.textContent = b.label;
-            btn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              window.miniClock?.reactionAction?.(b.action);
-              dismissReaction();
-              if (!isPointerInside && !quickNoteOpen && isExpanded) {
-                setExpanded(false, false);
-              }
-            });
-            reactionActionsEl.appendChild(btn);
-          }
+
+        if (useShowtime) {
+          buildShowtimeFaceSvg(showtimeFaceSvg, rKind);
+          buildShowtimeArmSvg(showtimeArmSvg, rKind);
+          if (showtimeKickerEl) showtimeKickerEl.textContent = resolveShowtimeKicker(rKind, en);
+          if (showtimeTitleEl) showtimeTitleEl.textContent = reaction.title || '';
+          if (showtimeSubEl) showtimeSubEl.textContent = reaction.subtitle || '';
+          renderReactionActionButtons(showtimeActionsEl, reaction);
+          fireShowtimeConfetti(rKind, Boolean(previewOpts && previewOpts.fireConfettiNow));
+        } else {
+          setReactionSvg(reactionSvg, rKind, rStyle);
+          setReactionParticles(rKind, rStyle);
+          reactionTitleEl.textContent = reaction.title || '';
+          reactionSubEl.textContent = reaction.subtitle || '';
+          renderReactionActionButtons(reactionActionsEl, reaction);
         }
+        setReactionSvg(compactReactionSvg, rKind, rStyle);
+        compactReactionText.textContent = rKind === 'focus_complete' ? '+1' : '';
         setExpanded(true, false);
         lastLayoutKey = '';
         measureTargets(false);
@@ -2326,25 +3028,29 @@
         scheduleReactionDismiss(reactionAutoCloseMs);
       }
 
-      reactionBar?.addEventListener('pointerenter', () => {
+      const onRxEnter = () => {
         isHoveringReaction = true;
         if (reactionHideTimer) {
           clearTimeout(reactionHideTimer);
           reactionHideTimer = null;
         }
-      });
-
-      reactionBar?.addEventListener('pointerleave', () => {
+      };
+      const onRxLeave = () => {
         isHoveringReaction = false;
         if (island.classList.contains('has-reaction')) {
           scheduleReactionDismiss(Math.min(2200, reactionAutoCloseMs));
         }
-      });
-
-      reactionBar?.addEventListener('click', (e) => {
+      };
+      const onRxClick = (e) => {
         if (e.target.closest('button')) return;
         dismissReaction();
-      });
+      };
+      reactionBar?.addEventListener('pointerenter', onRxEnter);
+      reactionBar?.addEventListener('pointerleave', onRxLeave);
+      reactionBar?.addEventListener('click', onRxClick);
+      showtimeStage?.addEventListener('pointerenter', onRxEnter);
+      showtimeStage?.addEventListener('pointerleave', onRxLeave);
+      showtimeStage?.addEventListener('click', onRxClick);
       const marqueeTimers = new Map();
 
       function formatDistractionElapsed(sec, en) {
@@ -2613,7 +3319,10 @@
         const sizePreset = island.dataset.size || 'standard';
         const hasMusic = island.classList.contains('has-music');
         const hasDistraction = island.classList.contains('has-distraction');
-        const expandedW = resolveExpandedWidth(layout, sizePreset, hasMusic);
+        const isShowtime = island.classList.contains('is-showtime');
+        const expandedW = isShowtime
+          ? (sizePreset === 'compact' ? 432 : 464)
+          : resolveExpandedWidth(layout, sizePreset, hasMusic);
         expandedWrap.style.width = `${expandedW - 2}px`;
 
         const rawCompactW = Math.ceil(compactRow.offsetWidth) + 2;
@@ -2643,10 +3352,14 @@
         }
         lastCompactStructureKey = structureKey;
 
-        const nextExpandedH = Math.max(52, Math.min(192, Math.ceil(expandedWrap.scrollHeight) + 2));
-        const nextExpandedR = layout === 'cinema_bar' && !hasDistraction
-          ? Math.round(nextExpandedH / 2)
-          : Math.min(24, Math.round(nextExpandedH / 2));
+        const nextExpandedH = island.classList.contains('is-showtime')
+          ? 122
+          : Math.max(52, Math.min(192, Math.ceil(expandedWrap.scrollHeight) + 2));
+        const nextExpandedR = island.classList.contains('is-showtime')
+          ? 32
+          : layout === 'cinema_bar' && !hasDistraction
+            ? Math.round(nextExpandedH / 2)
+            : Math.min(24, Math.round(nextExpandedH / 2));
 
         targets.compactW = nextCompactW;
         targets.compactH = rawCompactH;
@@ -3326,10 +4039,18 @@
         setExpanded(Boolean(expanded), Boolean(instant));
       };
 
-      window.__triggerReactionPreview = (reactionObj, style = 'lively', instant = true) => {
+      window.__triggerReactionPreview = (reactionObj, style = 'lively', instant = true, opts = {}) => {
         if (!reactionObj) return;
-        triggerReactionUi(reactionObj, style);
-        if (instant) setExpanded(true, true);
+        triggerReactionUi(reactionObj, style, opts);
+        if (instant) {
+          measureTargets(true);
+          setExpanded(true, true);
+        }
+        if (opts && Number(opts.simFrames) > 0) {
+          for (let i = 0; i < Number(opts.simFrames); i++) {
+            stepFxFrame(1 / 60);
+          }
+        }
       };
 
       window.__setDynamicIslandPreview = (stateObj) => {

@@ -1315,6 +1315,7 @@ export function App() {
     title: string;
     subtitle?: string;
     durationMs?: number;
+    forceShow?: boolean;
     cta?: IslandReactionCta;
     secondaryCta?: IslandReactionCta;
   } | null>(null);
@@ -1342,6 +1343,7 @@ export function App() {
       subtitle?: string,
       opts?: {
         durationMs?: number;
+        forceShow?: boolean;
         cta?: IslandReactionCta;
         secondaryCta?: IslandReactionCta;
         forcePreview?: boolean;
@@ -1368,6 +1370,7 @@ export function App() {
         title,
         subtitle,
         durationMs,
+        forceShow: Boolean(opts?.forceShow),
         cta: opts?.cta,
         secondaryCta: opts?.secondaryCta,
       });
@@ -1533,7 +1536,12 @@ export function App() {
     const progress = isSessionRunning
       ? Math.max(0, Math.min(1, (totalMs - remMs) / Math.max(1, totalMs)))
       : 1;
-    const status = activeSession?.status === 'paused' ? 'paused' : 'active';
+    const status =
+      activeSession?.status === 'break-offer'
+        ? 'break-offer'
+        : activeSession?.status === 'paused'
+          ? 'paused'
+          : 'active';
     const profileName = state.settings.profileName?.trim() ?? '';
     const avatar = state.settings.profileAvatar || null;
     const avatarChanged = miniAvatarSentRef.current !== avatar;
@@ -1826,7 +1834,8 @@ export function App() {
           language === 'en' ? `Daily goal reached! +${activeSession.focusMinutes}m` : `Đạt mục tiêu hôm nay! +${activeSession.focusMinutes}p`,
           language === 'en' ? 'Thumbs up for your consistency!' : 'Tuyệt vời! Bạn giữ nhịp quá đỉnh!',
           {
-            durationMs: 5600,
+            durationMs: 6200,
+            forceShow: true,
             cta: {
               label: language === 'en' ? `Break ${activeSession.breakMinutes}m` : `Nghỉ ${activeSession.breakMinutes}p`,
               action: 'start_break',
@@ -1852,9 +1861,10 @@ export function App() {
         triggerIslandReaction(
           'focus_complete',
           language === 'en' ? `Nice work! +${activeSession.focusMinutes}m` : `Đỉnh quá! +${activeSession.focusMinutes} phút`,
-          praise?.text || (language === 'en' ? 'Take a quick breather' : 'Nghỉ ngơi chút rồi chiến tiếp nhé!'),
+          praise?.text || (language === 'en' ? 'Ready for a quick break?' : 'Nghỉ ngơi chút nhé!'),
           {
-            durationMs: 5600,
+            durationMs: 6200,
+            forceShow: true,
             cta: {
               label: language === 'en' ? `Break ${activeSession.breakMinutes}m` : `Nghỉ ${activeSession.breakMinutes}p`,
               action: 'start_break',
@@ -1904,7 +1914,8 @@ export function App() {
         language === 'en' ? 'Break over — ready!' : 'Hết giờ nghỉ rồi!',
         language === 'en' ? 'Start your next focus round?' : 'Làm tiếp một hiệp tập trung nhé?',
         {
-          durationMs: 5200,
+          durationMs: 5600,
+          forceShow: true,
           cta: {
             label: language === 'en' ? 'Start now' : 'Bắt đầu ngay',
             action: 'start_next_focus',
@@ -1924,6 +1935,7 @@ export function App() {
     language,
     pushToast,
     queuePlanAsk,
+    triggerIslandReaction,
   ]);
 
   // Leisure time ran out: close the run and tell the user (also when the app was closed meanwhile).
@@ -2618,7 +2630,7 @@ export function App() {
           'shield_blocked',
           language === 'en' ? 'Blocked TikTok!' : 'Đã chặn TikTok!',
           language === 'en' ? 'Shield minimized window · Streak protected' : 'Lá chắn đã thu nhỏ cửa sổ · Giữ chuỗi an toàn',
-          { durationMs: 3800, forcePreview: true }
+          { durationMs: 4200, forcePreview: true, forceShow: true }
         );
         return;
       }
@@ -2627,7 +2639,7 @@ export function App() {
           'last_minute',
           language === 'en' ? 'Final 60s sprint!' : 'Còn 1 phút cuối!',
           language === 'en' ? 'Finish strong on this round' : 'Nước rút chốt hạ thật đẹp nào!',
-          { durationMs: 3600, forcePreview: true }
+          { durationMs: 4200, forcePreview: true, forceShow: true }
         );
         return;
       }
@@ -2637,8 +2649,9 @@ export function App() {
           language === 'en' ? 'Paused for 5 minutes' : 'Nghỉ tay 5 phút rồi nè',
           language === 'en' ? 'Ready to jump back in?' : 'Quay lại làm tiếp một nhịp nhé?',
           {
-            durationMs: 4600,
+            durationMs: 5200,
             forcePreview: true,
+            forceShow: true,
             cta: { label: language === 'en' ? 'Resume' : 'Tiếp tục', action: 'resume_focus' },
           }
         );
@@ -2650,8 +2663,9 @@ export function App() {
           language === 'en' ? 'Break over — ready!' : 'Hết giờ nghỉ rồi!',
           language === 'en' ? 'Start your next focus round?' : 'Làm tiếp một hiệp tập trung nhé?',
           {
-            durationMs: 4600,
+            durationMs: 5200,
             forcePreview: true,
+            forceShow: true,
             cta: { label: language === 'en' ? 'Start now' : 'Bắt đầu ngay', action: 'start_next_focus' },
           }
         );
@@ -2663,8 +2677,9 @@ export function App() {
           language === 'en' ? 'Daily goal reached! +25m' : 'Đạt mục tiêu hôm nay!',
           language === 'en' ? '7-day focus streak unlocked' : 'Chuỗi tập trung 7 ngày liên tiếp!',
           {
-            durationMs: 4600,
+            durationMs: 6200,
             forcePreview: true,
+            forceShow: true,
             cta: { label: language === 'en' ? 'Break 5m' : 'Nghỉ 5p', action: 'start_break' },
           }
         );
@@ -2675,8 +2690,9 @@ export function App() {
         language === 'en' ? 'Nice work! +25m' : 'Đỉnh quá! +25 phút',
         language === 'en' ? 'Ready for a quick break?' : 'Nghỉ ngơi chút nhé?',
         {
-          durationMs: 4600,
+          durationMs: 6200,
           forcePreview: true,
+          forceShow: true,
           cta: { label: language === 'en' ? 'Break 5m' : 'Nghỉ 5p', action: 'start_break' },
           secondaryCta: { label: language === 'en' ? 'Next' : 'Học tiếp', action: 'start_next_focus' },
         }

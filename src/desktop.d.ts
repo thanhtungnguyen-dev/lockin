@@ -85,6 +85,7 @@ export interface MiniClockPayload {
     title: string;
     subtitle?: string;
     durationMs?: number;
+    forceShow?: boolean;
     cta?: { label: string; action: 'start_break' | 'start_next_focus' | 'resume_focus' | 'open_focus' };
     secondaryCta?: { label: string; action: 'start_break' | 'start_next_focus' | 'resume_focus' | 'open_focus' };
   } | null;

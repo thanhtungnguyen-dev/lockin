@@ -28,6 +28,7 @@ export interface IslandReactionPayload {
   title: string;
   subtitle?: string;
   durationMs?: number;
+  forceShow?: boolean;
   cta?: IslandReactionCta;
   secondaryCta?: IslandReactionCta;
 }

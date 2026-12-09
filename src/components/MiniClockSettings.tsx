@@ -81,8 +81,8 @@ const REACTION_TEST_ITEMS: Array<{
   {
     kind: 'focus_complete',
     glyph: '👍',
-    labelVi: 'Like xong lượt',
-    labelEn: 'Thumbs-up',
+    labelVi: 'Like 3D + Pháo hoa',
+    labelEn: '3D Like + Confetti',
     titleVi: 'Đỉnh quá! +25 phút',
     titleEn: 'Nice work! +25m',
     subVi: 'Nghỉ ngơi chút nhé?',

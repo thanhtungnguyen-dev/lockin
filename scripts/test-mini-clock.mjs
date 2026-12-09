@@ -57,7 +57,7 @@ test('electron/main.cjs wires minimize -> showMiniClock, restore -> hideMiniCloc
   assert.ok(main.includes("ipcMain.handle('enter-mini-clock'"));
   assert.ok(main.includes("ipcMain.on('mini-clock-dismiss'"));
   assert.ok(main.includes('miniClockDismissed'));
-  assert.ok(main.includes('MINI_CLOCK_WIDTH = 600') && main.includes('MINI_CLOCK_HEIGHT = 216'));
+  assert.ok(main.includes('MINI_CLOCK_WIDTH = 600') && main.includes('MINI_CLOCK_HEIGHT = 260'));
   assert.ok(main.includes('bgTransparent: i.bgTransparent !== false'), 'expected bgTransparent sanitizer');
   assert.ok(main.includes("i.layout === 'music_stage' || i.layout === 'cinema_bar'") && main.includes("'alcove_split'"), 'expected MacBook v5 layout sanitizer');
   assert.ok(main.includes("ipcMain.handle('fetch-youtube-captions'"), 'expected YouTube captions IPC');
@@ -314,7 +314,7 @@ test('v1.2.9: Dynamic Island anchor presets, pin-to-center in cinema_bar, Alt gh
   const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
   assert.ok(!/\.island\[data-layout="cinema_bar"\]\s+#btn-snap\s*\{\s*display:\s*none/i.test(html), '#btn-snap must remain visible in cinema_bar');
   assert.ok(html.includes('.is-alt-ghost'), 'expected Alt-hold click-through ghost class');
-  assert.ok(html.includes('width: 600px;') && html.includes('height: 216px;'), 'expected fixed 600x216 stage for DPI-safe centering');
+  assert.ok(html.includes('width: 600px;') && html.includes('height: 260px;'), 'expected fixed 600x260 stage for DPI-safe centering & Showtime');
   assert.ok(html.includes('reaction-bar') && html.includes('diLikePop'), 'expected expressive reaction bar and Thumbs-Up Like animation');
 
   const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
@@ -362,6 +362,30 @@ test('v1.2.10: living Dynamic Island expressions, 8 reaction kinds, 3 styles, mi
 
   const settingsTsx = fs.readFileSync(path.join(root, 'src', 'components', 'MiniClockSettings.tsx'), 'utf8');
   assert.ok(settingsTsx.includes('REACTION_STYLES') && settingsTsx.includes('REACTION_TEST_ITEMS'));
+});
+
+test('v1.2.11: Full-Island Showtime Takeover, 3D Thumbs-Up arm, cute glancing face & fireworks confetti', () => {
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  for (const token of [
+    'showtime-stage',
+    'fx-canvas',
+    'buildShowtimeFaceSvg',
+    'buildShowtimeArmSvg',
+    'fireShowtimeConfetti',
+    'diShowtimeGlance',
+    'diArmRise3D',
+    'is-showtime',
+  ]) {
+    assert.ok(html.includes(token), `expected ${token} in mini-clock.html`);
+  }
+
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  for (const token of ['lastTriggeredReactionId', 'miniClockTempShowTimer', 'forceShow', 'break-offer']) {
+    assert.ok(mainCjs.includes(token), `expected ${token} in main.cjs`);
+  }
+
+  const appTsx = fs.readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
+  assert.ok(appTsx.includes('forceShow: true') && appTsx.includes('triggerIslandReaction,'));
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);
