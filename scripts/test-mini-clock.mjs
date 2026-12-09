@@ -373,7 +373,7 @@ test('v1.2.11: Full-Island Showtime Takeover, 3D Thumbs-Up arm, cute glancing fa
     'buildShowtimeArmSvg',
     'fireShowtimeConfetti',
     'diShowtimeGlance',
-    'diArmRise3D',
+    'diArmSproutOut',
     'is-showtime',
   ]) {
     assert.ok(html.includes(token), `expected ${token} in mini-clock.html`);
@@ -386,6 +386,63 @@ test('v1.2.11: Full-Island Showtime Takeover, 3D Thumbs-Up arm, cute glancing fa
 
   const appTsx = fs.readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
   assert.ok(appTsx.includes('forceShow: true') && appTsx.includes('triggerIslandReaction,'));
+});
+
+test('v1.2.12: protruding 3D arm outside #island, 3D flip awakening, focus_patrol & idle_curious', () => {
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  const outerIdx = html.indexOf('id="showtime-arm-outer"');
+  const islandIdx = html.indexOf('id="island"');
+  assert.ok(outerIdx > 0 && outerIdx < islandIdx, 'showtime-arm-outer must sit outside #island so 3D props are never clipped');
+  for (const token of [
+    'diFlip3DIn',
+    'diArmRetractIn',
+    'diEyelidAwake',
+    'diArmSproutOut',
+    'diHandWave',
+    'is-arm-left',
+    'focus_patrol',
+    'idle_curious',
+  ]) {
+    assert.ok(html.includes(token), `expected ${token} in mini-clock.html`);
+  }
+
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes("'focus_patrol'") && mainCjs.includes("'idle_curious'"));
+
+  const appTsx = fs.readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
+  assert.ok(appTsx.includes("'focus_patrol'") && appTsx.includes("'idle_curious'"));
+
+  const settingsTsx = fs.readFileSync(path.join(root, 'src', 'components', 'MiniClockSettings.tsx'), 'utf8');
+  assert.ok(settingsTsx.includes("'focus_patrol'") && settingsTsx.includes("'idle_curious'"));
+
+  const propsDir = path.join(root, 'electron', 'island-3d');
+  const expectedProps = [
+    'arm-thumbs-up.webp',
+    'arm-bonk-stop.webp',
+    'face-binoculars.webp',
+    'arm-wave-hello.webp',
+    'arm-trophy-cup.webp',
+    'arm-boba-tea.webp',
+    'arm-alarm-bell.webp',
+    'arm-pencil-rocket.webp',
+    'arm-energy-bolt.webp',
+  ];
+  for (const name of expectedProps) {
+    const p = path.join(propsDir, name);
+    assert.ok(fs.existsSync(p), `expected Blender 3D prop ${name} in electron/island-3d/`);
+    const size = fs.statSync(p).size;
+    assert.ok(size > 2048 && size < 122880, `prop ${name} size ${size} bytes out of range`);
+  }
+  for (const token of [
+    'island-3d/arm-thumbs-up.webp',
+    'island-3d/face-binoculars.webp',
+    'island-3d/arm-boba-tea.webp',
+    'diBinoZoom',
+    'diEyeZoomScan',
+    'showtime-face-overlay',
+  ]) {
+    assert.ok(html.includes(token), `expected ${token} in mini-clock.html`);
+  }
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

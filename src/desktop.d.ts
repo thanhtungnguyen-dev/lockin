@@ -76,6 +76,8 @@ export interface MiniClockPayload {
     kind:
       | 'focus_complete'
       | 'focus_start'
+      | 'focus_patrol'
+      | 'idle_curious'
       | 'halfway'
       | 'last_minute'
       | 'shield_blocked'

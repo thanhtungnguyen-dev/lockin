@@ -422,7 +422,11 @@ export function App() {
   const effects=state.settings.effects ?? DEFAULT_EFFECT_SETTINGS;
   // Exam mode stops the shared VFX loop entirely; auto-quality off locks full quality.
   useEffect(()=>{getVfxEngine().setPaused('exam',exam);},[exam]);
-  useEffect(()=>window.desktop?.onWindowVisibility?.((hidden)=>getVfxEngine().setPaused('minimized',hidden)),[]);
+  const [isMainWindowHidden, setIsMainWindowHidden] = useState(false);
+  useEffect(() => window.desktop?.onWindowVisibility?.((hidden) => {
+    setIsMainWindowHidden(Boolean(hidden));
+    getVfxEngine().setPaused('minimized', hidden);
+  }), []);
   useEffect(()=>{getVfxEngine().setQualityLocked(!effects.autoQuality);},[effects.autoQuality]);
   useEffect(()=>{dispatch({type:'COLLECTION_DAY',today:todayKey});},[todayKey]);
   useEffect(()=>{
@@ -991,6 +995,14 @@ export function App() {
   const handleFocusGuardAlert = useCallback(
     (alert: FocusGuardAlert) => {
       if (state.settings.strictFocusWarnings) {
+        triggerIslandReactionRef.current?.(
+          'shield_blocked',
+          language === 'en'
+            ? alert.reason === 'phone' ? 'Put your phone down!' : 'Eyes back on study!'
+            : alert.reason === 'phone' ? 'Cầm điện thoại kìa!' : 'Mất tập trung rồi nè!',
+          language === 'en' ? 'Camera Focus Guard caught you' : 'Camera AI vừa bắt quả tang nhé!',
+          { durationMs: 4200, forceShow: true, cta: { label: language === 'en' ? 'Focus' : 'Về Focus', action: 'open_focus' } }
+        );
         raiseFocusWarning(alert.reason, alert.alertCount, alert.distractedSec);
         return;
       }
@@ -1017,6 +1029,12 @@ export function App() {
           : alert.reason === 'away'
             ? curS.focus.guardDistractedAway
             : curS.focus.guardDistractedLooking;
+
+      triggerIslandReactionRef.current?.('shield_blocked', title, body, {
+        durationMs: 4200,
+        forceShow: true,
+        cta: { label: language === 'en' ? 'Focus' : 'Về Focus', action: 'open_focus' },
+      });
 
       showReward({
         kind: 'focus-nudge',
@@ -1074,6 +1092,12 @@ export function App() {
   const handleDrowsy = useCallback(
     (alert: DrowsinessAlert) => {
       if (state.settings.strictFocusWarnings) {
+        triggerIslandReactionRef.current?.(
+          'shield_blocked',
+          language === 'en' ? 'Feeling drowsy?' : 'Buồn ngủ rồi kìa!',
+          language === 'en' ? 'Take a breath and refocus' : 'Tỉnh táo lại hoặc nghỉ giải lao chút nhé!',
+          { durationMs: 4200, forceShow: true, cta: { label: language === 'en' ? 'Focus' : 'Về Focus', action: 'open_focus' } }
+        );
         raiseFocusWarning('drowsy', alert.alertCount, alert.drowsySec);
         return;
       }
@@ -1381,6 +1405,8 @@ export function App() {
     },
     [exam, miniPrefs.reactionsEnabled, miniPrefs.reactionStyle]
   );
+  const triggerIslandReactionRef = useRef(triggerIslandReaction);
+  triggerIslandReactionRef.current = triggerIslandReaction;
 
   useEffect(() => {
     window.desktop?.setWindowGuard?.(windowGuardShouldRun);
@@ -2623,14 +2649,148 @@ export function App() {
     }
   }, [activeSession, now, language, triggerIslandReaction]);
 
+  // Funny Focus Patrol mode: periodic detective check-in during active Focus
+  useEffect(() => {
+    if (
+      !activeSession ||
+      activeSession.phase !== 'focus' ||
+      activeSession.status !== 'active' ||
+      exam ||
+      windowDistractionAlert ||
+      miniPrefs.reactionsEnabled === false ||
+      miniPrefs.reactionStyle !== 'lively'
+    ) {
+      return;
+    }
+    let timerId: number | null = null;
+    const patrolLinesVi = [
+      ['Đang quan sát bạn học đó nha...', 'Mochi đang cầm ống nhòm trực gác nè!'],
+      ['Ai mở TikTok là bị tóm ngay!', 'Tập trung rất tốt — cứ giữ nhịp nhé'],
+      ['Mochi vẫn đang canh chừng...', 'Không trượt phát nào đâu đó!'],
+      ['Phong độ đang cháy quá!', 'Học tiếp một mạch tới đích nào'],
+    ];
+    const patrolLinesEn = [
+      ['Watching you study closely...', 'Mochi is on patrol with binoculars!'],
+      ['No sneaky TikTok on my watch!', 'Great focus — keep the momentum going'],
+      ['Patrol check-in!', 'Stay locked in, you got this!'],
+    ];
+    const scheduleNext = () => {
+      const delayMs = 420_000 + Math.floor(Math.random() * 180_000);
+      timerId = window.setTimeout(() => {
+        const sess = activeSessionRef.current;
+        if (sess && sess.phase === 'focus' && sess.status === 'active') {
+          const remSec = Math.floor(focusRemainingMs(sess, nowRef.current) / 1000);
+          if (remSec > 90) {
+            const pool = language === 'en' ? patrolLinesEn : patrolLinesVi;
+            const [t, sub] = pool[Math.floor(Math.random() * pool.length)];
+            triggerIslandReaction('focus_patrol', t, sub, { durationMs: 4400 });
+          }
+        }
+        scheduleNext();
+      }, delayMs);
+    };
+    scheduleNext();
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [
+    activeSession?.id,
+    activeSession?.phase,
+    activeSession?.status,
+    exam,
+    windowDistractionAlert,
+    miniPrefs.reactionsEnabled,
+    miniPrefs.reactionStyle,
+    language,
+    triggerIslandReaction,
+  ]);
+
+  // Curious Idle Pop-up ("Đang làm gì vậy ta?"): when resting with no Focus & no music
+  useEffect(() => {
+    if (
+      activeSession ||
+      islandMusic.active ||
+      !isDesktop ||
+      !isMainWindowHidden ||
+      exam ||
+      miniPrefs.reactionsEnabled === false ||
+      miniPrefs.reactionStyle !== 'lively'
+    ) {
+      return;
+    }
+    let timerId: number | null = null;
+    const idleVi = [
+      ['Đang làm gì vậy ta? 👀', 'Rảnh tay làm nhẹ 1 hiệp 25p nhé!'],
+      ['Ê, đang nghỉ hay sắp học đó?', 'Mochi đang chờ vào guồng cùng bạn nè'],
+      ['Chào chủ nhân! 👋', 'Bấm một phát là vô bàn học ngay'],
+    ];
+    const idleEn = [
+      ['Whatcha up to? 👀', 'Want to kick off a quick 25m focus?'],
+      ['Taking a breather?', 'Mochi is ready whenever you are!'],
+      ['Hey there! 👋', 'One click to lock right in'],
+    ];
+    const scheduleIdle = () => {
+      const delayMs = 300_000 + Math.floor(Math.random() * 180_000);
+      timerId = window.setTimeout(() => {
+        const pool = language === 'en' ? idleEn : idleVi;
+        const [t, sub] = pool[Math.floor(Math.random() * pool.length)];
+        triggerIslandReaction('idle_curious', t, sub, {
+          durationMs: 5200,
+          cta: {
+            label: language === 'en' ? 'Start Focus' : 'Bắt đầu Focus',
+            action: 'start_next_focus',
+          },
+        });
+        scheduleIdle();
+      }, delayMs);
+    };
+    scheduleIdle();
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [
+    Boolean(activeSession),
+    islandMusic.active,
+    isDesktop,
+    isMainWindowHidden,
+    exam,
+    miniPrefs.reactionsEnabled,
+    miniPrefs.reactionStyle,
+    language,
+    triggerIslandReaction,
+  ]);
+
   const handlePreviewIslandReaction = useCallback(
     (kind: IslandReactionKind = 'focus_complete') => {
       if (kind === 'shield_blocked') {
         triggerIslandReaction(
           'shield_blocked',
-          language === 'en' ? 'Blocked TikTok!' : 'Đã chặn TikTok!',
+          language === 'en' ? 'Blocked TikTok!' : 'Ê! Đang lướt TikTok kìa...',
           language === 'en' ? 'Shield minimized window · Streak protected' : 'Lá chắn đã thu nhỏ cửa sổ · Giữ chuỗi an toàn',
-          { durationMs: 4200, forcePreview: true, forceShow: true }
+          { durationMs: 4600, forcePreview: true, forceShow: true, cta: { label: language === 'en' ? 'Focus' : 'Về Focus', action: 'open_focus' } }
+        );
+        return;
+      }
+      if (kind === 'focus_patrol') {
+        triggerIslandReaction(
+          'focus_patrol',
+          language === 'en' ? 'Watching you study...' : 'Đang quan sát bạn học đó nha...',
+          language === 'en' ? 'Mochi is on patrol with binoculars!' : 'Tập trung rất tốt · Cứ giữ nhịp nhé!',
+          { durationMs: 4800, forcePreview: true, forceShow: true }
+        );
+        return;
+      }
+      if (kind === 'idle_curious') {
+        triggerIslandReaction(
+          'idle_curious',
+          language === 'en' ? 'Whatcha up to? 👀' : 'Đang làm gì vậy ta? 👀',
+          language === 'en' ? 'Kick off a quick 25m focus?' : 'Rảnh tay làm nhẹ 1 hiệp 25p nhé!',
+          {
+            durationMs: 5200,
+            forcePreview: true,
+            forceShow: true,
+            cta: { label: language === 'en' ? 'Start Focus' : 'Bắt đầu Focus', action: 'start_next_focus' },
+          }
         );
         return;
       }

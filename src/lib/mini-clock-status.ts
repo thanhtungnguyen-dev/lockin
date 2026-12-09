@@ -10,6 +10,8 @@ export type IslandAnchorId = 'top_center' | 'below_tabs' | 'bottom_center' | 'bo
 export type IslandReactionKind =
   | 'focus_complete'
   | 'focus_start'
+  | 'focus_patrol'
+  | 'idle_curious'
   | 'halfway'
   | 'last_minute'
   | 'shield_blocked'

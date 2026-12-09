@@ -385,6 +385,8 @@ function sanitizeMiniClockIsland(raw) {
 const VALID_REACTION_KINDS = new Set([
   'focus_complete',
   'focus_start',
+  'focus_patrol',
+  'idle_curious',
   'halfway',
   'last_minute',
   'shield_blocked',
