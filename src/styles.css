@@ -7930,6 +7930,168 @@ html.is-focus-immersive .camera-preview.is-room {
   border-radius: 6px;
 }
 
+.ambient-layer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ambient-layer-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ambient-symbol-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  flex-shrink: 0;
+  background-color: oklch(95% 0.012 250 / 0.72);
+  border: 1px solid oklch(88% 0.016 250 / 0.7);
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ambient-studio.is-compact .ambient-symbol-stage,
+.ambient-live-banner .ambient-symbol-stage {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+}
+
+.ambient-symbol-stage.is-active {
+  background-color: oklch(93% 0.036 38 / 0.7);
+  border-color: oklch(72% 0.12 38 / 0.55);
+}
+
+.ambient-symbol-stage.is-playing {
+  box-shadow: 0 4px 14px oklch(65% 0.14 38 / 0.22);
+}
+
+.ambient-layer-card:hover .ambient-symbol-stage {
+  transform: translateY(-1px) scale(1.04);
+}
+
+.ambient-symbol-img {
+  display: block;
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.18));
+}
+
+.ambient-studio.is-compact .ambient-symbol-img,
+.ambient-live-banner .ambient-symbol-img {
+  width: 32px;
+  height: 32px;
+}
+
+.ambient-live-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid oklch(80% 0.09 38 / 0.55);
+  background: linear-gradient(135deg, oklch(96.5% 0.025 36) 0%, oklch(97.5% 0.014 235) 100%);
+}
+
+.ambient-live-icons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ambient-live-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+
+.ambient-live-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ambient-live-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes ambientEqPulse {
+  0%, 100% { transform: scaleY(0.32); opacity: 0.65; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+.ambient-eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.ambient-eq-bars span {
+  width: 3px;
+  height: 16px;
+  border-radius: 999px;
+  background-color: var(--accent-coral);
+  transform-origin: bottom;
+  animation: ambientEqPulse 1.1s ease-in-out infinite;
+}
+
+.ambient-eq-bars span:nth-child(2) { animation-delay: 140ms; }
+.ambient-eq-bars span:nth-child(3) { animation-delay: 280ms; }
+.ambient-eq-bars span:nth-child(4) { animation-delay: 420ms; }
+.ambient-eq-bars span:nth-child(5) { animation-delay: 190ms; }
+.ambient-eq-bars span:nth-child(6) { animation-delay: 340ms; }
+
+:root[data-theme='dark'] .ambient-symbol-stage {
+  background-color: oklch(26% 0.018 255 / 0.85);
+  border-color: oklch(34% 0.02 255 / 0.7);
+}
+
+:root[data-theme='dark'] .ambient-symbol-stage.is-active {
+  background-color: oklch(31% 0.048 38 / 0.85);
+  border-color: oklch(56% 0.11 38 / 0.65);
+}
+
+:root[data-theme='dark'] .ambient-live-banner {
+  background: linear-gradient(135deg, oklch(26% 0.036 38 / 0.9) 0%, oklch(24% 0.026 245 / 0.9) 100%);
+  border-color: oklch(46% 0.09 38 / 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-eq-bars span {
+    animation: none !important;
+    transform: scaleY(0.65);
+  }
+}
+
 .ambient-layer-title {
   font-size: 12.5px;
   font-weight: 600;

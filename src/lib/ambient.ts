@@ -1,14 +1,14 @@
 /**
- * Offline Multi-Layer Procedural Web Audio Soundscape Engine (Ambient Studio).
+ * Offline Multi-Layer Procedural Web Audio Soundscape Engine v2 (Ambient Studio).
  *
  * - 12 distinct procedural offline sound layers grouped into 4 categories:
  *   rain, nature, cozy, focus — zero external audio files or network access.
- * - Routed through a shared DynamicsCompressorNode (anti-clipping limiter) ->
- *   duckGain (voice speaking ducking) -> masterGain -> ctx.destination.
- * - Smooth `setTargetAtTime` gain ramps with zero-click crossfaded loop seams.
- * - 100% backward-compatible with legacy single-track exports
- *   (`AmbientTrackId`, `AMBIENT_TRACKS`, `startAmbient`, `stopAmbient`,
- *    `setAmbientVolume`, `getAmbientState`).
+ * - Uses Paul Kellet 7-pole Pink Noise, leak-integrated Brown Noise,
+ *   Voss-McCartney 1/f organic modulation, synthetic warm room ConvolverNode,
+ *   anti-fatigue warmth high-shelf (-2.5 dB @ 5.2 kHz), and Poisson-scheduled
+ *   live micro-events (Minnaert raindrops, wood crackles, distant thunder,
+ *   songbird chirps, cafe clinks, page turns).
+ * - Routed through DynamicsCompressorNode -> warmShelf -> duckGain -> masterGain.
  */
 import type { AmbientLayerId, AmbientPresetId, AmbientSettings } from '../types';
 import { onVoiceSpeakingChange } from './voice';
@@ -106,17 +106,53 @@ export const AMBIENT_PRESETS: Record<AmbientPresetId, AmbientPresetMeta> = {
 };
 
 const VALID_LAYER_IDS = new Set<AmbientLayerId>(AMBIENT_LAYERS.map((l) => l.id));
-const LOOP_SECONDS = 4;
+const LOOP_SECONDS = 10;
+
+/**
+ * Voss-McCartney 1/f flicker noise generator for organic weather, wind,
+ * flame, and wave intensity shifts in [-1, 1] without robotic LFO repetition.
+ */
+export class VossMcCartneyModulator {
+  private readonly rows: number[];
+  private readonly range: number;
+  private readonly maxCounter: number;
+  private counter = 0;
+
+  constructor(rowCount = 5) {
+    const count = Math.max(2, Math.min(8, Math.floor(rowCount)));
+    this.rows = new Array(count).fill(0).map(() => (Math.random() * 2 - 1) / count);
+    this.range = 1 / count;
+    this.maxCounter = (1 << count) - 1;
+  }
+
+  next(): number {
+    const prev = this.counter;
+    this.counter = (this.counter + 1) % this.maxCounter;
+    const diff = prev ^ this.counter;
+    let sum = 0;
+    for (let i = 0; i < this.rows.length; i++) {
+      if ((diff & (1 << i)) !== 0) {
+        this.rows[i] = (Math.random() * 2 - 1) * this.range;
+      }
+      sum += this.rows[i];
+    }
+    return Math.max(-1, Math.min(1, sum));
+  }
+}
 
 interface ActiveLayerNodes {
   source: AudioBufferSourceNode;
   gain: GainNode;
   extras: AudioNode[];
   oscillators: OscillatorNode[];
+  cleanups: Array<() => void>;
 }
 
 let ctx: AudioContext | null = null;
 let limiter: DynamicsCompressorNode | null = null;
+let warmShelf: BiquadFilterNode | null = null;
+let reverbNode: ConvolverNode | null = null;
+let reverbGain: GainNode | null = null;
 let duckGain: GainNode | null = null;
 let masterGain: GainNode | null = null;
 let unsubVoice: (() => void) | null = null;
@@ -124,6 +160,7 @@ let isMutedByDuck = false;
 
 const activeLayers = new Map<AmbientLayerId, ActiveLayerNodes>();
 const bufferCache = new Map<AmbientLayerId, AudioBuffer>();
+let shortBurstBuffer: AudioBuffer | null = null;
 
 // Logical mixer state (mirrors AudioGraph and remains inspectable in Node tests)
 let mixerPlaying = false;
@@ -157,6 +194,45 @@ function sanitizeLayers(
   return out;
 }
 
+/** Build a velvet warm stereo synthetic room impulse response (1.85s, lowpassed). */
+function buildRoomImpulse(audio: AudioContext): AudioBuffer {
+  const sampleRate = audio.sampleRate;
+  const length = Math.max(1, Math.floor(sampleRate * 1.85));
+  const ir = audio.createBuffer(2, length, sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = ir.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < length; i++) {
+      const env = Math.pow(1 - i / length, 2.8);
+      const raw = (Math.random() * 2 - 1) * env;
+      lp = lp * 0.72 + raw * 0.28;
+      data[i] = lp * 0.65;
+    }
+  }
+  return ir;
+}
+
+function getShortBurstBuffer(audio: AudioContext): AudioBuffer {
+  if (shortBurstBuffer && shortBurstBuffer.sampleRate === audio.sampleRate) {
+    return shortBurstBuffer;
+  }
+  const len = Math.max(1, Math.floor(audio.sampleRate * 0.85));
+  const buf = audio.createBuffer(1, len, audio.sampleRate);
+  const data = buf.getChannelData(0);
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + w * 0.099;
+    b1 = 0.96 * b1 + w * 0.296;
+    b2 = 0.57 * b2 + w * 0.95;
+    data[i] = (b0 + b1 + b2 + w * 0.18) * 0.16;
+  }
+  shortBurstBuffer = buf;
+  return buf;
+}
+
 function ensureContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const AudioCtx =
@@ -174,13 +250,26 @@ function ensureContext(): AudioContext | null {
     limiter.attack.setValueAtTime(0.005, ctx.currentTime);
     limiter.release.setValueAtTime(0.18, ctx.currentTime);
 
+    warmShelf = ctx.createBiquadFilter();
+    warmShelf.type = 'highshelf';
+    warmShelf.frequency.setValueAtTime(5200, ctx.currentTime);
+    warmShelf.gain.setValueAtTime(-2.5, ctx.currentTime);
+
+    reverbNode = ctx.createConvolver();
+    reverbNode.buffer = buildRoomImpulse(ctx);
+    reverbGain = ctx.createGain();
+    reverbGain.gain.setValueAtTime(0.28, ctx.currentTime);
+
     duckGain = ctx.createGain();
     duckGain.gain.setValueAtTime(isMutedByDuck ? 0.25 : 1, ctx.currentTime);
 
     masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0, ctx.currentTime);
 
-    limiter.connect(duckGain);
+    limiter.connect(warmShelf);
+    warmShelf.connect(duckGain);
+    reverbNode.connect(reverbGain);
+    reverbGain.connect(duckGain);
     duckGain.connect(masterGain);
     masterGain.connect(ctx.destination);
   }
@@ -190,9 +279,11 @@ function ensureContext(): AudioContext | null {
   }
 
   if (!unsubVoice) {
-    let voice=false, fanfare=false, timer=0;
-    const updateDuck=()=>{
-      const speaking=voice || fanfare;
+    let voice = false;
+    let fanfare = false;
+    let timer = 0;
+    const updateDuck = () => {
+      const speaking = voice || fanfare;
       isMutedByDuck = speaking;
       if (ctx && duckGain) {
         const t = ctx.currentTime;
@@ -200,18 +291,31 @@ function ensureContext(): AudioContext | null {
         duckGain.gain.setTargetAtTime(speaking ? 0.25 : 1, t, 0.14);
       }
     };
-    const onFanfare=()=>{
-      fanfare=true;updateDuck();window.clearTimeout(timer);
-      timer=window.setTimeout(()=>{fanfare=false;updateDuck();},1500);
+    const onFanfare = () => {
+      fanfare = true;
+      updateDuck();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        fanfare = false;
+        updateDuck();
+      }, 1500);
     };
-    window.addEventListener('lockin-fanfare',onFanfare);
-    const unsubscribe=onVoiceSpeakingChange(s=>{voice=s;updateDuck();});
-    unsubVoice=()=>{unsubscribe();window.removeEventListener('lockin-fanfare',onFanfare);window.clearTimeout(timer);};
+    window.addEventListener('lockin-fanfare', onFanfare);
+    const unsubscribe = onVoiceSpeakingChange((s) => {
+      voice = s;
+      updateDuck();
+    });
+    unsubVoice = () => {
+      unsubscribe();
+      window.removeEventListener('lockin-fanfare', onFanfare);
+      window.clearTimeout(timer);
+    };
   }
 
   return ctx;
 }
 
+/** Populate one channel with decorrelated 7-pole Paul Kellet Pink + Brown samples & 2048 cosine seam. */
 function buildLayerBuffer(audio: AudioContext, layer: AmbientLayerId): AudioBuffer {
   const cached = bufferCache.get(layer);
   if (cached && cached.sampleRate === audio.sampleRate) {
@@ -219,7 +323,7 @@ function buildLayerBuffer(audio: AudioContext, layer: AmbientLayerId): AudioBuff
   }
 
   const sampleRate = audio.sampleRate;
-  const seconds = layer === 'thunder' || layer === 'ocean' ? 6 : LOOP_SECONDS;
+  const seconds = layer === 'thunder' || layer === 'ocean' ? 14 : LOOP_SECONDS;
   const length = Math.max(sampleRate * seconds, 44100);
   const buffer = audio.createBuffer(2, length, sampleRate);
 
@@ -230,107 +334,82 @@ function buildLayerBuffer(audio: AudioContext, layer: AmbientLayerId): AudioBuff
     let b1 = 0;
     let b2 = 0;
     let b3 = 0;
-    let crackleEnv = 0;
-    let dropEnv = 0;
+    let b4 = 0;
+    let b5 = 0;
+    let b6 = 0;
 
     for (let i = 0; i < length; i++) {
       const white = Math.random() * 2 - 1;
       const phase = (i / length) * Math.PI * 2;
 
+      // Full 7-pole Paul Kellet pink noise
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.969 * b2 + white * 0.153852;
+      b3 = 0.8665 * b3 + white * 0.3104856;
+      b4 = 0.55 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.016898;
+      const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+      b6 = white * 0.115926;
+
+      lastBrown = (lastBrown + 0.02 * white) / 1.02;
+      const brown = lastBrown * 3.15;
+
       switch (layer) {
-        case 'brown': {
-          lastBrown = (lastBrown + 0.02 * white) / 1.02;
-          out[i] = lastBrown * 3.1;
+        case 'brown':
+          out[i] = brown;
           break;
-        }
-        case 'pink': {
-          b0 = 0.99886 * b0 + white * 0.0555179;
-          b1 = 0.99332 * b1 + white * 0.0750759;
-          b2 = 0.969 * b2 + white * 0.153852;
-          b3 = 0.8665 * b3 + white * 0.3104856;
-          out[i] = (b0 + b1 + b2 + b3 + white * 0.08) * 0.14;
+        case 'pink':
+          out[i] = pink * 1.15;
           break;
-        }
-        case 'rain': {
-          b0 = 0.99765 * b0 + white * 0.099046;
-          b1 = 0.963 * b1 + white * 0.2965164;
-          b2 = 0.57 * b2 + white * 1.0526913;
-          out[i] = (b0 + b1 + b2 + white * 0.1848) * 0.16;
+        case 'rain':
+          out[i] = pink * 0.95 + brown * 0.18;
           break;
-        }
-        case 'heavy_rain': {
-          b0 = 0.996 * b0 + white * 0.12;
-          b1 = 0.94 * b1 + white * 0.36;
-          if (Math.random() < 0.0025) {
-            dropEnv = (Math.random() * 0.3 + 0.1) * (Math.random() < 0.5 ? -1 : 1);
-          }
-          dropEnv *= 0.84;
-          out[i] = (b0 + b1 + white * 0.28) * 0.2 + dropEnv * 0.4;
+        case 'heavy_rain':
+          out[i] = pink * 1.05 + brown * 0.42;
           break;
-        }
         case 'thunder': {
-          lastBrown = (lastBrown + 0.012 * white) / 1.012;
-          const swell = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(phase + ch * 0.4), 3);
-          out[i] = lastBrown * 4.2 * swell;
+          const swell = 0.42 + 0.58 * Math.pow(0.5 + 0.5 * Math.sin(phase + ch * 0.35), 2.4);
+          out[i] = brown * 1.25 * swell;
           break;
         }
         case 'forest': {
-          b0 = 0.995 * b0 + white * 0.07;
-          b1 = 0.92 * b1 + white * 0.15;
-          const breeze = 0.65 + 0.35 * Math.sin(phase * 2 + ch * 0.7);
-          out[i] = (b0 + b1) * 0.24 * breeze;
+          const breeze = 0.72 + 0.28 * Math.sin(phase * 2 + ch * 0.8);
+          out[i] = pink * 0.88 * breeze;
           break;
         }
         case 'wind': {
-          b0 = 0.992 * b0 + white * 0.09;
-          const gust = 0.5 + 0.5 * Math.sin(phase + ch * 0.9);
-          out[i] = b0 * 0.45 * (0.4 + 0.6 * gust);
+          const gust = 0.48 + 0.52 * Math.sin(phase + ch * 0.95);
+          out[i] = (pink * 0.65 + brown * 0.35) * (0.45 + 0.55 * gust);
           break;
         }
         case 'ocean': {
-          lastBrown = (lastBrown + 0.022 * white) / 1.022;
-          b0 = 0.985 * b0 + white * 0.11;
-          const wave = 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(phase - 0.5 + ch * 0.2), 2);
-          out[i] = (lastBrown * 2.4 + b0 * 0.35) * wave;
+          const wave = 0.26 + 0.74 * Math.pow(0.5 + 0.5 * Math.sin(phase - 0.4 + ch * 0.22), 2.2);
+          out[i] = (brown * 0.82 + pink * 0.52) * wave;
           break;
         }
-        case 'hearth': {
-          lastBrown = (lastBrown + 0.018 * white) / 1.018;
-          if (Math.random() < 0.00055) {
-            crackleEnv = (Math.random() * 0.24 + 0.08) * (Math.random() < 0.5 ? -1 : 1);
-          }
-          crackleEnv *= 0.88;
-          out[i] = lastBrown * 2.8 + crackleEnv;
+        case 'hearth':
+          out[i] = brown * 0.85 + pink * 0.22;
           break;
-        }
-        case 'cafe': {
-          lastBrown = (lastBrown + 0.025 * white) / 1.025;
-          b0 = 0.99 * b0 + white * 0.08;
-          out[i] = lastBrown * 2.1 + b0 * 0.35;
+        case 'cafe':
+          out[i] = brown * 0.55 + pink * 0.48;
           break;
-        }
-        case 'library': {
-          lastBrown = (lastBrown + 0.016 * white) / 1.016;
-          if (Math.random() < 0.00018) {
-            crackleEnv = (Math.random() * 0.09 + 0.03) * (Math.random() < 0.5 ? -1 : 1);
-          }
-          crackleEnv *= 0.92;
-          out[i] = lastBrown * 1.6 + crackleEnv;
+        case 'library':
+          out[i] = brown * 0.62 + pink * 0.25;
           break;
-        }
         case 'fan': {
-          lastBrown = (lastBrown + 0.03 * white) / 1.03;
-          const hum = Math.sin((i / sampleRate) * Math.PI * 2 * 60) * 0.035;
-          out[i] = lastBrown * 2.2 + hum;
+          // Pure silky air rush without 60Hz tonal buzz
+          const blade = 1 + 0.06 * Math.sin((i / sampleRate) * Math.PI * 2 * 11.5);
+          out[i] = (brown * 0.75 + pink * 0.22) * blade;
           break;
         }
       }
     }
 
-    // Crossfade start & end 256 samples for a seamless zero-click loop seam
-    const fadeSamples = Math.min(256, Math.floor(length / 8));
+    // Raised-cosine 2048-sample overlap crossfade for zero-click seamless looping
+    const fadeSamples = Math.min(2048, Math.floor(length / 8));
     for (let i = 0; i < fadeSamples; i++) {
-      const a = i / fadeSamples;
+      const a = 0.5 * (1 - Math.cos((Math.PI * i) / fadeSamples));
       const tailIdx = length - fadeSamples + i;
       const mixed = out[i] * a + out[tailIdx] * (1 - a);
       out[i] = mixed;
@@ -340,6 +419,241 @@ function buildLayerBuffer(audio: AudioContext, layer: AmbientLayerId): AudioBuff
 
   bufferCache.set(layer, buffer);
   return buffer;
+}
+
+/** Schedule randomized live acoustic micro-events and return a cleanup callback. */
+function scheduleMicroEvents(
+  minDelayMs: number,
+  maxDelayMs: number,
+  callback: () => void
+): () => void {
+  let stopped = false;
+  let timer = 0;
+  const tick = () => {
+    if (stopped) return;
+    const delay = minDelayMs + Math.random() * Math.max(0, maxDelayMs - minDelayMs);
+    timer = window.setTimeout(() => {
+      if (stopped) return;
+      callback();
+      tick();
+    }, delay);
+  };
+  tick();
+  return () => {
+    stopped = true;
+    window.clearTimeout(timer);
+  };
+}
+
+/** Synthesize a single organic Minnaert raindrop bubble ping into the room graph. */
+function triggerMinnaertRaindrop(audio: AudioContext, dest: AudioNode, intensity = 1): void {
+  const now = audio.currentTime;
+  const osc = audio.createOscillator();
+  const g = audio.createGain();
+  const pan = audio.createStereoPanner();
+
+  const baseFreq = 520 + Math.random() * 1230;
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(baseFreq, now);
+  osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.86, now + 0.055);
+
+  const peak = (0.018 + Math.random() * 0.028) * intensity;
+  g.gain.setValueAtTime(0, now);
+  g.gain.linearRampToValueAtTime(peak, now + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0005, now + 0.065);
+
+  pan.pan.setValueAtTime(Math.random() * 1.1 - 0.55, now);
+
+  osc.connect(g);
+  g.connect(pan);
+  pan.connect(dest);
+  if (reverbNode) pan.connect(reverbNode);
+
+  osc.start(now);
+  osc.stop(now + 0.075);
+}
+
+/** Synthesize one fireplace wood sap pop / ember crackle. */
+function triggerHearthCrackle(audio: AudioContext, dest: AudioNode): void {
+  const now = audio.currentTime;
+  const len = Math.max(64, Math.floor(audio.sampleRate * (0.01 + Math.random() * 0.012)));
+  const buf = audio.createBuffer(1, len, audio.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.6);
+  }
+  const src = audio.createBufferSource();
+  src.buffer = buf;
+
+  const hp = audio.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.setValueAtTime(1800 + Math.random() * 3000, now);
+
+  const pan = audio.createStereoPanner();
+  pan.pan.setValueAtTime(Math.random() * 0.9 - 0.45, now);
+
+  const g = audio.createGain();
+  g.gain.setValueAtTime(0.04 + Math.random() * 0.14, now);
+
+  src.connect(hp);
+  hp.connect(pan);
+  pan.connect(g);
+  g.connect(dest);
+  if (reverbNode) g.connect(reverbNode);
+
+  src.start(now);
+}
+
+/** Synthesize a distant rolling thunderclap sweeping downward in frequency. */
+function triggerDistantThunder(audio: AudioContext, dest: AudioNode): void {
+  const now = audio.currentTime;
+  const dur = 3.6 + Math.random() * 1.6;
+  const src = audio.createBufferSource();
+  src.buffer = buildLayerBuffer(audio, 'thunder');
+  src.loop = true;
+
+  const lp = audio.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(175, now);
+  lp.frequency.exponentialRampToValueAtTime(45, now + dur);
+
+  const pan = audio.createStereoPanner();
+  pan.pan.setValueAtTime(Math.random() * 0.7 - 0.35, now);
+
+  const g = audio.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.32 + Math.random() * 0.22, now + 0.55);
+  g.gain.linearRampToValueAtTime(0.18, now + dur * 0.55);
+  g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+  src.connect(lp);
+  lp.connect(pan);
+  pan.connect(g);
+  g.connect(dest);
+  if (reverbNode) g.connect(reverbNode);
+
+  src.start(now);
+  src.stop(now + dur + 0.1);
+}
+
+/** Synthesize an ultra-soft distant two-note songbird chirp in the forest canopy. */
+function triggerForestBird(audio: AudioContext, dest: AudioNode): void {
+  const now = audio.currentTime;
+  const pan = audio.createStereoPanner();
+  pan.pan.setValueAtTime(Math.random() * 1.1 - 0.55, now);
+  pan.connect(dest);
+  if (reverbNode) pan.connect(reverbNode);
+
+  const base = 2200 + Math.random() * 1200;
+  for (let n = 0; n < 2; n++) {
+    const start = now + n * 0.13;
+    const osc = audio.createOscillator();
+    const g = audio.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(base * (n === 0 ? 1 : 1.14), start);
+    osc.frequency.exponentialRampToValueAtTime(base * (n === 0 ? 1.22 : 0.94), start + 0.09);
+
+    g.gain.setValueAtTime(0, start);
+    g.gain.linearRampToValueAtTime(0.025 + Math.random() * 0.018, start + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0005, start + 0.1);
+
+    osc.connect(g);
+    g.connect(pan);
+    osc.start(start);
+    osc.stop(start + 0.12);
+  }
+}
+
+/** Synthesize a soft cafe ceramic cup clink OR gentle espresso steam whoosh. */
+function triggerCafeAccent(audio: AudioContext, dest: AudioNode): void {
+  const now = audio.currentTime;
+  const pan = audio.createStereoPanner();
+  pan.pan.setValueAtTime(Math.random() * 0.8 - 0.4, now);
+  pan.connect(dest);
+  if (reverbNode) pan.connect(reverbNode);
+
+  if (Math.random() < 0.55) {
+    // Ceramic spoon/saucer clink
+    const osc = audio.createOscillator();
+    const g = audio.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(2100 + Math.random() * 900, now);
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(0.025, now + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0004, now + 0.12);
+    osc.connect(g);
+    g.connect(pan);
+    osc.start(now);
+    osc.stop(now + 0.14);
+  } else {
+    // Gentle filtered steam hiss
+    const src = audio.createBufferSource();
+    src.buffer = getShortBurstBuffer(audio);
+    const bp = audio.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2400, now);
+    bp.Q.setValueAtTime(1.2, now);
+    const g = audio.createGain();
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(0.055, now + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.72);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(pan);
+    src.start(now);
+    src.stop(now + 0.75);
+  }
+}
+
+/** Synthesize a soft paper page turn rustle for Quiet Library. */
+function triggerLibraryPageTurn(audio: AudioContext, dest: AudioNode): void {
+  const now = audio.currentTime;
+  const src = audio.createBufferSource();
+  src.buffer = getShortBurstBuffer(audio);
+
+  const bp = audio.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1400 + Math.random() * 1100, now);
+  bp.Q.setValueAtTime(1.3, now);
+
+  const pan = audio.createStereoPanner();
+  pan.pan.setValueAtTime(Math.random() * 0.8 - 0.4, now);
+
+  const g = audio.createGain();
+  g.gain.setValueAtTime(0, now);
+  g.gain.linearRampToValueAtTime(0.045, now + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0005, now + 0.22);
+
+  src.connect(bp);
+  bp.connect(pan);
+  pan.connect(g);
+  g.connect(dest);
+  if (reverbNode) g.connect(reverbNode);
+
+  src.start(now);
+  src.stop(now + 0.24);
+}
+
+/** Attach Voss-McCartney organic modulation to filter frequency + stereo pan. */
+function attachVossModulation(
+  audio: AudioContext,
+  filter: BiquadFilterNode,
+  baseFreq: number,
+  freqSpan: number,
+  panNode?: StereoPannerNode,
+  panSpan = 0.22,
+  intervalMs = 260
+): () => void {
+  const voss = new VossMcCartneyModulator(5);
+  const timer = window.setInterval(() => {
+    const v = voss.next();
+    const t = audio.currentTime;
+    filter.frequency.setTargetAtTime(Math.max(40, baseFreq + v * freqSpan), t, 0.45);
+    if (panNode) {
+      panNode.pan.setTargetAtTime(Math.max(-0.45, Math.min(0.45, v * panSpan)), t, 0.7);
+    }
+  }, intervalMs);
+  return () => window.clearInterval(timer);
 }
 
 function createLayerGraph(
@@ -354,184 +668,213 @@ function createLayerGraph(
 
   const gain = audio.createGain();
   gain.gain.setValueAtTime(0, audio.currentTime);
-  gain.gain.setTargetAtTime(clamp01(initialGain) * 0.55, audio.currentTime, 0.12);
+  gain.gain.setTargetAtTime(clamp01(initialGain) * 0.55, audio.currentTime, 0.14);
   gain.connect(destination);
 
   const extras: AudioNode[] = [];
   const oscillators: OscillatorNode[] = [];
+  const cleanups: Array<() => void> = [];
+
+  const pan = audio.createStereoPanner();
+  pan.connect(gain);
+  extras.push(pan);
 
   switch (layer) {
     case 'brown': {
+      const lowWarm = audio.createBiquadFilter();
+      lowWarm.type = 'lowshelf';
+      lowWarm.frequency.setValueAtTime(85, audio.currentTime);
+      lowWarm.gain.setValueAtTime(2.2, audio.currentTime);
+
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(260, audio.currentTime);
-      lp.Q.setValueAtTime(0.6, audio.currentTime);
-      source.connect(lp);
-      lp.connect(gain);
-      extras.push(lp);
+      lp.frequency.setValueAtTime(290, audio.currentTime);
+      lp.Q.setValueAtTime(0.55, audio.currentTime);
+
+      source.connect(lowWarm);
+      lowWarm.connect(lp);
+      lp.connect(pan);
+      extras.push(lowWarm, lp);
+      cleanups.push(attachVossModulation(audio, lp, 290, 45, pan, 0.12, 420));
       break;
     }
     case 'pink': {
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1600, audio.currentTime);
+      lp.frequency.setValueAtTime(2100, audio.currentTime);
       lp.Q.setValueAtTime(0.5, audio.currentTime);
       source.connect(lp);
-      lp.connect(gain);
+      lp.connect(pan);
       extras.push(lp);
+      cleanups.push(attachVossModulation(audio, lp, 2100, 320, pan, 0.14, 380));
       break;
     }
     case 'fan': {
       const bp = audio.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(220, audio.currentTime);
-      bp.Q.setValueAtTime(0.7, audio.currentTime);
+      bp.frequency.setValueAtTime(210, audio.currentTime);
+      bp.Q.setValueAtTime(0.65, audio.currentTime);
       source.connect(bp);
-      bp.connect(gain);
+      bp.connect(pan);
       extras.push(bp);
       break;
     }
     case 'rain': {
       const hp = audio.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.setValueAtTime(220, audio.currentTime);
+      hp.frequency.setValueAtTime(240, audio.currentTime);
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(2600, audio.currentTime);
+      lp.frequency.setValueAtTime(2150, audio.currentTime);
       lp.Q.setValueAtTime(0.5, audio.currentTime);
-
-      const lfo = audio.createOscillator();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(0.18, audio.currentTime);
-      const lfoGain = audio.createGain();
-      lfoGain.gain.setValueAtTime(380, audio.currentTime);
-      lfo.connect(lfoGain);
-      lfoGain.connect(lp.frequency);
-      lfo.start();
 
       source.connect(hp);
       hp.connect(lp);
-      lp.connect(gain);
-      extras.push(hp, lp, lfoGain);
-      oscillators.push(lfo);
+      lp.connect(pan);
+      extras.push(hp, lp);
+      cleanups.push(attachVossModulation(audio, lp, 2150, 420, pan, 0.18, 260));
+      cleanups.push(
+        scheduleMicroEvents(220, 620, () => triggerMinnaertRaindrop(audio, gain, 1.0))
+      );
       break;
     }
     case 'heavy_rain': {
       const hp = audio.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.setValueAtTime(180, audio.currentTime);
+      hp.frequency.setValueAtTime(160, audio.currentTime);
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(3400, audio.currentTime);
+      lp.frequency.setValueAtTime(3000, audio.currentTime);
+
       source.connect(hp);
       hp.connect(lp);
-      lp.connect(gain);
+      lp.connect(pan);
       extras.push(hp, lp);
+      cleanups.push(attachVossModulation(audio, lp, 3000, 520, pan, 0.15, 220));
+      cleanups.push(
+        scheduleMicroEvents(110, 340, () => triggerMinnaertRaindrop(audio, gain, 1.25))
+      );
       break;
     }
     case 'thunder': {
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(140, audio.currentTime);
-      lp.Q.setValueAtTime(0.8, audio.currentTime);
+      lp.frequency.setValueAtTime(125, audio.currentTime);
+      lp.Q.setValueAtTime(0.75, audio.currentTime);
       source.connect(lp);
-      lp.connect(gain);
+      lp.connect(pan);
       extras.push(lp);
+      cleanups.push(attachVossModulation(audio, lp, 125, 28, pan, 0.2, 420));
+      cleanups.push(
+        scheduleMicroEvents(8000, 17000, () => triggerDistantThunder(audio, gain))
+      );
       break;
     }
     case 'forest': {
       const bp = audio.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(900, audio.currentTime);
+      bp.frequency.setValueAtTime(1050, audio.currentTime);
       bp.Q.setValueAtTime(0.55, audio.currentTime);
       source.connect(bp);
-      bp.connect(gain);
+      bp.connect(pan);
       extras.push(bp);
+      cleanups.push(attachVossModulation(audio, bp, 1050, 340, pan, 0.24, 300));
+      cleanups.push(
+        scheduleMicroEvents(4500, 11000, () => triggerForestBird(audio, gain))
+      );
       break;
     }
     case 'wind': {
-      const bp = audio.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(420, audio.currentTime);
-      bp.Q.setValueAtTime(1.1, audio.currentTime);
+      const bp1 = audio.createBiquadFilter();
+      bp1.type = 'bandpass';
+      bp1.frequency.setValueAtTime(300, audio.currentTime);
+      bp1.Q.setValueAtTime(1.2, audio.currentTime);
 
-      const lfo = audio.createOscillator();
-      lfo.type = 'sine';
-      lfo.frequency.setValueAtTime(0.14, audio.currentTime);
-      const lfoGain = audio.createGain();
-      lfoGain.gain.setValueAtTime(160, audio.currentTime);
-      lfo.connect(lfoGain);
-      lfoGain.connect(bp.frequency);
-      lfo.start();
+      const bp2 = audio.createBiquadFilter();
+      bp2.type = 'bandpass';
+      bp2.frequency.setValueAtTime(560, audio.currentTime);
+      bp2.Q.setValueAtTime(1.4, audio.currentTime);
 
-      source.connect(bp);
-      bp.connect(gain);
-      extras.push(bp, lfoGain);
-      oscillators.push(lfo);
+      source.connect(bp1);
+      source.connect(bp2);
+      bp1.connect(pan);
+      bp2.connect(pan);
+      extras.push(bp1, bp2);
+      cleanups.push(attachVossModulation(audio, bp1, 300, 120, pan, 0.3, 240));
+      cleanups.push(attachVossModulation(audio, bp2, 560, 180, undefined, 0, 310));
       break;
     }
     case 'ocean': {
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(680, audio.currentTime);
-      lp.Q.setValueAtTime(0.5, audio.currentTime);
+      lp.frequency.setValueAtTime(760, audio.currentTime);
+      lp.Q.setValueAtTime(0.55, audio.currentTime);
       source.connect(lp);
-      lp.connect(gain);
+      lp.connect(pan);
       extras.push(lp);
+      cleanups.push(attachVossModulation(audio, lp, 760, 380, pan, 0.22, 300));
       break;
     }
     case 'cafe': {
       const bp = audio.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(520, audio.currentTime);
+      bp.frequency.setValueAtTime(640, audio.currentTime);
       bp.Q.setValueAtTime(0.45, audio.currentTime);
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1400, audio.currentTime);
-
-      const hum = audio.createOscillator();
-      hum.type = 'sine';
-      hum.frequency.setValueAtTime(110, audio.currentTime);
-      const humGain = audio.createGain();
-      humGain.gain.setValueAtTime(0.008, audio.currentTime);
-      hum.connect(humGain);
-      humGain.connect(gain);
-      hum.start();
+      lp.frequency.setValueAtTime(1500, audio.currentTime);
 
       source.connect(bp);
       bp.connect(lp);
-      lp.connect(gain);
-      extras.push(bp, lp, humGain);
-      oscillators.push(hum);
+      lp.connect(pan);
+      extras.push(bp, lp);
+      cleanups.push(attachVossModulation(audio, bp, 640, 140, pan, 0.16, 320));
+      cleanups.push(
+        scheduleMicroEvents(3500, 9000, () => triggerCafeAccent(audio, gain))
+      );
       break;
     }
     case 'library': {
       const bp = audio.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(380, audio.currentTime);
-      bp.Q.setValueAtTime(0.4, audio.currentTime);
+      bp.frequency.setValueAtTime(340, audio.currentTime);
+      bp.Q.setValueAtTime(0.42, audio.currentTime);
       source.connect(bp);
-      bp.connect(gain);
+      bp.connect(pan);
       extras.push(bp);
+      cleanups.push(
+        scheduleMicroEvents(5000, 13000, () => triggerLibraryPageTurn(audio, gain))
+      );
       break;
     }
     case 'hearth': {
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(340, audio.currentTime);
+      lp.frequency.setValueAtTime(320, audio.currentTime);
       lp.Q.setValueAtTime(0.55, audio.currentTime);
       source.connect(lp);
-      lp.connect(gain);
+      lp.connect(pan);
       extras.push(lp);
+      cleanups.push(attachVossModulation(audio, lp, 320, 95, pan, 0.15, 220));
+      cleanups.push(
+        scheduleMicroEvents(85, 420, () => triggerHearthCrackle(audio, gain))
+      );
       break;
     }
   }
 
   source.start();
-  return { source, gain, extras, oscillators };
+  return { source, gain, extras, oscillators, cleanups };
 }
 
 function teardownLayerNode(node: ActiveLayerNodes, delayed: boolean): void {
+  for (const cleanup of node.cleanups) {
+    try {
+      cleanup();
+    } catch {
+      // ignore
+    }
+  }
   const dispose = () => {
     try {
       node.source.stop();
@@ -611,7 +954,6 @@ export function syncAmbientEngine(ambient: AmbientSettings): boolean {
 
   const t = audio.currentTime;
 
-  // Tear down layers no longer active
   for (const [id, node] of activeLayers.entries()) {
     if (!(id in sanitized)) {
       teardownLayerNode(node, true);
@@ -619,7 +961,6 @@ export function syncAmbientEngine(ambient: AmbientSettings): boolean {
     }
   }
 
-  // Smoothly ramp existing layers; start only newly enabled layers
   for (const id of activeIds) {
     const targetVol = sanitized[id] ?? 0;
     const existing = activeLayers.get(id);

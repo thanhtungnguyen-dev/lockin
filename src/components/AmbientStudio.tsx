@@ -19,6 +19,7 @@ import {
 } from '../lib/ambient';
 import { getStrings } from '../lib/i18n';
 import { MOTION_EASE } from '../motion';
+import { AmbientLayerVisual } from './AmbientLayerVisual';
 import type {
   AmbientLayerId,
   AmbientPresetId,
@@ -204,6 +205,41 @@ function AmbientStudioImpl({
         </div>
       </div>
 
+      {/* Live Multi-Layer Atmosphere Visualizer */}
+      {playingCount > 0 && (
+        <div className="ambient-live-banner" data-testid="ambient-live-banner">
+          <div className="ambient-live-icons" aria-hidden="true">
+            {activeLayerIds.slice(0, 5).map((id) => (
+              <AmbientLayerVisual
+                key={id}
+                layerId={id}
+                active
+                playing={ambient.playing}
+                compact
+              />
+            ))}
+          </div>
+          <div className="ambient-live-meta">
+            <span className="ambient-live-title">
+              {ambient.activePresetId
+                ? s.presets[ambient.activePresetId]
+                : s.playingCount(playingCount)}
+            </span>
+            <span className="ambient-live-sub">
+              {activeLayerIds.map((id) => s.layers[id].title).join(' · ')}
+            </span>
+          </div>
+          <span className="ambient-eq-bars" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+            <span />
+          </span>
+        </div>
+      )}
+
       {/* 9 Curated Presets */}
       <div className="ambient-section">
         <span className="ambient-section-label">{s.presetsLabel}</span>
@@ -242,7 +278,8 @@ function AmbientStudioImpl({
                   return (
                     <div
                       key={layer.id}
-                      className={`ambient-layer-card${active ? ' is-active' : ''}`}
+                      data-category={layer.category}
+                      className={`ambient-layer-card${active ? ' is-active' : ''}${active && ambient.playing ? ' is-playing' : ''}`}
                     >
                       <button
                         type="button"
@@ -251,8 +288,18 @@ function AmbientStudioImpl({
                         aria-pressed={active}
                         onClick={() => toggleLayer(layer.id, layer.defaultVolume)}
                       >
-                        <span className="ambient-layer-title">{copy.title}</span>
-                        {!compact && <span className="ambient-layer-desc">{copy.desc}</span>}
+                        <div className="ambient-layer-head">
+                          <AmbientLayerVisual
+                            layerId={layer.id}
+                            active={active}
+                            playing={ambient.playing}
+                            compact={compact}
+                          />
+                          <div className="ambient-layer-copy">
+                            <span className="ambient-layer-title">{copy.title}</span>
+                            {!compact && <span className="ambient-layer-desc">{copy.desc}</span>}
+                          </div>
+                        </div>
                       </button>
 
                       {active && (

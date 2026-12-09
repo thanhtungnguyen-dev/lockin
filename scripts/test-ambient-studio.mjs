@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   AMBIENT_LAYERS,
   AMBIENT_PRESETS,
   AMBIENT_TRACKS,
+  VossMcCartneyModulator,
   getAmbientMixerSnapshot,
   getAmbientState,
   setAmbientVolume,
@@ -12,6 +16,8 @@ import {
   syncAmbientEngine,
 } from '../src/lib/ambient.ts';
 import { createDefaultSettings, mergeSettingsWithDefaults } from '../src/store.ts';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 let passed = 0;
 function test(name, fn) {
@@ -139,6 +145,44 @@ test('ambient: default Settings and mergeSettingsWithDefaults deep-merge ambient
   assert.equal(merged.ambient.masterVolume, 1);
   assert.deepEqual(merged.ambient.layers, { rain: 0.7, hearth: 0.4 });
   assert.equal(merged.ambient.autoRestoreOnLaunch, false);
+});
+
+test('ambient v2: VossMcCartneyModulator produces organic bounded [-1, 1] 1/f drift', () => {
+  const mod = new VossMcCartneyModulator(5);
+  const vals = Array.from({ length: 64 }, () => mod.next());
+  assert.ok(vals.every((v) => v >= -1 && v <= 1));
+  const unique = new Set(vals.map((v) => v.toFixed(4)));
+  assert.ok(unique.size > 10, `Expected organic variance across 64 samples, got ${unique.size}`);
+});
+
+test('ambient v2: engine uses ConvolverNode, Minnaert rain, hearth crackles & >=10s loops', () => {
+  const src = fs.readFileSync(path.join(root, 'src', 'lib', 'ambient.ts'), 'utf8');
+  for (const token of [
+    'createConvolver',
+    'VossMcCartneyModulator',
+    'triggerMinnaertRaindrop',
+    'triggerHearthCrackle',
+    'triggerDistantThunder',
+    'const LOOP_SECONDS = 10',
+  ]) {
+    assert.ok(src.includes(token), `expected ${token} in src/lib/ambient.ts`);
+  }
+});
+
+test('ambient v2: all 12 Kawaii animated 3D WebP symbols & static fallbacks exist and are wired in UI', () => {
+  const dir = path.join(root, 'public', 'ambient-3d');
+  for (const layer of AMBIENT_LAYERS) {
+    const animPath = path.join(dir, `${layer.id}.webp`);
+    const staticPath = path.join(dir, `${layer.id}-static.webp`);
+    assert.ok(fs.existsSync(animPath), `missing animated symbol ${layer.id}.webp`);
+    assert.ok(fs.existsSync(staticPath), `missing static fallback ${layer.id}-static.webp`);
+    const buf = fs.readFileSync(animPath);
+    assert.ok(buf.includes(Buffer.from('ANIM')) && buf.includes(Buffer.from('ANMF')), `${layer.id}.webp is not animated WebP`);
+  }
+  const visSrc = fs.readFileSync(path.join(root, 'src', 'components', 'AmbientLayerVisual.tsx'), 'utf8');
+  const studioSrc = fs.readFileSync(path.join(root, 'src', 'components', 'AmbientStudio.tsx'), 'utf8');
+  assert.ok(visSrc.includes('ambient-3d/${layerId}.webp') && visSrc.includes('-static.webp'));
+  assert.ok(studioSrc.includes('ambient-live-banner') && studioSrc.includes('AmbientLayerVisual'));
 });
 
 console.log(`\nAll ${passed} Ambient Studio tests passed!`);
