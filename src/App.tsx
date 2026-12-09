@@ -29,7 +29,7 @@ import { useStableCallback } from './hooks/useStableCallback';
 import { resolveGlassCssVars } from './lib/appearance';
 import { syncAmbientEngine } from './lib/ambient';
 import { getAppLogoAssetUrl, resolveAppLogoState } from './lib/app-logo-mood';
-import { miniClockStatusLine, resolveMiniClockPrefs } from './lib/mini-clock-status';
+import { miniClockStatusLine, resolveMiniClockPrefs, type IslandReactionKind } from './lib/mini-clock-status';
 import { buildMochiStreakNotification, buildMochiTestNotification, notificationSeed, type MochiNudgeContext } from './lib/mochi-notifications';
 import { fireMiniConfetti } from './lib/celebrate';
 import { focusElapsedSeconds, focusRemainingMs, getActiveFocusSession, liveFocusSeconds } from './lib/focus';
@@ -85,7 +85,15 @@ import {
   type RankTier,
 } from './lib/rank';
 import { getRankVfxSpec } from './lib/rank-vfx';
-import { matchDistractingWindow, parseDistractionKeywords } from './lib/distraction-blocker';
+import {
+  DEFAULT_ALLOWED_APPS,
+  DEFAULT_ALLOWED_SITES,
+  evaluateWindowGuard,
+  normalizeAppEntry,
+  normalizeSiteEntry,
+  parseDistractionKeywords,
+} from './lib/distraction-blocker';
+import type { FocusShieldEvent } from './components/FocusShieldOverlay';
 import type { CelebrationMode, CelebrationRankSurge } from './components/CelebrationOverlay';
 import { FlyingXP, StreakMoment } from './components/RewardMotion';
 import { PetStyleContext } from './lib/pet-context';
@@ -175,6 +183,9 @@ const CelebrationOverlay = lazy(() =>
 );
 const FocusWarningOverlay = lazy(() =>
   import('./components/FocusWarningOverlay').then((m) => ({ default: m.FocusWarningOverlay }))
+);
+const FocusShieldOverlay = lazy(() =>
+  import('./components/FocusShieldOverlay').then((m) => ({ default: m.FocusShieldOverlay }))
 );
 const CameraPreview = lazy(() =>
   import('./components/CameraPreview').then((m) => ({ default: m.CameraPreview }))
@@ -1281,11 +1292,54 @@ export function App() {
   }, [islandMusic.active, islandMusic.playing, activeMusicTrackKey]);
   const [windowDistractionAlert, setWindowDistractionAlert] = useState('');
   const [windowDistractionSince, setWindowDistractionSince] = useState(0);
-  const windowGuardDwellRef = useRef<{ label: string; since: number; lastNotified: number } | null>(null);
+  const [windowDistractionCountdownSec, setWindowDistractionCountdownSec] = useState(0);
+  const [focusShieldEvent, setFocusShieldEvent] = useState<FocusShieldEvent | null>(null);
+  const blockedSessionCountRef = useRef(0);
+  const halfwayReactedForRef = useRef<string | null>(null);
+  const [islandReaction, setIslandReaction] = useState<{
+    id: string;
+    kind: IslandReactionKind;
+    title: string;
+    subtitle?: string;
+    durationMs?: number;
+  } | null>(null);
+  const reactionClearTimerRef = useRef<number | null>(null);
+  const windowGuardDwellRef = useRef<{
+    label: string;
+    reason: string;
+    hwnd: number;
+    allowSuggestion?: { kind: 'app' | 'site'; value: string };
+    since: number;
+    lastNotified: number;
+    enforced: boolean;
+  } | null>(null);
   const isFocusRunningForWindowGuard = Boolean(
     activeSession && activeSession.status === 'active' && activeSession.phase === 'focus' && !exam
   );
   const windowGuardShouldRun = isDesktop && isFocusRunningForWindowGuard && state.settings.windowGuardEnabled !== false;
+
+  const miniPrefs = useMemo(() => resolveMiniClockPrefs(state.settings.miniClock), [state.settings.miniClock]);
+
+  const triggerIslandReaction = useCallback(
+    (kind: IslandReactionKind, title: string, subtitle?: string, durationMs = 3800) => {
+      if (exam || miniPrefs.reactionsEnabled === false) return;
+      if (reactionClearTimerRef.current !== null) {
+        window.clearTimeout(reactionClearTimerRef.current);
+      }
+      setIslandReaction({
+        id: `${kind}-${Date.now()}`,
+        kind,
+        title,
+        subtitle,
+        durationMs,
+      });
+      reactionClearTimerRef.current = window.setTimeout(() => {
+        reactionClearTimerRef.current = null;
+        setIslandReaction(null);
+      }, durationMs + 400);
+    },
+    [exam, miniPrefs.reactionsEnabled]
+  );
 
   useEffect(() => {
     window.desktop?.setWindowGuard?.(windowGuardShouldRun);
@@ -1293,31 +1347,98 @@ export function App() {
       windowGuardDwellRef.current = null;
       setWindowDistractionAlert('');
       setWindowDistractionSince(0);
+      setWindowDistractionCountdownSec(0);
     }
   }, [windowGuardShouldRun]);
 
   useEffect(() => {
     if (!windowGuardShouldRun || !window.desktop?.onActiveWindow) return;
+    const mode = state.settings.windowGuardMode ?? 'nudge';
+    const graceSec = Math.max(2, Math.min(30, state.settings.windowGuardGraceSec ?? 5));
+    const graceMs = graceSec * 1000;
     const customKws = parseDistractionKeywords(state.settings.windowGuardKeywords);
+    const guardCfg = {
+      mode,
+      allowedApps: state.settings.windowGuardAllowedApps ?? [...DEFAULT_ALLOWED_APPS],
+      allowedSites: state.settings.windowGuardAllowedSites ?? [...DEFAULT_ALLOWED_SITES],
+      allowYoutubeStudy: state.settings.windowGuardAllowYoutubeStudy !== false,
+      customKeywords: customKws,
+      lang: language,
+    };
+
     const unsub = window.desktop.onActiveWindow((info) => {
-      const m = matchDistractingWindow(info.proc, info.title, customKws, info.url || '');
-      if (!m.matched) {
+      const decision = evaluateWindowGuard(
+        { proc: info.proc, title: info.title, url: info.url || '' },
+        guardCfg
+      );
+      if (!decision.blocked) {
         windowGuardDwellRef.current = null;
         setWindowDistractionAlert('');
         setWindowDistractionSince(0);
+        setWindowDistractionCountdownSec(0);
         return;
       }
       const cur = windowGuardDwellRef.current;
       const nowMs = Date.now();
-      if (!cur || cur.label !== m.label) {
-        windowGuardDwellRef.current = { label: m.label, since: nowMs, lastNotified: cur?.lastNotified ?? 0 };
+      const hwnd = typeof info.hwnd === 'number' && info.hwnd > 0 ? info.hwnd : 0;
+      if (!cur || cur.label !== decision.label || cur.hwnd !== hwnd) {
+        windowGuardDwellRef.current = {
+          label: decision.label,
+          reason: decision.reason,
+          hwnd,
+          allowSuggestion: decision.allowSuggestion,
+          since: nowMs,
+          lastNotified: cur?.lastNotified ?? 0,
+          enforced: false,
+        };
+        if (decision.action === 'hard_block') {
+          setWindowDistractionAlert(decision.label);
+          setWindowDistractionSince(nowMs);
+          setWindowDistractionCountdownSec(graceSec);
+        }
       }
     });
+
     const poll = window.setInterval(() => {
       const cur = windowGuardDwellRef.current;
       if (!cur) return;
       const nowMs = Date.now();
-      if (nowMs - cur.since >= 6000 && nowMs - cur.lastNotified >= 30_000) {
+      const elapsedMs = nowMs - cur.since;
+
+      if (mode !== 'nudge') {
+        if (!cur.enforced) {
+          const remSec = Math.max(0, Math.ceil((graceMs - elapsedMs) / 1000));
+          setWindowDistractionCountdownSec(remSec);
+          if (elapsedMs >= graceMs) {
+            cur.enforced = true;
+            setWindowDistractionCountdownSec(0);
+            if (state.settings.sound) playFocusNudge();
+            blockedSessionCountRef.current += 1;
+            const count = blockedSessionCountRef.current;
+            if (cur.hwnd > 0 && window.desktop?.enforceDistractionBlock) {
+              void window.desktop
+                .enforceDistractionBlock({ hwnd: cur.hwnd, label: cur.label, bringLockInToFront: true })
+                .catch(() => {});
+            }
+            setFocusShieldEvent({
+              id: `shield-${nowMs}`,
+              label: cur.label,
+              reason: cur.reason,
+              blockedCount: count,
+              allowSuggestion: cur.allowSuggestion,
+            });
+            triggerIslandReaction(
+              'shield_blocked',
+              language === 'en' ? `Blocked ${cur.label}` : `Đã khóa ${cur.label}`,
+              language === 'en' ? 'Stayed locked in!' : 'Giữ vững tập trung!',
+              3500
+            );
+          }
+        }
+        return;
+      }
+
+      if (elapsedMs >= 6000 && nowMs - cur.lastNotified >= 30_000) {
         cur.lastNotified = nowMs;
         setWindowDistractionAlert(cur.label);
         setWindowDistractionSince(cur.since);
@@ -1331,16 +1452,28 @@ export function App() {
           { title: 'Mochi Window Guard', mood: 'miss-5' }
         );
       }
-    }, 1500);
+    }, 1000);
+
     return () => {
       unsub();
       window.clearInterval(poll);
     };
-  }, [windowGuardShouldRun, state.settings.windowGuardKeywords, state.settings.sound, language, pushToast]);
+  }, [
+    windowGuardShouldRun,
+    state.settings.windowGuardMode,
+    state.settings.windowGuardGraceSec,
+    state.settings.windowGuardAllowedApps,
+    state.settings.windowGuardAllowedSites,
+    state.settings.windowGuardAllowYoutubeStudy,
+    state.settings.windowGuardKeywords,
+    state.settings.sound,
+    language,
+    pushToast,
+    triggerIslandReaction,
+  ]);
   const musicActionRef = useRef<
     ((action: 'music-toggle' | 'music-next' | 'music-prev' | { action: 'music-sync-playing'; playing: boolean }) => void) | null
   >(null);
-  const miniPrefs = useMemo(() => resolveMiniClockPrefs(state.settings.miniClock), [state.settings.miniClock]);
   const miniAvatarSentRef = useRef<string | null | undefined>(undefined);
   const miniBgSentRef = useRef<string | null | undefined>(undefined);
   const miniStatusSeed = Math.floor(now / 45_000);
@@ -1403,6 +1536,8 @@ export function App() {
       island: {
         style: miniPrefs.style,
         layout: miniPrefs.layout,
+        anchor: miniPrefs.anchor,
+        reactionsEnabled: miniPrefs.reactionsEnabled,
         size: miniPrefs.size,
         accent: miniPrefs.accent,
         transparency: miniPrefs.transparency,
@@ -1417,9 +1552,11 @@ export function App() {
       },
       distractionAlert: windowDistractionAlert,
       distractionSince: windowDistractionSince,
+      distractionCountdownSec: windowDistractionCountdownSec,
+      reaction: islandReaction,
     });
   }, [activeSession, miniClockTick, miniGuardStatus, language, exam, state.settings.focusPetEnabled,
-    state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic, windowDistractionAlert, windowDistractionSince]);
+    state.settings.profileName, state.settings.profileAvatar, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic, windowDistractionAlert, windowDistractionSince, windowDistractionCountdownSec, islandReaction]);
 
   useEffect(() => {
     const onMiniAction = window.desktop?.onMiniClockAction;
@@ -1625,6 +1762,12 @@ export function App() {
         pushToast(curS.toast.goalReached(goalText), COLUMN_MAP.done.hue);
         setCelebrateMode('goal');
         setCelebrateOpen(true);
+        triggerIslandReaction(
+          'focus_complete',
+          language === 'en' ? `Goal reached! +${activeSession.focusMinutes}m` : `Đạt mục tiêu! +${activeSession.focusMinutes}p`,
+          language === 'en' ? 'Thumbs up for your consistency!' : 'Tuyệt vời! Bạn giữ nhịp quá đỉnh!',
+          4200
+        );
       } else {
         playFocusComplete();
         const praise = speak(isPerfectFocus ? 'focus_perfect' : 'focus_complete', {
@@ -1637,6 +1780,12 @@ export function App() {
         });
         setCelebrateMode('focus');
         setCelebrateOpen(true);
+        triggerIslandReaction(
+          'focus_complete',
+          language === 'en' ? `Nice work! +${activeSession.focusMinutes}m` : `Xong ${activeSession.focusMinutes} phút!`,
+          praise?.text || (language === 'en' ? 'Take a quick breather' : 'Nghỉ giải lao chút nhé!'),
+          4200
+        );
         notify(
           {
             title: curS.notify.focusEndTitle,
@@ -1671,6 +1820,12 @@ export function App() {
         state.settings.notifications
       );
       pushToast(curS.toast.breakEnded, COLUMN_MAP.today.hue);
+      triggerIslandReaction(
+        'break_done',
+        language === 'en' ? 'Break over — ready!' : 'Hết giờ nghỉ rồi!',
+        language === 'en' ? 'Start your next session when ready' : 'Bắt đầu lượt tập trung mới thôi!',
+        3500
+      );
     }
   }, [
     activeSession,
@@ -2292,8 +2447,62 @@ export function App() {
       if (state.settings.sessionKickoffVoice) {
         speak('session_kickoff', { delayMs: 200 });
       }
+      blockedSessionCountRef.current = 0;
+      halfwayReactedForRef.current = null;
+      triggerIslandReaction(
+        'focus_start',
+        language === 'en' ? 'LockIn mode ON!' : 'Bắt đầu tập trung!',
+        language === 'en' ? 'Shield is watching out for distractions' : 'Lá chắn đang bảo vệ phiên học của bạn',
+        3000
+      );
     },
-    [state.settings.sessionKickoffVoice, handlePlanMove]
+    [state.settings.sessionKickoffVoice, handlePlanMove, language, triggerIslandReaction]
+  );
+
+  // Halfway focus reaction for sessions >= 20 minutes
+  useEffect(() => {
+    if (!activeSession || activeSession.phase !== 'focus' || activeSession.status !== 'active') return;
+    if (activeSession.focusMinutes < 20 || halfwayReactedForRef.current === activeSession.id) return;
+    const elapsed = focusElapsedSeconds(activeSession, now);
+    const total = activeSession.focusMinutes * 60;
+    if (elapsed >= total * 0.5 && elapsed < total - 30) {
+      halfwayReactedForRef.current = activeSession.id;
+      triggerIslandReaction(
+        'halfway',
+        language === 'en' ? 'Halfway there!' : 'Đi được nửa chặng rồi!',
+        language === 'en' ? 'Keep that momentum going' : 'Giữ vững phong độ nhé!',
+        3200
+      );
+    }
+  }, [activeSession, now, language, triggerIslandReaction]);
+
+  const handlePreviewIslandReaction = useCallback(() => {
+    triggerIslandReaction(
+      'focus_complete',
+      language === 'en' ? 'Great job! +25m' : 'Tuyệt vời! +25 phút',
+      language === 'en' ? 'Dynamic Island thumbs-up reaction preview' : 'Xem trước hiệu ứng Like trên Dynamic Island!',
+      4000
+    );
+  }, [language, triggerIslandReaction]);
+
+  const handleAllowShieldSuggestion = useCallback(
+    (suggestion: { kind: 'app' | 'site'; value: string }) => {
+      if (suggestion.kind === 'app') {
+        const cur = state.settings.windowGuardAllowedApps ?? [...DEFAULT_ALLOWED_APPS];
+        const clean = normalizeAppEntry(suggestion.value);
+        if (clean && !cur.includes(clean)) {
+          handleUpdateSettings({ windowGuardAllowedApps: [...cur, clean] });
+        }
+      } else {
+        const cur = state.settings.windowGuardAllowedSites ?? [...DEFAULT_ALLOWED_SITES];
+        const clean = normalizeSiteEntry(suggestion.value);
+        if (clean && !cur.includes(clean)) {
+          handleUpdateSettings({ windowGuardAllowedSites: [...cur, clean] });
+        }
+      }
+      setFocusShieldEvent(null);
+    },
+    [state.settings.windowGuardAllowedApps, state.settings.windowGuardAllowedSites, handleUpdateSettings]
   );
 
   const openWeeklyReport = useCallback(() => setWeeklyReport({ open: true }), []);
@@ -2673,6 +2882,12 @@ export function App() {
         toRank: pending.toRank,
         isPreview: false,
       });
+      triggerIslandReaction(
+        'streak_up',
+        language === 'en' ? `Rank Up: ${pending.toRank.id}!` : `Thăng hạng: ${pending.toRank.id}!`,
+        language === 'en' ? 'Unlocked new rewards' : 'Mở khóa phần thưởng mới!',
+        4000
+      );
     }, 0);
     return () => window.clearTimeout(t);
   }, [activeSession, celebrateOpen, lifetimeFocusSec, friendsRankUp]);
@@ -3068,6 +3283,8 @@ export function App() {
                     onTestNotify={handleTestNotify}
                     onReplayTour={handleReplayTour}
                     requestedCategory={settingsTabRequest}
+                    isFocusActive={isFocusActive}
+                    onPreviewReaction={handlePreviewIslandReaction}
                     onResetAll={handleResetAll}
                   />
                 </Suspense>
@@ -3159,6 +3376,20 @@ export function App() {
           />
         </Suspense>
       )}
+
+      <AnimatePresence>
+        {focusShieldEvent && (
+          <Suspense fallback={null}>
+            <FocusShieldOverlay
+              event={focusShieldEvent}
+              language={language}
+              rulesLocked={Boolean(state.settings.windowGuardLockDuringFocus && isFocusActive)}
+              onReturnToFocus={() => setFocusShieldEvent(null)}
+              onAllowSuggestion={handleAllowShieldSuggestion}
+            />
+          </Suspense>
+        )}
+      </AnimatePresence>
 
       {(weeklyReport.open || weeklyEver) && (
         <Suspense fallback={null}>

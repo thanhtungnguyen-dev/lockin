@@ -176,6 +176,8 @@ export interface GlassSettings {
   readabilityProtection: boolean;
 }
 
+export type WindowGuardMode = 'nudge' | 'strict_blocklist' | 'strict_allowlist';
+
 export type MusicVfxMode = 'off' | 'aurora' | 'wave' | 'bokeh' | 'raindrop' | 'crt' | 'cinema';
 export type MusicVfxIntensity = 'subtle' | 'normal' | 'vivid';
 
@@ -269,8 +271,20 @@ export interface Settings {
   profileAvatar?: string | null;
   /** Floating Dynamic Island preferences (see lib/mini-clock-status.ts). */
   miniClock?: Partial<import('./lib/mini-clock-status').MiniClockPrefs>;
-  /** Desktop: warn when switching to distracting apps/sites during active Focus. */
+  /** Desktop: warn or hard-block when switching to distracting apps/sites during active Focus. */
   windowGuardEnabled?: boolean;
+  /** Desktop Hard Lockdown mode: nudge, strict_blocklist, or strict_allowlist. */
+  windowGuardMode?: WindowGuardMode;
+  /** Seconds of grace warning before hard-minimizing a blocked window (3, 5, or 10). */
+  windowGuardGraceSec?: number;
+  /** Desktop app process names always allowed during Focus (strict modes). */
+  windowGuardAllowedApps?: string[];
+  /** Browser domains or domain/path prefixes always allowed during Focus (strict modes). */
+  windowGuardAllowedSites?: string[];
+  /** Allow regular YouTube study videos while still blocking Shorts/Reels. */
+  windowGuardAllowYoutubeStudy?: boolean;
+  /** Lock shield rules while a Focus session is active (anti-cheat). */
+  windowGuardLockDuringFocus?: boolean;
   /** Optional comma-separated custom blocked keywords for Window Distraction Guard. */
   windowGuardKeywords?: string;
   /** Serene 4-4-4 breathing guide ring during first 2 minutes of a Focus break. */

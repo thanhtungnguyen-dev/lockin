@@ -287,6 +287,41 @@ test('v1.2.8: Animated Motion Spotlight Tour & Microsoft Store Stage 1 readiness
       html.includes('focusActive && !hasMusic'),
     'expected compact Focus status note that hides automatically when music turns on'
   );
+  assert.ok(
+    html.includes('onOffset') && html.includes('reportMetrics') && html.includes('const maxShift ='),
+    'expected edge-aware translate3d offset and live compact metrics reporting in mini-clock.html'
+  );
+
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(
+    mainCjs.includes('clampMiniClockPillCenter') &&
+      mainCjs.includes('applyMiniClockBounds') &&
+      mainCjs.includes('mini-clock-offset') &&
+      mainCjs.includes('mini-clock-metrics') &&
+      mainCjs.includes('miniClockWindow.setPosition'),
+    'expected edge-to-edge pill clamping and DPI-safe setPosition in main.cjs'
+  );
+});
+
+test('v1.2.9: Dynamic Island anchor presets, pin-to-center in cinema_bar, Alt ghost, and reactions', () => {
+  assert.equal(resolveMiniClockPrefs({ anchor: 'below_tabs' }).anchor, 'below_tabs');
+  assert.equal(resolveMiniClockPrefs({ anchor: 'bottom_center' }).anchor, 'bottom_center');
+  assert.equal(resolveMiniClockPrefs({ anchor: 'bottom_right' }).anchor, 'bottom_right');
+  assert.equal(resolveMiniClockPrefs({ anchor: 'invalid_anchor' }).anchor, 'top_center');
+  assert.equal(resolveMiniClockPrefs(undefined).reactionsEnabled, true);
+  assert.equal(resolveMiniClockPrefs({ reactionsEnabled: false }).reactionsEnabled, false);
+
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(!/\.island\[data-layout="cinema_bar"\]\s+#btn-snap\s*\{\s*display:\s*none/i.test(html), '#btn-snap must remain visible in cinema_bar');
+  assert.ok(html.includes('.is-alt-ghost'), 'expected Alt-hold click-through ghost class');
+  assert.ok(html.includes('width: 600px;') && html.includes('height: 216px;'), 'expected fixed 600x216 stage for DPI-safe centering');
+  assert.ok(html.includes('reaction-bar') && html.includes('diLikePop'), 'expected expressive reaction bar and Thumbs-Up Like animation');
+
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes('getAnchorMiniClockBounds'), 'expected anchor preset bounds in main.cjs');
+  assert.ok(mainCjs.includes('sanitizeMiniClockReaction'), 'expected reaction sanitizer in main.cjs');
+  assert.ok(mainCjs.includes('ignoreMiniClockMovedUntil'), 'expected async moved debounce after setPosition');
+  assert.ok(!mainCjs.includes('miniClockWindow.setBounds'), 'must not use setBounds on frameless DPI-scaled Dynamic Island');
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

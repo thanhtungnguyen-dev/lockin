@@ -21,8 +21,8 @@
 
     /* Generous transparent stage inside the 600x216 window so shadows never touch window bounds */
     .stage {
-      width: 100%;
-      height: 100%;
+      width: 600px;
+      height: 216px;
       display: flex;
       justify-content: center;
       align-items: flex-start;
@@ -75,6 +75,12 @@
     }
 
     .island:active { cursor: grabbing; }
+
+    .island.is-alt-ghost {
+      opacity: 0.16 !important;
+      pointer-events: none !important;
+      transition: opacity 140ms ease;
+    }
 
     /* Expanded ambient shadow (tight blur so alpha reaches 0 well inside 548x216) */
     .island.is-expanded {
@@ -1207,7 +1213,11 @@
     .island[data-layout='cinema_bar'] .focus-body {
       flex-direction: row;
       align-items: center;
-      gap: 7px;
+      gap: 10px;
+    }
+
+    .island[data-layout='cinema_bar'] .focus-top {
+      gap: 8px;
     }
 
     .island[data-layout='cinema_bar'] .focus-time {
@@ -1274,10 +1284,6 @@
       border-left: 1px solid rgba(255, 255, 255, 0.14);
     }
 
-    .island[data-layout='cinema_bar'] #btn-snap {
-      display: none;
-    }
-
     /* Distraction Guard Bar (docked cleanly below expanded-main) */
     .distraction-bar {
       display: none;
@@ -1295,6 +1301,124 @@
 
     .island.has-distraction .distraction-bar {
       display: flex;
+    }
+
+    .island.has-distraction-countdown .distraction-bar {
+      background: rgba(220, 38, 38, 0.34);
+      border-color: rgba(252, 165, 165, 0.62);
+    }
+
+    /* Expressive Reaction Pop-up (Thumbs-up Like, Milestone, Shield Lock) */
+    @keyframes diLikePop {
+      0% { transform: scale(0.4) rotate(-18deg); }
+      55% { transform: scale(1.22) rotate(10deg); }
+      80% { transform: scale(0.95) rotate(-4deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+
+    @keyframes diSoftFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2px); }
+    }
+
+    .reaction-bar {
+      display: none;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 11px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--di-accent) 18%, rgba(255, 255, 255, 0.08));
+      border: 1px solid color-mix(in srgb, var(--di-accent) 44%, rgba(255, 255, 255, 0.14));
+      cursor: pointer;
+    }
+
+    .island.has-reaction .reaction-bar {
+      display: flex;
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .reaction-bar {
+      background: color-mix(in srgb, var(--di-accent) 14%, rgba(255, 255, 255, 0.72));
+      border-color: color-mix(in srgb, var(--di-accent) 36%, rgba(15, 23, 42, 0.12));
+    }
+
+    .reaction-icon-wrap {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      background: color-mix(in srgb, var(--di-accent) 26%, rgba(255, 255, 255, 0.12));
+      color: var(--di-accent);
+    }
+
+    .island.has-reaction[data-reaction='focus_complete'] .reaction-icon-wrap svg {
+      animation: diLikePop 640ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .island.has-reaction:not([data-reaction='focus_complete']) .reaction-icon-wrap svg {
+      animation: diSoftFloat 1.6s ease-in-out infinite;
+    }
+
+    .reaction-copy {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+      gap: 1px;
+    }
+
+    .reaction-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .reaction-sub {
+      font-size: 10px;
+      font-weight: 500;
+      color: rgba(226, 232, 240, 0.82);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .reaction-title {
+      color: #0f172a;
+    }
+
+    .island[data-style='liquid_clear']:not(.has-bg) .reaction-sub {
+      color: rgba(15, 23, 42, 0.72);
+    }
+
+    .compact-reaction-badge {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--di-accent) 24%, rgba(255, 255, 255, 0.1));
+      color: var(--di-accent);
+      font-size: 10.5px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .island.has-reaction .compact-reaction-badge {
+      display: inline-flex;
+    }
+
+    .island.has-reaction .compact-reaction-badge svg {
+      width: 12px;
+      height: 12px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
 
     #distraction-text {
@@ -1470,9 +1594,9 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .island, .island::after, .island-bg-layer, .di-btn, .lyric-current {
+      .island, .island::after, .island-bg-layer, .di-btn, .lyric-current, .reaction-icon-wrap svg {
         transition: none;
-        animation: none;
+        animation: none !important;
       }
       .island.is-music-playing .wave span {
         animation: none;
@@ -1499,6 +1623,10 @@
           <span class="compact-time" id="compact-time">25:00</span>
           <span class="compact-battery-dot" id="compact-battery-dot" aria-hidden="true"></span>
         </div>
+        <span class="compact-reaction-badge" id="compact-reaction-badge" aria-hidden="true">
+          <svg id="compact-reaction-svg" viewBox="0 0 24 24"></svg>
+          <span id="compact-reaction-text"></span>
+        </span>
         <div class="compact-status" id="compact-status">
           <span class="compact-status-dot" aria-hidden="true"></span>
           <span class="compact-status-text" id="compact-status-text"></span>
@@ -1588,6 +1716,16 @@
           </div>
           <input id="quick-note-input" type="text" maxlength="120" placeholder="Ghi chú nhanh vào Plan... (Enter)" aria-label="Ghi chú nhanh" />
           <button type="button" class="quick-note-save" id="btn-quick-note-save">Lưu</button>
+        </div>
+
+        <div class="reaction-bar" id="reaction-bar" role="status" title="Bấm để ẩn">
+          <span class="reaction-icon-wrap" aria-hidden="true">
+            <svg id="reaction-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></svg>
+          </span>
+          <div class="reaction-copy">
+            <span class="reaction-title" id="reaction-title"></span>
+            <span class="reaction-sub" id="reaction-sub"></span>
+          </div>
         </div>
 
         <div class="battery-pill" id="battery-pill" role="status"></div>
@@ -1696,8 +1834,69 @@
       let glowRaf = 0;
       let activeDistractionLabel = '';
       let activeDistractionSince = 0;
+      let activeDistractionCountdownSec = 0;
       let activeDistractionLang = 'vi';
       let distractionTimerId = null;
+
+      const reactionBar = document.getElementById('reaction-bar');
+      const reactionSvg = document.getElementById('reaction-svg');
+      const reactionTitleEl = document.getElementById('reaction-title');
+      const reactionSubEl = document.getElementById('reaction-sub');
+      const compactReactionSvg = document.getElementById('compact-reaction-svg');
+      const compactReactionText = document.getElementById('compact-reaction-text');
+      let lastReactionId = '';
+      let reactionHideTimer = null;
+
+      function setReactionSvg(svgEl, kind) {
+        if (!svgEl) return;
+        svgEl.textContent = '';
+        const mk = (tag, attrs) => {
+          const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+          for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+          svgEl.appendChild(el);
+        };
+        if (kind === 'focus_complete') {
+          // Thumbs-up Like SVG
+          mk('path', { d: 'M7 10v12' });
+          mk('path', { d: 'M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z' });
+        } else if (kind === 'shield_blocked') {
+          mk('path', { d: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z' });
+          mk('path', { d: 'm9 12 2 2 4-4' });
+        } else if (kind === 'halfway') {
+          mk('path', { d: 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z' });
+        } else if (kind === 'break_done') {
+          mk('path', { d: 'M10 2v2' });
+          mk('path', { d: 'M14 2v2' });
+          mk('path', { d: 'M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1' });
+        } else if (kind === 'streak_up') {
+          mk('path', { d: 'M6 9H4.5a2.5 2.5 0 0 1 0-5H6' });
+          mk('path', { d: 'M18 9h1.5a2.5 2.5 0 0 0 0-5H18' });
+          mk('path', { d: 'M4 22h16' });
+          mk('path', { d: 'M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22' });
+          mk('path', { d: 'M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22' });
+          mk('path', { d: 'M18 2H6v7a6 6 0 0 0 12 0V2Z' });
+        } else {
+          // focus_start target
+          mk('circle', { cx: 12, cy: 12, r: 9 });
+          mk('circle', { cx: 12, cy: 12, r: 5 });
+          mk('circle', { cx: 12, cy: 12, r: 1.5 });
+        }
+      }
+
+      function dismissReaction() {
+        if (reactionHideTimer) {
+          clearTimeout(reactionHideTimer);
+          reactionHideTimer = null;
+        }
+        if (island.classList.contains('has-reaction')) {
+          island.classList.remove('has-reaction');
+          delete island.dataset.reaction;
+          lastLayoutKey = '';
+          measureTargets(false);
+        }
+      }
+
+      reactionBar?.addEventListener('click', dismissReaction);
       const marqueeTimers = new Map();
 
       function formatDistractionElapsed(sec, en) {
@@ -1716,13 +1915,17 @@
         const elapsedSec = activeDistractionSince > 0
           ? Math.max(0, Math.floor((Date.now() - activeDistractionSince) / 1000))
           : 0;
-        const alertText = elapsedSec >= 20
+        const alertText = activeDistractionCountdownSec > 0
           ? (en
-              ? `On ${activeDistractionLabel} for ${formatDistractionElapsed(elapsedSec, true)} · Back to Focus!`
-              : `Đã lướt ${activeDistractionLabel} ${formatDistractionElapsed(elapsedSec, false)} · Về học thôi!`)
-          : (en
-              ? `Distraction: ${activeDistractionLabel}`
-              : `Đang mở ${activeDistractionLabel} · Quay lại học thôi!`);
+              ? `${activeDistractionLabel} · locking in ${activeDistractionCountdownSec}s`
+              : `${activeDistractionLabel} · khóa sau ${activeDistractionCountdownSec}s`)
+          : elapsedSec >= 20
+            ? (en
+                ? `On ${activeDistractionLabel} for ${formatDistractionElapsed(elapsedSec, true)} · Back to Focus!`
+                : `Đã lướt ${activeDistractionLabel} ${formatDistractionElapsed(elapsedSec, false)} · Về học thôi!`)
+            : (en
+                ? `Distraction: ${activeDistractionLabel}`
+                : `Đang mở ${activeDistractionLabel} · Quay lại học thôi!`);
         if (distractionText.textContent !== alertText) {
           distractionText.textContent = alertText;
         }
@@ -1761,6 +1964,9 @@
       let hoverExpandEnabled = true;
       let hasInitializedLayout = false;
       let currentState = { active: false, lang: 'vi' };
+      let stageOffsetX = 0;
+      let lastReportedCompactW = 0;
+      let lastReportedCompactH = 0;
 
       // ── Interruptible Damped-Spring Physics Engine (MacBook v5) ─────────
       let isExpanded = false;
@@ -1808,8 +2014,11 @@
         island.style.width = `${renderW}px`;
         island.style.height = `${renderH}px`;
         island.style.borderRadius = `${r.toFixed(2)}px`;
-        if (island.style.transform) {
-          island.style.transform = '';
+        const maxShift = Math.max(0, (572 - renderW) / 2);
+        const shiftX = Math.round(Math.max(-maxShift, Math.min(maxShift, stageOffsetX)));
+        const nextTransform = shiftX !== 0 ? `translate3d(${shiftX}px, 0, 0)` : '';
+        if (island.style.transform !== nextTransform) {
+          island.style.transform = nextTransform;
         }
 
         // Compact row: smooth fade/scale/blur out across p in [0, 0.36]
@@ -1997,6 +2206,15 @@
         targets.expandedW = expandedW;
         targets.expandedH = nextExpandedH;
         targets.expandedR = nextExpandedR;
+
+        if (nextCompactW !== lastReportedCompactW || rawCompactH !== lastReportedCompactH) {
+          lastReportedCompactW = nextCompactW;
+          lastReportedCompactH = rawCompactH;
+          window.miniClock?.reportMetrics?.({
+            compactW: nextCompactW,
+            compactH: rawCompactH,
+          });
+        }
 
         const shouldSnap = Boolean(instant || !hasInitializedLayout);
         hasInitializedLayout = true;
@@ -2205,9 +2423,18 @@
         btnFocusToggle.title = focusActive
           ? (st.status === 'paused' ? (en ? 'Resume Focus' : 'Tiếp tục Focus') : (en ? 'Pause Focus' : 'Tạm dừng Focus'))
           : (en ? 'Open Focus Room' : 'Mở phòng Focus');
+        const snapBtnEl = document.getElementById('btn-snap');
+        if (snapBtnEl) {
+          snapBtnEl.title = en ? 'Snap to center' : 'Ghim về giữa màn hình';
+        }
 
         const hasDistraction = Boolean(st.distractionAlert && st.distractionAlert.trim());
+        activeDistractionCountdownSec =
+          Number.isFinite(Number(st.distractionCountdownSec)) && Number(st.distractionCountdownSec) > 0
+            ? Math.floor(Number(st.distractionCountdownSec))
+            : 0;
         island.classList.toggle('has-distraction', hasDistraction);
+        island.classList.toggle('has-distraction-countdown', hasDistraction && activeDistractionCountdownSec > 0);
         if (hasDistraction) {
           activeDistractionLabel = st.distractionAlert.trim();
           activeDistractionSince = Number(st.distractionSince) > 0 ? Number(st.distractionSince) : Date.now();
@@ -2223,10 +2450,33 @@
         } else {
           activeDistractionLabel = '';
           activeDistractionSince = 0;
+          activeDistractionCountdownSec = 0;
           if (distractionTimerId) {
             clearInterval(distractionTimerId);
             distractionTimerId = null;
           }
+        }
+
+        if (st.reaction && st.reaction.id && st.reaction.id !== lastReactionId && isl.reactionsEnabled !== false) {
+          lastReactionId = st.reaction.id;
+          const rKind = st.reaction.kind || 'focus_complete';
+          island.dataset.reaction = rKind;
+          island.classList.add('has-reaction');
+          setReactionSvg(reactionSvg, rKind);
+          setReactionSvg(compactReactionSvg, rKind);
+          reactionTitleEl.textContent = st.reaction.title || '';
+          reactionSubEl.textContent = st.reaction.subtitle || '';
+          compactReactionText.textContent = rKind === 'focus_complete' ? '+1' : '';
+          setExpanded(true, false);
+          if (reactionHideTimer) clearTimeout(reactionHideTimer);
+          const dur = Number(st.reaction.durationMs) || 3800;
+          reactionHideTimer = setTimeout(() => {
+            reactionHideTimer = null;
+            dismissReaction();
+            if (!isPointerInside && !quickNoteOpen && isExpanded) {
+              setExpanded(false, false);
+            }
+          }, dur);
         }
 
         const music = st.music || {};
@@ -2313,6 +2563,7 @@
           hasNextLyric ? 1 : 0,
           island.classList.contains('has-quick-note') ? 1 : 0,
           island.classList.contains('has-low-battery') ? 1 : 0,
+          island.classList.contains('has-reaction') ? (island.dataset.reaction || '1') : 0,
         ].join('|');
 
         if (layoutKey !== lastLayoutKey || (opts && opts.forceMeasure)) {
@@ -2322,7 +2573,13 @@
       }
 
       // ── Rock-solid Hover & Click-Through Coordination ───────────────────
-      island.addEventListener('pointerenter', () => {
+      island.addEventListener('pointerenter', (e) => {
+        if (e.altKey) {
+          island.classList.add('is-alt-ghost');
+          setInteractive(false);
+          return;
+        }
+        island.classList.remove('is-alt-ghost');
         isPointerInside = true;
         setInteractive(true);
         if (hoverLeaveTimer) {
@@ -2339,12 +2596,31 @@
         }, 70);
       });
 
+      window.addEventListener('keyup', (e) => {
+        if (e.key === 'Alt') {
+          island.classList.remove('is-alt-ghost');
+        }
+      });
+
       island.addEventListener('pointermove', (e) => {
+        if (e.altKey && !isDragging) {
+          island.classList.add('is-alt-ghost');
+          setInteractive(false);
+          return;
+        }
+        if (island.classList.contains('is-alt-ghost')) {
+          island.classList.remove('is-alt-ghost');
+        }
         if (isDragging) {
-          if (Math.abs(e.screenX - startX) > 3 || Math.abs(e.screenY - startY) > 3) {
+          let recenter = false;
+          if (!movedDuringDrag && (Math.abs(e.screenX - startX) > 3 || Math.abs(e.screenY - startY) > 3)) {
             movedDuringDrag = true;
+            if (isExpanded) {
+              setExpanded(false, false);
+              recenter = true;
+            }
           }
-          window.miniClock?.dragMove?.(e.screenX - startX, e.screenY - startY);
+          window.miniClock?.dragMove?.(e.screenX - startX, e.screenY - startY, recenter);
           return;
         }
         if (glowRaf) return;
@@ -2590,6 +2866,10 @@
       });
 
       window.miniClock?.onState?.((st) => applyState(st));
+      window.miniClock?.onOffset?.((nextOffset) => {
+        stageOffsetX = Number(nextOffset) || 0;
+        renderSpringFrame();
+      });
 
       // Initial layout measurement & snap
       measureTargets(true);

@@ -3,7 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  DEFAULT_ALLOWED_APPS,
+  DEFAULT_ALLOWED_SITES,
+  evaluateWindowGuard,
   matchDistractingWindow,
+  normalizeAppEntry,
+  normalizeSiteEntry,
   parseDistractionKeywords,
 } from '../src/lib/distraction-blocker.ts';
 
@@ -109,6 +114,127 @@ test('electron main.cjs & mini-clock.html: UTF-8 UIA browser URL reader & live e
   const miniClockHtml = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
   assert.ok(miniClockHtml.includes('st.distractionSince'));
   assert.ok(miniClockHtml.includes('Đã lướt'));
+});
+
+test('v1.2.9: evaluateWindowGuard strict_allowlist blocks non-whitelisted sites & apps, allows study', () => {
+  const opts = {
+    mode: 'strict_allowlist',
+    allowedApps: [...DEFAULT_ALLOWED_APPS, 'Figma'],
+    allowedSites: [...DEFAULT_ALLOWED_SITES, 'leetcode.com'],
+    allowYoutubeStudy: true,
+    customKeywords: [],
+  };
+
+  // Non-whitelisted websites -> blocked
+  const reddit = evaluateWindowGuard(
+    { proc: 'chrome', title: 'r/programming - Reddit', url: 'https://www.reddit.com/r/programming' },
+    opts
+  );
+  assert.equal(reddit.blocked, true);
+  assert.equal(reddit.action, 'hard_block');
+
+  const news = evaluateWindowGuard(
+    { proc: 'msedge', title: 'Tin tức mới - VnExpress', url: 'https://vnexpress.net/thoi-su' },
+    opts
+  );
+  assert.equal(news.blocked, true);
+  assert.equal(news.action, 'hard_block');
+
+  // Whitelisted websites -> allowed
+  const gh = evaluateWindowGuard(
+    { proc: 'chrome', title: 'spaced-board - GitHub', url: 'https://github.com/user/repo' },
+    opts
+  );
+  assert.equal(gh.blocked, false);
+
+  const lc = evaluateWindowGuard(
+    { proc: 'chrome', title: 'Two Sum - LeetCode', url: 'https://leetcode.com/problems/two-sum/' },
+    opts
+  );
+  assert.equal(lc.blocked, false);
+
+  // Browser internal / New Tab -> never insta-blocked
+  const newTab = evaluateWindowGuard(
+    { proc: 'chrome', title: 'New Tab - Google Chrome', url: 'chrome://newtab/' },
+    opts
+  );
+  assert.equal(newTab.blocked, false);
+
+  // YouTube study vs Shorts when allowYoutubeStudy is true vs false
+  const ytLecture = evaluateWindowGuard(
+    { proc: 'chrome', title: 'CS50 Lecture - YouTube', url: 'https://www.youtube.com/watch?v=abc' },
+    opts
+  );
+  assert.equal(ytLecture.blocked, false);
+
+  const ytShorts = evaluateWindowGuard(
+    { proc: 'chrome', title: 'Short clip - YouTube', url: 'https://www.youtube.com/shorts/xyz' },
+    opts
+  );
+  assert.equal(ytShorts.blocked, true);
+
+  const ytBlocked = evaluateWindowGuard(
+    { proc: 'chrome', title: 'CS50 Lecture - YouTube', url: 'https://www.youtube.com/watch?v=abc' },
+    { ...opts, allowYoutubeStudy: false }
+  );
+  assert.equal(ytBlocked.blocked, true);
+
+  // Desktop apps: non-whitelisted blocked, whitelisted + system-safe allowed
+  const discord = evaluateWindowGuard(
+    { proc: 'Discord', title: 'Discord | #general', url: '' },
+    opts
+  );
+  assert.equal(discord.blocked, true);
+  assert.equal(discord.action, 'hard_block');
+
+  const vscode = evaluateWindowGuard(
+    { proc: 'Code', title: 'App.tsx - Visual Studio Code', url: '' },
+    opts
+  );
+  assert.equal(vscode.blocked, false);
+
+  const figma = evaluateWindowGuard(
+    { proc: 'Figma', title: 'Design System - Figma', url: '' },
+    opts
+  );
+  assert.equal(figma.blocked, false);
+
+  for (const safeProc of ['LockIn', 'explorer', 'Taskmgr', 'SearchHost']) {
+    const res = evaluateWindowGuard({ proc: safeProc, title: safeProc, url: '' }, opts);
+    assert.equal(res.blocked, false, `${safeProc} must always be system-safe`);
+  }
+});
+
+test('v1.2.9: evaluateWindowGuard nudge & strict_blocklist modes + normalizers', () => {
+  const nudgeOpts = {
+    mode: 'nudge',
+    allowedApps: DEFAULT_ALLOWED_APPS,
+    allowedSites: DEFAULT_ALLOWED_SITES,
+    allowYoutubeStudy: true,
+    customKeywords: ['netflix'],
+  };
+  const nudgeDiscord = evaluateWindowGuard({ proc: 'Discord', title: 'Discord', url: '' }, nudgeOpts);
+  assert.equal(nudgeDiscord.blocked, true);
+  assert.equal(nudgeDiscord.action, 'nudge');
+
+  const strictBl = evaluateWindowGuard(
+    { proc: 'chrome', title: 'Watch Movie - Netflix', url: 'https://www.netflix.com/browse' },
+    { ...nudgeOpts, mode: 'strict_blocklist' }
+  );
+  assert.equal(strictBl.blocked, true);
+  assert.equal(strictBl.action, 'hard_block');
+
+  assert.equal(normalizeAppEntry('  Discord.exe '), 'discord');
+  assert.equal(normalizeSiteEntry(' https://www.GitHub.com/trending?q=1 '), 'github.com/trending');
+});
+
+test('v1.2.9: native Win32 ShowWindow enforcement & DistractionShield UI wired', () => {
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes("ipcMain.handle('enforce-distraction-block'"));
+  assert.ok(mainCjs.includes("ipcMain.handle('list-running-apps'"));
+  assert.ok(mainCjs.includes('ShowWindow($h, 6)'));
+  assert.ok(fs.existsSync(path.join(root, 'src', 'components', 'settings', 'DistractionShieldSettings.tsx')));
+  assert.ok(fs.existsSync(path.join(root, 'src', 'components', 'FocusShieldOverlay.tsx')));
 });
 
 console.log(`\nAll ${passed} distraction-blocker tests passed.`);

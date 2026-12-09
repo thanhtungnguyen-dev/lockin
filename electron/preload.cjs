@@ -84,6 +84,8 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('active-window-changed', handler);
     return () => ipcRenderer.removeListener('active-window-changed', handler);
   },
+  enforceDistractionBlock: (payload) => ipcRenderer.invoke('enforce-distraction-block', payload),
+  listRunningApps: () => ipcRenderer.invoke('list-running-apps'),
   getSyncConfig: () => ipcRenderer.invoke('sync-get-config'),
   pickSyncFolder: () => ipcRenderer.invoke('sync-pick-folder'),
   pushSyncFile: (payload) => ipcRenderer.invoke('sync-push-file', payload),

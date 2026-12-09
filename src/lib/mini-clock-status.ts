@@ -6,6 +6,14 @@ import type { AppLanguage } from '../types';
 
 export type MiniClockStatusMode = 'fun' | 'calm' | 'custom' | 'off';
 export type IslandLayoutId = 'alcove_split' | 'music_stage' | 'cinema_bar';
+export type IslandAnchorId = 'top_center' | 'below_tabs' | 'bottom_center' | 'bottom_right';
+export type IslandReactionKind =
+  | 'focus_complete'
+  | 'focus_start'
+  | 'halfway'
+  | 'shield_blocked'
+  | 'streak_up'
+  | 'break_done';
 export type IslandStyleId = 'dark_glass' | 'liquid_clear' | 'obsidian' | 'aurora_edge';
 export type IslandSizeId = 'compact' | 'standard' | 'wide';
 export type IslandAccentId = 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
@@ -19,6 +27,10 @@ export interface MiniClockPrefs {
   customStatus: string;
   /** MacBook Dynamic Island spatial layout preset. */
   layout: IslandLayoutId;
+  /** Screen anchor preset (below_tabs avoids covering browser tab bars). */
+  anchor: IslandAnchorId;
+  /** Expressive reaction pop-ups (animated Like, milestones, Shield lock). */
+  reactionsEnabled: boolean;
   /** Dynamic Island visual material preset. */
   style: IslandStyleId;
   /** Dynamic Island expanded width preset. */
@@ -50,6 +62,8 @@ export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   statusMode: 'fun',
   customStatus: '',
   layout: 'alcove_split',
+  anchor: 'top_center',
+  reactionsEnabled: true,
   style: 'dark_glass',
   size: 'standard',
   accent: 'auto',
@@ -69,6 +83,7 @@ export const MINI_CLOCK_CUSTOM_MAX = 48;
 export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | null): MiniClockPrefs {
   const mode = p?.statusMode;
   const layout = p?.layout;
+  const anchor = p?.anchor;
   const style = p?.style;
   const size = p?.size;
   const accent = p?.accent;
@@ -88,6 +103,11 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
       layout === 'alcove_split' || layout === 'music_stage' || layout === 'cinema_bar'
         ? layout
         : 'alcove_split',
+    anchor:
+      anchor === 'top_center' || anchor === 'below_tabs' || anchor === 'bottom_center' || anchor === 'bottom_right'
+        ? anchor
+        : 'top_center',
+    reactionsEnabled: p?.reactionsEnabled ?? DEFAULT_MINI_CLOCK_PREFS.reactionsEnabled,
     style:
       style === 'dark_glass' || style === 'liquid_clear' || style === 'obsidian' || style === 'aurora_edge'
         ? style

@@ -49,6 +49,8 @@ export interface MiniClockPayload {
   island?: {
     style: 'dark_glass' | 'liquid_clear' | 'obsidian' | 'aurora_edge';
     layout?: 'alcove_split' | 'music_stage' | 'cinema_bar';
+    anchor?: 'top_center' | 'below_tabs' | 'bottom_center' | 'bottom_right';
+    reactionsEnabled?: boolean;
     size: 'compact' | 'standard' | 'wide';
     accent: 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
     transparency: number;
@@ -65,6 +67,16 @@ export interface MiniClockPayload {
   distractionAlert?: string;
   /** Epoch ms when the user switched to the current distracting window. */
   distractionSince?: number;
+  /** Remaining grace seconds before hard-minimizing a blocked window. */
+  distractionCountdownSec?: number;
+  /** Expressive Dynamic Island reaction pop-up (animated Like, milestone, shield lock). */
+  reaction?: {
+    id: string;
+    kind: 'focus_complete' | 'focus_start' | 'halfway' | 'shield_blocked' | 'streak_up' | 'break_done';
+    title: string;
+    subtitle?: string;
+    durationMs?: number;
+  } | null;
 }
 
 export interface AutoBackupEntry {
@@ -200,7 +212,13 @@ export interface DesktopBridge {
   readAutoBackup?: (fileName: string) => Promise<string | null>;
   onGlobalAction?: (cb: (action: DesktopGlobalAction) => void) => () => void;
   setWindowGuard?: (enabled: boolean) => void;
-  onActiveWindow?: (cb: (info: { proc: string; title: string; url?: string }) => void) => () => void;
+  onActiveWindow?: (cb: (info: { proc: string; title: string; url?: string; hwnd?: number }) => void) => () => void;
+  enforceDistractionBlock?: (payload: {
+    hwnd: number;
+    label: string;
+    bringLockInToFront?: boolean;
+  }) => Promise<{ ok: boolean; minimized: boolean }>;
+  listRunningApps?: () => Promise<Array<{ proc: string; title: string }>>;
   getSyncConfig?: () => Promise<{ folderPath: string }>;
   pickSyncFolder?: () => Promise<{ ok: boolean; folderPath: string }>;
   pushSyncFile?: (

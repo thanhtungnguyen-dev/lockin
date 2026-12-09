@@ -21,11 +21,25 @@ contextBridge.exposeInMainWorld('miniClock', {
     ipcRenderer.on('mini-clock-open-quick-note', handler);
     return () => ipcRenderer.removeListener('mini-clock-open-quick-note', handler);
   },
+  onOffset: (cb) => {
+    const handler = (_event, offsetX) => cb(offsetX);
+    ipcRenderer.on('mini-clock-offset', handler);
+    return () => ipcRenderer.removeListener('mini-clock-offset', handler);
+  },
   togglePause: () => ipcRenderer.send('mini-clock-toggle-pause'),
   restoreMain: () => ipcRenderer.send('mini-clock-restore'),
   dismiss: () => ipcRenderer.send('mini-clock-dismiss'),
   dragStart: () => ipcRenderer.send('mini-clock-drag-start'),
-  dragMove: (dx, dy) => ipcRenderer.send('mini-clock-drag-move', Number(dx) || 0, Number(dy) || 0),
+  dragMove: (dx, dy, recenter) =>
+    ipcRenderer.send('mini-clock-drag-move', Number(dx) || 0, Number(dy) || 0, Boolean(recenter)),
+  reportMetrics: (metrics) => {
+    if (metrics && typeof metrics === 'object') {
+      ipcRenderer.send('mini-clock-metrics', {
+        compactW: Number(metrics.compactW) || 120,
+        compactH: Number(metrics.compactH) || 36,
+      });
+    }
+  },
   setInteractive: (on) => ipcRenderer.send('mini-clock-set-interactive', Boolean(on)),
   setExpanded: (expanded) => ipcRenderer.send('mini-clock-set-expanded', Boolean(expanded)),
   snapCenter: () => ipcRenderer.send('mini-clock-snap-center'),

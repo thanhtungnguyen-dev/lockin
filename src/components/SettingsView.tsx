@@ -81,6 +81,9 @@ const SettingsShortcutsTab = lazy(() =>
 const SettingsDataTab = lazy(() =>
   import('./settings/SettingsDataTab').then((m) => ({ default: m.SettingsDataTab }))
 );
+const DistractionShieldSettings = lazy(() =>
+  import('./settings/DistractionShieldSettings').then((m) => ({ default: m.DistractionShieldSettings }))
+);
 
 interface SettingsViewProps {
   state: AppState;
@@ -97,6 +100,8 @@ interface SettingsViewProps {
   onOpenRank?: () => void;
   onReplayTour?: () => void;
   requestedCategory?: { category: SettingsCategory; nonce: number } | null;
+  isFocusActive?: boolean;
+  onPreviewReaction?: () => void;
 }
 
 const SettingsClockDigits = memo(function SettingsClockDigits({ tz }: { tz: TzSetting }) {
@@ -140,6 +145,8 @@ export const SettingsView = memo(function SettingsView({
   onOpenRank: _onOpenRank,
   onReplayTour,
   requestedCategory,
+  isFocusActive = false,
+  onPreviewReaction,
 }: SettingsViewProps) {
   const prefersReduced = useReducedMotion();
   const [confirmReset, setConfirmReset] = useState(false);
@@ -907,6 +914,7 @@ export const SettingsView = memo(function SettingsView({
                     lang={lang}
                     theme={resolvedTheme ?? 'dark'}
                     onUpdateSettings={onUpdateSettings}
+                    onPreviewReaction={onPreviewReaction}
                   />
                 </motion.div>
               )}
@@ -1086,56 +1094,14 @@ export const SettingsView = memo(function SettingsView({
               {activeCategory === 'focus' && (
                 <motion.div key="focus" className="settings-panel-group" {...panelMotion}>
                   {isDesktop && (
-                    <section className="settings-card" aria-labelledby="sec-window-guard">
-                      <div className="settings-card-head">
-                        <ShieldCheck size={17} strokeWidth={2} aria-hidden="true" />
-                        <h3 id="sec-window-guard">
-                          {lang === 'en' ? 'Window Distraction Guard' : 'Khóa xao nhãng (App / Web)'}
-                        </h3>
-                      </div>
-                      <div className="settings-row">
-                        <div className="settings-row-info">
-                          <label htmlFor="toggle-window-guard" className="settings-label">
-                            {lang === 'en'
-                              ? 'Warn when switching to distracting apps or sites during Focus'
-                              : 'Cảnh báo khi mở TikTok, Facebook, Game... lúc đang Focus'}
-                          </label>
-                          <p className="settings-hint">
-                            {lang === 'en'
-                              ? 'Detects browser URLs (Chrome, Edge, Brave, Cốc Cốc, Firefox) & desktop apps without a webcam — nudges with a live timer on Dynamic Island.'
-                              : 'Tự đọc URL trình duyệt (Chrome, Edge, Brave, Cốc Cốc, Firefox) & app — nhắc nhẹ kèm bộ đếm trên Dynamic Island, không cần webcam.'}
-                          </p>
-                        </div>
-                        <ToggleSwitch
-                          id="toggle-window-guard"
-                          checked={settings.windowGuardEnabled !== false}
-                          label={lang === 'en' ? 'Window Distraction Guard' : 'Khóa xao nhãng'}
-                          onChange={(next) => onUpdateSettings({ windowGuardEnabled: next })}
-                        />
-                      </div>
-                      {settings.windowGuardEnabled !== false && (
-                        <div className="settings-row">
-                          <div className="settings-row-info">
-                            <label htmlFor="input-window-guard-kw" className="settings-label">
-                              {lang === 'en' ? 'Extra blocked keywords' : 'Từ khóa chặn thêm'}
-                            </label>
-                            <p className="settings-hint">
-                              {lang === 'en'
-                                ? 'Comma-separated URLs or titles (e.g. youtube, bilibili, truyen)'
-                                : 'Ngăn cách bằng dấu phẩy, hỗ trợ tiếng Việt có dấu (vd: youtube, truyện, bóng đá)'}
-                            </p>
-                          </div>
-                          <input
-                            id="input-window-guard-kw"
-                            type="text"
-                            className="field-input mcp-input"
-                            value={settings.windowGuardKeywords ?? ''}
-                            placeholder="shopee, bilibili"
-                            onChange={(e) => onUpdateSettings({ windowGuardKeywords: e.target.value })}
-                          />
-                        </div>
-                      )}
-                    </section>
+                    <Suspense fallback={null}>
+                      <DistractionShieldSettings
+                        settings={settings}
+                        lang={lang}
+                        isFocusActive={isFocusActive}
+                        onUpdateSettings={onUpdateSettings}
+                      />
+                    </Suspense>
                   )}
         <section className="settings-card" aria-labelledby="sec-focus">
           <div className="settings-card-head">

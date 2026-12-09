@@ -113,6 +113,9 @@ const MIN_OS_NOTIFICATION_GAP_MS = 2500;
 let mainWindow = null;
 let miniClockWindow = null;
 let miniClockPos = null;
+let miniClockOffsetX = 0;
+let miniClockMetrics = { compactW: 120, compactH: 36 };
+let ignoreMiniClockMovedUntil = 0;
 let miniClockReady = false;
 let miniClockDismissed = false;
 let miniClockState = {
@@ -356,11 +359,17 @@ function sanitizeMiniClockIsland(raw) {
     i.layout === 'music_stage' || i.layout === 'cinema_bar'
       ? i.layout
       : 'alcove_split';
+  const anchor =
+    i.anchor === 'below_tabs' || i.anchor === 'bottom_center' || i.anchor === 'bottom_right'
+      ? i.anchor
+      : 'top_center';
   return {
     style,
     size,
     accent,
     layout,
+    anchor,
+    reactionsEnabled: i.reactionsEnabled !== false,
     transparency: clamp01(i.transparency, 0.82),
     bgPreset,
     bgTransparent: i.bgTransparent !== false,
@@ -370,6 +379,27 @@ function sanitizeMiniClockIsland(raw) {
     hoverExpand: i.hoverExpand !== false,
     alwaysOnMinimize: i.alwaysOnMinimize !== false,
   };
+}
+
+const VALID_REACTION_KINDS = new Set([
+  'focus_complete',
+  'focus_start',
+  'halfway',
+  'shield_blocked',
+  'streak_up',
+  'break_done',
+]);
+
+function sanitizeMiniClockReaction(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const kind = VALID_REACTION_KINDS.has(raw.kind) ? raw.kind : '';
+  const id = typeof raw.id === 'string' ? raw.id.slice(0, 64) : '';
+  const title = typeof raw.title === 'string' ? raw.title.replace(/[\u0000-\u001f]/g, ' ').slice(0, 64) : '';
+  if (!kind || !id || !title) return null;
+  const subtitle = typeof raw.subtitle === 'string' ? raw.subtitle.replace(/[\u0000-\u001f]/g, ' ').slice(0, 96) : '';
+  const dur = Number(raw.durationMs);
+  const durationMs = Number.isFinite(dur) ? Math.max(1500, Math.min(8000, Math.round(dur))) : 3800;
+  return { id, kind, title, subtitle, durationMs };
 }
 
 function sanitizeMiniClockPayload(payload) {
@@ -403,6 +433,11 @@ function sanitizeMiniClockPayload(payload) {
       Number.isFinite(Number(p.distractionSince)) && Number(p.distractionSince) > 0
         ? Math.floor(Number(p.distractionSince))
         : 0,
+    distractionCountdownSec:
+      Number.isFinite(Number(p.distractionCountdownSec)) && Number(p.distractionCountdownSec) > 0
+        ? Math.min(120, Math.floor(Number(p.distractionCountdownSec)))
+        : 0,
+    reaction: sanitizeMiniClockReaction(p.reaction),
   };
 }
 
@@ -432,7 +467,7 @@ function sendMiniClockBg() {
 const MINI_CLOCK_IDLE_DESTROY_MS = 90_000;
 let miniClockIdleDestroyTimer = null;
 
-function getTopCenterMiniClockBounds(targetDisplay) {
+function getAnchorMiniClockBounds(anchor, targetDisplay) {
   let display = targetDisplay;
   if (!display) {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -442,31 +477,96 @@ function getTopCenterMiniClockBounds(targetDisplay) {
     }
   }
   const wa = display.workArea;
+  const pillH = Math.max(36, Math.round(miniClockMetrics.compactH || 36));
+  const pillW = Math.min(STAGE_USABLE_W, Math.max(108, Math.round(miniClockMetrics.compactW || 120)));
+  if (anchor === 'below_tabs') {
+    return {
+      x: Math.round(wa.x + (wa.width - MINI_CLOCK_WIDTH) / 2),
+      y: Math.round(wa.y + 30),
+      offsetX: 0,
+    };
+  }
+  if (anchor === 'bottom_center') {
+    return {
+      x: Math.round(wa.x + (wa.width - MINI_CLOCK_WIDTH) / 2),
+      y: Math.round(wa.y + wa.height - pillH - STAGE_PAD_TOP - 8),
+      offsetX: 0,
+    };
+  }
+  if (anchor === 'bottom_right') {
+    const centerRight = wa.x + wa.width - 14 - Math.round(pillW / 2);
+    const clamped = clampMiniClockPillCenter(
+      centerRight,
+      wa.y + wa.height - pillH - STAGE_PAD_TOP - 8,
+      display
+    );
+    return clamped;
+  }
   return {
     x: Math.round(wa.x + (wa.width - MINI_CLOCK_WIDTH) / 2),
-    y: Math.round(wa.y + 6),
+    y: Math.round(wa.y - 6),
+    offsetX: 0,
   };
 }
 
-function clampMiniClockToDisplay(x, y, display) {
+function getTopCenterMiniClockBounds(targetDisplay) {
+  const anchor = miniClockState.island?.anchor || 'top_center';
+  return getAnchorMiniClockBounds(anchor, targetDisplay);
+}
+
+const STAGE_USABLE_W = 572;
+const STAGE_PAD_TOP = 16;
+const EDGE_GAP = 6;
+
+function clampMiniClockPillCenter(pillCenterX, y, display) {
   const target = display || screen.getPrimaryDisplay();
   const wa = target.workArea;
-  const all = screen.getAllDisplays();
-  const hasLeftNeighbor = all.some(
-    (d) => d.id !== target.id && d.workArea.x + d.workArea.width <= wa.x + 8
-  );
-  const hasRightNeighbor = all.some(
-    (d) => d.id !== target.id && d.workArea.x >= wa.x + wa.width - 8
-  );
-  const leftAllowance = hasLeftNeighbor ? 120 : 0;
-  const rightAllowance = hasRightNeighbor ? 120 : 0;
-  return {
-    x: Math.max(
-      wa.x - leftAllowance,
-      Math.min(wa.x + wa.width - MINI_CLOCK_WIDTH + rightAllowance, Math.round(x))
-    ),
-    y: Math.max(wa.y, Math.min(wa.y + wa.height - 96, Math.round(y))),
-  };
+  const halfW = Math.min(Math.floor(STAGE_USABLE_W / 2), Math.max(48, Math.round(miniClockMetrics.compactW / 2)));
+  const minCenter = wa.x + EDGE_GAP + halfW;
+  const maxCenter = wa.x + wa.width - EDGE_GAP - halfW;
+  const clampedCenter = minCenter <= maxCenter
+    ? Math.max(minCenter, Math.min(maxCenter, Math.round(pillCenterX)))
+    : Math.round(wa.x + wa.width / 2);
+
+  const minWinX = wa.x;
+  const maxWinX = wa.x + wa.width - MINI_CLOCK_WIDTH;
+  const desiredWinX = Math.round(clampedCenter - MINI_CLOCK_WIDTH / 2);
+  const winX = minWinX <= maxWinX
+    ? Math.max(minWinX, Math.min(maxWinX, desiredWinX))
+    : Math.round(wa.x + (wa.width - MINI_CLOCK_WIDTH) / 2);
+
+  const maxOffset = Math.max(0, Math.floor(STAGE_USABLE_W / 2) - halfW);
+  const rawOffsetX = Math.round(clampedCenter - (winX + MINI_CLOCK_WIDTH / 2));
+  const offsetX = Math.max(-maxOffset, Math.min(maxOffset, rawOffsetX));
+  const pillH = Math.max(36, Math.round(miniClockMetrics.compactH || 36));
+  const minWinY = wa.y - 12;
+  const maxWinY = Math.max(minWinY, wa.y + wa.height - pillH - STAGE_PAD_TOP - 4);
+  const winY = Math.max(minWinY, Math.min(maxWinY, Math.round(y)));
+
+  return { x: winX, y: winY, offsetX };
+}
+
+function clampMiniClockToDisplay(x, y, display) {
+  const pillCenterX = Math.round(x) + MINI_CLOCK_WIDTH / 2 + miniClockOffsetX;
+  return clampMiniClockPillCenter(pillCenterX, y, display);
+}
+
+function applyMiniClockBounds(winX, winY, offsetX = 0) {
+  const nextX = Math.round(winX);
+  const nextY = Math.round(winY);
+  const nextOffsetX = Math.round(offsetX);
+  miniClockPos = { x: nextX, y: nextY };
+  miniClockOffsetX = nextOffsetX;
+  if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+  ignoreMiniClockMovedUntil = Date.now() + 140;
+  try {
+    miniClockWindow.setPosition(nextX, nextY, false);
+  } catch {
+    // Ignore if window was destroyed mid-call
+  }
+  if (miniClockReady) {
+    miniClockWindow.webContents.send('mini-clock-offset', miniClockOffsetX);
+  }
 }
 
 function getDefaultMiniClockBounds() {
@@ -498,11 +598,18 @@ function ensureMiniClockWindow() {
     return miniClockWindow;
   }
 
-  const { x, y } = getDefaultMiniClockBounds();
+  const initial = getDefaultMiniClockBounds();
+  const { x, y } = initial;
+  miniClockOffsetX = initial.offsetX || 0;
   miniClockReady = false;
   miniClockWindow = new BrowserWindow({
     width: MINI_CLOCK_WIDTH,
     height: MINI_CLOCK_HEIGHT,
+    useContentSize: true,
+    minWidth: MINI_CLOCK_WIDTH,
+    maxWidth: MINI_CLOCK_WIDTH,
+    minHeight: MINI_CLOCK_HEIGHT,
+    maxHeight: MINI_CLOCK_HEIGHT,
     x,
     y,
     frame: false,
@@ -547,7 +654,7 @@ function ensureMiniClockWindow() {
   });
 
   miniClockWindow.on('moved', () => {
-    if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+    if (!miniClockWindow || miniClockWindow.isDestroyed() || Date.now() < ignoreMiniClockMovedUntil) return;
     const [mx, my] = miniClockWindow.getPosition();
     miniClockPos = { x: mx, y: my };
   });
@@ -559,6 +666,7 @@ function ensureMiniClockWindow() {
     } catch {
       // Ignore on unsupported compositors
     }
+    miniClockWindow.webContents.send('mini-clock-offset', miniClockOffsetX);
     sendMiniClockAvatar();
     sendMiniClockBg();
     sendMiniClockState(true);
@@ -632,8 +740,7 @@ function moveMiniClockToNextDisplay() {
   const idx = displays.findIndex((d) => d.id === currentDisplay.id);
   const nextDisplay = displays[(idx + 1) % displays.length];
   const pos = getTopCenterMiniClockBounds(nextDisplay);
-  miniClockPos = pos;
-  win.setPosition(pos.x, pos.y);
+  applyMiniClockBounds(pos.x, pos.y, 0);
   miniClockDismissed = false;
   showMiniClock();
 }
@@ -983,11 +1090,17 @@ app.whenReady().then(async () => {
   const reclampMiniClockOnDisplayChange = () => {
     if (miniClockPos) {
       const targetDisplay = screen.getDisplayNearestPoint(miniClockPos);
-      miniClockPos = clampMiniClockToDisplay(miniClockPos.x, miniClockPos.y, targetDisplay);
+      const clamped = clampMiniClockToDisplay(miniClockPos.x, miniClockPos.y, targetDisplay);
+      miniClockPos = { x: clamped.x, y: clamped.y };
+      miniClockOffsetX = clamped.offsetX;
     }
     if (miniClockWindow && !miniClockWindow.isDestroyed()) {
-      const nextBounds = getDefaultMiniClockBounds();
-      miniClockWindow.setPosition(nextBounds.x, nextBounds.y);
+      if (miniClockPos) {
+        applyMiniClockBounds(miniClockPos.x, miniClockPos.y, miniClockOffsetX);
+      } else {
+        const nextBounds = getDefaultMiniClockBounds();
+        applyMiniClockBounds(nextBounds.x, nextBounds.y, nextBounds.offsetX || 0);
+      }
     }
   };
   screen.on('display-removed', reclampMiniClockOnDisplayChange);
@@ -2063,6 +2176,7 @@ app.whenReady().then(async () => {
 
   ipcMain.on('update-mini-clock', (_event, payload) => {
     const wasActive = miniClockState.active;
+    const prevAnchor = miniClockState.island?.anchor || 'top_center';
     if (payload && typeof payload === 'object' && 'avatar' in payload) {
       miniClockAvatar = sanitizeMiniClockAvatar(payload.avatar);
       sendMiniClockAvatar();
@@ -2072,6 +2186,15 @@ app.whenReady().then(async () => {
       sendMiniClockBg();
     }
     miniClockState = sanitizeMiniClockPayload(payload);
+    const nextAnchor = miniClockState.island?.anchor || 'top_center';
+    if (prevAnchor !== nextAnchor) {
+      const targetDisplay =
+        miniClockWindow && !miniClockWindow.isDestroyed()
+          ? screen.getDisplayMatching(miniClockWindow.getBounds())
+          : undefined;
+      const b = getAnchorMiniClockBounds(nextAnchor, targetDisplay);
+      applyMiniClockBounds(b.x, b.y, b.offsetX || 0);
+    }
     if (miniClockWindow && !miniClockWindow.isDestroyed()) {
       try {
         miniClockWindow.setContentProtection(Boolean(miniClockState.island?.hideInScreenshots));
@@ -2251,15 +2374,30 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.on('mini-clock-snap-center', () => {
+    const anchor = miniClockState.island?.anchor || 'top_center';
     if (!miniClockWindow || miniClockWindow.isDestroyed()) {
       miniClockPos = null;
+      miniClockOffsetX = 0;
       return;
     }
     const bounds = miniClockWindow.getBounds();
     const targetDisplay = screen.getDisplayMatching(bounds);
-    const pos = getTopCenterMiniClockBounds(targetDisplay);
-    miniClockPos = pos;
-    miniClockWindow.setPosition(pos.x, pos.y);
+    const pos = getAnchorMiniClockBounds(anchor, targetDisplay);
+    applyMiniClockBounds(pos.x, pos.y, pos.offsetX || 0);
+  });
+
+  ipcMain.on('mini-clock-metrics', (_event, rawMetrics) => {
+    if (!rawMetrics || typeof rawMetrics !== 'object') return;
+    const nextW = Math.max(90, Math.min(540, Math.round(Number(rawMetrics.compactW) || 120)));
+    const nextH = Math.max(30, Math.min(100, Math.round(Number(rawMetrics.compactH) || 36)));
+    miniClockMetrics = { compactW: nextW, compactH: nextH };
+    if (miniClockOffsetX !== 0 && miniClockWindow && !miniClockWindow.isDestroyed() && miniClockPos) {
+      const targetDisplay = screen.getDisplayMatching(miniClockWindow.getBounds());
+      const clamped = clampMiniClockToDisplay(miniClockPos.x, miniClockPos.y, targetDisplay);
+      if (clamped.x !== miniClockPos.x || clamped.y !== miniClockPos.y || clamped.offsetX !== miniClockOffsetX) {
+        applyMiniClockBounds(clamped.x, clamped.y, clamped.offsetX);
+      }
+    }
   });
 
   ipcMain.on('mini-clock-set-expanded', () => {
@@ -2387,7 +2525,7 @@ app.whenReady().then(async () => {
       '      $url = "";',
       '      $pl = if ($pname) { $pname.ToLowerInvariant() } else { "" };',
       '      if ($browsers -contains $pl) {',
-      '        if ($h -ne $lastHwnd -or $title -ne $lastTitle) {',
+      '        if ($h -ne $lastHwnd -or $title -ne $lastTitle -or [string]::IsNullOrEmpty($lastUrl)) {',
       '          $url = [Win32FG]::GetBrowserUrl($h);',
       '        } else {',
       '          $url = $lastUrl;',
@@ -2397,10 +2535,11 @@ app.whenReady().then(async () => {
       '      $cProc = ($pname -replace "[\\r\\n\\t]+", " ");',
       '      $cTitle = ($title -replace "[\\r\\n\\t]+", " ");',
       '      $cUrl = ($url -replace "[\\r\\n\\t]+", " ");',
-      '      [Console]::Out.WriteLine(($cProc + "`t" + $cTitle + "`t" + $cUrl));',
+      '      $hwndNum = $h.ToInt64();',
+      '      [Console]::Out.WriteLine(($cProc + "`t" + $cTitle + "`t" + $cUrl + "`t" + $hwndNum));',
       '    }',
       '  } catch {}',
-      '  Start-Sleep -Milliseconds 2000;',
+      '  Start-Sleep -Milliseconds 1000;',
       '}',
     ].join('\n');
     try {
@@ -2416,15 +2555,17 @@ app.whenReady().then(async () => {
         buf = lines.pop() || '';
         for (const line of lines) {
           if (!line.includes('\t')) continue;
-          const [rawProc = '', rawTitle = '', rawUrl = ''] = line.split('\t');
+          const [rawProc = '', rawTitle = '', rawUrl = '', rawHwnd = '0'] = line.split('\t');
           const proc = rawProc.trim();
           const title = rawTitle.trim();
           const url = rawUrl.trim();
-          const key = `${proc}\t${title}\t${url}`;
+          const hwndNum = Number(rawHwnd.trim());
+          const hwnd = Number.isFinite(hwndNum) && hwndNum > 0 ? hwndNum : 0;
+          const key = `${proc}\t${title}\t${url}\t${hwnd}`;
           if (key === lastWindowKey) continue;
           lastWindowKey = key;
           if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('active-window-changed', { proc, title, url });
+            mainWindow.webContents.send('active-window-changed', { proc, title, url, hwnd });
           }
         }
       });
@@ -2439,6 +2580,113 @@ app.whenReady().then(async () => {
   ipcMain.on('set-window-guard', (_event, enabled) => {
     if (enabled) startWindowGuard();
     else stopWindowGuard();
+  });
+
+  const PROTECTED_SHELL_PROCS = new Set([
+    'lockin',
+    'explorer',
+    'taskmgr',
+    'dwm',
+    'shellexperiencehost',
+    'startmenuexperiencehost',
+    'searchhost',
+    'searchapp',
+    'lockapp',
+  ]);
+
+  ipcMain.handle('enforce-distraction-block', async (_event, rawPayload) => {
+    if (process.platform !== 'win32') return { ok: false, minimized: false };
+    const p = rawPayload && typeof rawPayload === 'object' ? rawPayload : {};
+    const hwndNum = Math.floor(Number(p.hwnd));
+    if (!Number.isFinite(hwndNum) || hwndNum <= 0) {
+      return { ok: false, minimized: false };
+    }
+    const psCmd = [
+      'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public class Win32Min { [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }\';',
+      `$h = [IntPtr]${hwndNum};`,
+      '$pidOut = 0; [void][Win32Min]::GetWindowThreadProcessId($h, [ref]$pidOut);',
+      '$pname = ""; if ($pidOut -gt 0) { $pname = (Get-Process -Id $pidOut -ErrorAction SilentlyContinue).ProcessName }',
+      '$pl = if ($pname) { $pname.ToLowerInvariant() } else { "" };',
+      `$safe = @(${Array.from(PROTECTED_SHELL_PROCS).map((s) => `'${s}'`).join(',')});`,
+      'if ($safe -contains $pl) { Write-Output "SAFE"; exit 0 }',
+      '[void][Win32Min]::ShowWindow($h, 6); Write-Output "MINIMIZED";',
+    ].join(' ');
+    const minimized = await new Promise((resolve) => {
+      try {
+        const proc = spawn(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCmd],
+          { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+        );
+        let out = '';
+        const timer = setTimeout(() => {
+          try { proc.kill(); } catch {}
+          resolve(false);
+        }, 2500);
+        proc.stdout?.on('data', (d) => { out += d.toString('utf8'); });
+        proc.on('exit', () => {
+          clearTimeout(timer);
+          resolve(out.includes('MINIMIZED'));
+        });
+      } catch {
+        resolve(false);
+      }
+    });
+    if (minimized && p.bringLockInToFront && mainWindow && !mainWindow.isDestroyed()) {
+      try {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.setAlwaysOnTop(true);
+        mainWindow.focus();
+        mainWindow.setAlwaysOnTop(false);
+      } catch {
+        // Ignore
+      }
+    }
+    return { ok: Boolean(minimized), minimized: Boolean(minimized) };
+  });
+
+  ipcMain.handle('list-running-apps', async () => {
+    if (process.platform !== 'win32') return [];
+    const psCmd = [
+      '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;',
+      'Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle } |',
+      'Select-Object ProcessName, MainWindowTitle |',
+      'ForEach-Object { ($_.ProcessName -replace "[\\r\\n\\t]+"," ") + "`t" + ($_.MainWindowTitle -replace "[\\r\\n\\t]+"," ") }',
+    ].join(' ');
+    return await new Promise((resolve) => {
+      try {
+        const proc = spawn(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCmd],
+          { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+        );
+        let out = '';
+        const timer = setTimeout(() => {
+          try { proc.kill(); } catch {}
+          resolve([]);
+        }, 4000);
+        proc.stdout?.on('data', (d) => { out += d.toString('utf8'); });
+        proc.on('exit', () => {
+          clearTimeout(timer);
+          const seen = new Set();
+          const list = [];
+          for (const line of out.split(/\r?\n/)) {
+            if (!line.includes('\t')) continue;
+            const [rawProc = '', rawTitle = ''] = line.split('\t');
+            const pName = rawProc.trim();
+            const title = rawTitle.trim();
+            const key = pName.toLowerCase();
+            if (!key || PROTECTED_SHELL_PROCS.has(key) || seen.has(key)) continue;
+            seen.add(key);
+            list.push({ proc: pName, title: title.slice(0, 80) });
+          }
+          resolve(list);
+        });
+      } catch {
+        resolve([]);
+      }
+    });
   });
 
   app.on('before-quit', () => {
@@ -2574,23 +2822,31 @@ app.whenReady().then(async () => {
     if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
     const [winX, winY] = miniClockWindow.getPosition();
     const cursor = screen.getCursorScreenPoint();
-    miniDragOrigin = { winX, winY, cursorX: cursor.x, cursorY: cursor.y };
+    miniDragOrigin = {
+      pillCenterX: winX + MINI_CLOCK_WIDTH / 2 + miniClockOffsetX,
+      winY,
+      cursorX: cursor.x,
+      cursorY: cursor.y,
+    };
   });
-  ipcMain.on('mini-clock-drag-move', (_event, dx, dy) => {
+  ipcMain.on('mini-clock-drag-move', (_event, dx, dy, recenter) => {
     if (!miniDragOrigin || !miniClockWindow || miniClockWindow.isDestroyed()) return;
     const cursor = screen.getCursorScreenPoint();
+    if (recenter) {
+      miniDragOrigin.pillCenterX = cursor.x;
+      miniDragOrigin.cursorX = cursor.x;
+    }
     const deltaX = Number.isFinite(cursor.x - miniDragOrigin.cursorX)
       ? cursor.x - miniDragOrigin.cursorX
       : (Number(dx) || 0);
     const deltaY = Number.isFinite(cursor.y - miniDragOrigin.cursorY)
       ? cursor.y - miniDragOrigin.cursorY
       : (Number(dy) || 0);
-    const nx = Math.round(miniDragOrigin.winX + deltaX);
-    const ny = Math.round(miniDragOrigin.winY + deltaY);
+    const desiredCenterX = Math.round(miniDragOrigin.pillCenterX + deltaX);
+    const desiredY = Math.round(miniDragOrigin.winY + deltaY);
     const targetDisplay = screen.getDisplayNearestPoint(cursor);
-    const clamped = clampMiniClockToDisplay(nx, ny, targetDisplay);
-    miniClockWindow.setPosition(clamped.x, clamped.y);
-    miniClockPos = { x: clamped.x, y: clamped.y };
+    const clamped = clampMiniClockPillCenter(desiredCenterX, desiredY, targetDisplay);
+    applyMiniClockBounds(clamped.x, clamped.y, clamped.offsetX);
   });
 
   ipcMain.handle('auto-backup-save', (_event, dateKey, jsonString) => {

@@ -19,6 +19,7 @@ import {
   miniClockStatusLine,
   resolveMiniClockPrefs,
   type IslandAccentId,
+  type IslandAnchorId,
   type IslandBgPresetId,
   type IslandLayoutId,
   type IslandSizeId,
@@ -37,6 +38,20 @@ import { ToggleSwitch } from './ToggleSwitch';
 
 const MODES: MiniClockStatusMode[] = ['fun', 'calm', 'custom', 'off'];
 const LAYOUTS: IslandLayoutId[] = ['alcove_split', 'music_stage', 'cinema_bar'];
+const ANCHORS: IslandAnchorId[] = ['top_center', 'below_tabs', 'bottom_center', 'bottom_right'];
+
+function anchorLabel(a: IslandAnchorId, en: boolean) {
+  switch (a) {
+    case 'below_tabs':
+      return en ? 'Below tabs (+44px)' : 'Dưới thanh tab';
+    case 'bottom_center':
+      return en ? 'Bottom center' : 'Đáy giữa';
+    case 'bottom_right':
+      return en ? 'Bottom right' : 'Góc dưới phải';
+    default:
+      return en ? 'Top edge' : 'Mép trên';
+  }
+}
 const STYLES: IslandStyleId[] = ['dark_glass', 'liquid_clear', 'obsidian', 'aurora_edge'];
 const SIZES: IslandSizeId[] = ['compact', 'standard', 'wide'];
 const ACCENTS: IslandAccentId[] = ['auto', 'ice', 'amber', 'cyan', 'lavender'];
@@ -182,11 +197,13 @@ export function MiniClockSettings({
   lang,
   theme,
   onUpdateSettings,
+  onPreviewReaction,
 }: {
   settings: Settings;
   lang: AppLanguage;
   theme: 'light' | 'dark';
   onUpdateSettings: (partial: Partial<Settings>) => void;
+  onPreviewReaction?: () => void;
 }) {
   const en = lang === 'en';
   const reduced = useReducedMotion();
@@ -975,6 +992,78 @@ export function MiniClockSettings({
           label={en ? 'Show music waveform' : 'Hiện sóng nhạc 5 vạch'}
           onChange={(next) => save({ showWaveform: next })}
         />
+      </div>
+
+      {/* Island Anchor (Avoid Browser Tabs) */}
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <span className="settings-label" id="island-anchor-label">
+            {en ? 'Dock position (avoid browser tabs)' : 'Vị trí neo (né thanh tab)'}
+          </span>
+          <p className="settings-hint">
+            {en
+              ? 'Choose "Below tabs" to leave Chrome/Edge tabs unobstructed, or hold Alt while hovering to click straight through.'
+              : 'Chọn "Dưới thanh tab" để không che tab Chrome/Edge, hoặc giữ phím Alt khi rê chuột để bấm xuyên qua đảo.'}
+          </p>
+        </div>
+        <div className="segmented-track" role="radiogroup" aria-labelledby="island-anchor-label">
+          {ANCHORS.map((anc) => {
+            const active = prefs.anchor === anc;
+            return (
+              <button
+                key={anc}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`segmented-btn${active ? ' is-active' : ''}`}
+                onClick={() => save({ anchor: anc })}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="settings-island-anchor-pill"
+                    className="segmented-pill"
+                    transition={reduced ? { duration: 0.1 } : MOTION_SPRING}
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="segmented-label">{anchorLabel(anc, en)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Island Reactions (Thumbs-Up Like & Milestones) */}
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <label htmlFor="toggle-island-reactions" className="settings-label">
+            {en ? 'Expressive pop-up reactions (Like 👍)' : 'Hiệu ứng biểu cảm & Pop-up (Like 👍)'}
+          </label>
+          <p className="settings-hint">
+            {en
+              ? 'Island animates a thumbs-up when finishing a session, flame at halfway, and shield lock on blocks.'
+              : 'Giơ ngón Like khi xong 1 lượt Focus, ngọn lửa giữa chặng và khiên khóa khi chặn xao nhãng.'}
+          </p>
+        </div>
+        <div className="settings-row-actions">
+          {onPreviewReaction && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onPreviewReaction}
+              data-testid="preview-island-reaction"
+            >
+              <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
+              <span>{en ? 'Test Like 👍' : 'Thử Like 👍'}</span>
+            </button>
+          )}
+          <ToggleSwitch
+            id="toggle-island-reactions"
+            checked={prefs.reactionsEnabled}
+            label={en ? 'Expressive pop-up reactions' : 'Hiệu ứng biểu cảm Dynamic Island'}
+            onChange={(next) => save({ reactionsEnabled: next })}
+          />
+        </div>
       </div>
 
       <div className="settings-row">
