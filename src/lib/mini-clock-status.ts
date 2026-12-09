@@ -11,9 +11,26 @@ export type IslandReactionKind =
   | 'focus_complete'
   | 'focus_start'
   | 'halfway'
+  | 'last_minute'
   | 'shield_blocked'
-  | 'streak_up'
-  | 'break_done';
+  | 'paused_reminder'
+  | 'break_done'
+  | 'streak_up';
+export type IslandReactionStyle = 'lively' | 'minimal' | 'milestones';
+export type IslandReactionActionId = 'start_break' | 'start_next_focus' | 'resume_focus' | 'open_focus';
+export interface IslandReactionCta {
+  label: string;
+  action: IslandReactionActionId;
+}
+export interface IslandReactionPayload {
+  id: string;
+  kind: IslandReactionKind;
+  title: string;
+  subtitle?: string;
+  durationMs?: number;
+  cta?: IslandReactionCta;
+  secondaryCta?: IslandReactionCta;
+}
 export type IslandStyleId = 'dark_glass' | 'liquid_clear' | 'obsidian' | 'aurora_edge';
 export type IslandSizeId = 'compact' | 'standard' | 'wide';
 export type IslandAccentId = 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
@@ -31,6 +48,8 @@ export interface MiniClockPrefs {
   anchor: IslandAnchorId;
   /** Expressive reaction pop-ups (animated Like, milestones, Shield lock). */
   reactionsEnabled: boolean;
+  /** Visual personality style for Dynamic Island reactions. */
+  reactionStyle: IslandReactionStyle;
   /** Dynamic Island visual material preset. */
   style: IslandStyleId;
   /** Dynamic Island expanded width preset. */
@@ -64,6 +83,7 @@ export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   layout: 'alcove_split',
   anchor: 'top_center',
   reactionsEnabled: true,
+  reactionStyle: 'lively',
   style: 'dark_glass',
   size: 'standard',
   accent: 'auto',
@@ -89,6 +109,7 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
   const accent = p?.accent;
   const bgPreset = p?.bgPreset;
   const rawTransp = Number(p?.transparency);
+  const reactionStyle = p?.reactionStyle;
   const transparency = Number.isFinite(rawTransp)
     ? Math.max(0, Math.min(1, rawTransp))
     : DEFAULT_MINI_CLOCK_PREFS.transparency;
@@ -108,6 +129,8 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
         ? anchor
         : 'top_center',
     reactionsEnabled: p?.reactionsEnabled ?? DEFAULT_MINI_CLOCK_PREFS.reactionsEnabled,
+    reactionStyle:
+      reactionStyle === 'minimal' || reactionStyle === 'milestones' ? reactionStyle : 'lively',
     style:
       style === 'dark_glass' || style === 'liquid_clear' || style === 'obsidian' || style === 'aurora_edge'
         ? style

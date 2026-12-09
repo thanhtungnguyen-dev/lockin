@@ -58,6 +58,7 @@ import { MOTION_EASE, MOTION_SPRING } from '../motion';
 import { ToggleSwitch } from './ToggleSwitch';
 import { GlassSelect, type GlassSelectItem } from './GlassSelect';
 import { MiniClockSettings } from './MiniClockSettings';
+import type { IslandReactionKind } from '../lib/mini-clock-status';
 import { VisualEffectsSettings } from './VisualEffectsSettings';
 import { processAvatarFile } from '../lib/avatar';
 import { getAppLogoAssetUrl } from '../lib/app-logo-mood';
@@ -101,7 +102,7 @@ interface SettingsViewProps {
   onReplayTour?: () => void;
   requestedCategory?: { category: SettingsCategory; nonce: number } | null;
   isFocusActive?: boolean;
-  onPreviewReaction?: () => void;
+  onPreviewReaction?: (kind: IslandReactionKind) => void;
 }
 
 const SettingsClockDigits = memo(function SettingsClockDigits({ tz }: { tz: TzSetting }) {

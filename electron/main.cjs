@@ -370,6 +370,7 @@ function sanitizeMiniClockIsland(raw) {
     layout,
     anchor,
     reactionsEnabled: i.reactionsEnabled !== false,
+    reactionStyle: i.reactionStyle === 'minimal' || i.reactionStyle === 'milestones' ? i.reactionStyle : 'lively',
     transparency: clamp01(i.transparency, 0.82),
     bgPreset,
     bgTransparent: i.bgTransparent !== false,
@@ -385,10 +386,27 @@ const VALID_REACTION_KINDS = new Set([
   'focus_complete',
   'focus_start',
   'halfway',
+  'last_minute',
   'shield_blocked',
-  'streak_up',
+  'paused_reminder',
   'break_done',
+  'streak_up',
 ]);
+
+const VALID_REACTION_ACTIONS = new Set([
+  'start_break',
+  'start_next_focus',
+  'resume_focus',
+  'open_focus',
+]);
+
+function sanitizeReactionBtn(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const action = VALID_REACTION_ACTIONS.has(raw.action) ? raw.action : '';
+  const label = typeof raw.label === 'string' ? raw.label.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 24) : '';
+  if (!action || !label) return null;
+  return { label, action };
+}
 
 function sanitizeMiniClockReaction(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -399,7 +417,17 @@ function sanitizeMiniClockReaction(raw) {
   const subtitle = typeof raw.subtitle === 'string' ? raw.subtitle.replace(/[\u0000-\u001f]/g, ' ').slice(0, 96) : '';
   const dur = Number(raw.durationMs);
   const durationMs = Number.isFinite(dur) ? Math.max(1500, Math.min(8000, Math.round(dur))) : 3800;
-  return { id, kind, title, subtitle, durationMs };
+  const cta = sanitizeReactionBtn(raw.cta);
+  const secondaryCta = sanitizeReactionBtn(raw.secondaryCta);
+  return {
+    id,
+    kind,
+    title,
+    subtitle,
+    durationMs,
+    ...(cta ? { cta } : {}),
+    ...(secondaryCta ? { secondaryCta } : {}),
+  };
 }
 
 function sanitizeMiniClockPayload(payload) {
@@ -2240,6 +2268,20 @@ app.whenReady().then(async () => {
   ipcMain.on('mini-clock-toggle-pause', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('mini-clock-action', 'toggle-pause');
+    }
+  });
+
+  ipcMain.on('mini-clock-reaction-action', (_event, rawAction) => {
+    if (typeof rawAction !== 'string' || !VALID_REACTION_ACTIONS.has(rawAction)) return;
+    if (rawAction === 'open_focus') {
+      hideMiniClock();
+      showAndNavigate('focus');
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('mini-clock-action', {
+        action: 'reaction-action',
+        reactionAction: rawAction,
+      });
     }
   });
 

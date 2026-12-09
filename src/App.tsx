@@ -29,7 +29,12 @@ import { useStableCallback } from './hooks/useStableCallback';
 import { resolveGlassCssVars } from './lib/appearance';
 import { syncAmbientEngine } from './lib/ambient';
 import { getAppLogoAssetUrl, resolveAppLogoState } from './lib/app-logo-mood';
-import { miniClockStatusLine, resolveMiniClockPrefs, type IslandReactionKind } from './lib/mini-clock-status';
+import {
+  miniClockStatusLine,
+  resolveMiniClockPrefs,
+  type IslandReactionCta,
+  type IslandReactionKind,
+} from './lib/mini-clock-status';
 import { buildMochiStreakNotification, buildMochiTestNotification, notificationSeed, type MochiNudgeContext } from './lib/mochi-notifications';
 import { fireMiniConfetti } from './lib/celebrate';
 import { focusElapsedSeconds, focusRemainingMs, getActiveFocusSession, liveFocusSeconds } from './lib/focus';
@@ -1296,12 +1301,22 @@ export function App() {
   const [focusShieldEvent, setFocusShieldEvent] = useState<FocusShieldEvent | null>(null);
   const blockedSessionCountRef = useRef(0);
   const halfwayReactedForRef = useRef<string | null>(null);
+  const lastMinuteReactedForRef = useRef<string | null>(null);
+  const pausedReminderForRef = useRef<string | null>(null);
+  const pausedSinceRef = useRef<number | null>(null);
+  const handleFocusStartRef = useRef<((preset: FocusPresetKey, taskId?: string) => void) | null>(null);
+  const lastPresetRef = useRef<FocusPresetKey>(state.settings.focusPreset);
+  useEffect(() => {
+    lastPresetRef.current = state.settings.focusPreset;
+  }, [state.settings.focusPreset]);
   const [islandReaction, setIslandReaction] = useState<{
     id: string;
     kind: IslandReactionKind;
     title: string;
     subtitle?: string;
     durationMs?: number;
+    cta?: IslandReactionCta;
+    secondaryCta?: IslandReactionCta;
   } | null>(null);
   const reactionClearTimerRef = useRef<number | null>(null);
   const windowGuardDwellRef = useRef<{
@@ -1321,8 +1336,29 @@ export function App() {
   const miniPrefs = useMemo(() => resolveMiniClockPrefs(state.settings.miniClock), [state.settings.miniClock]);
 
   const triggerIslandReaction = useCallback(
-    (kind: IslandReactionKind, title: string, subtitle?: string, durationMs = 3800) => {
+    (
+      kind: IslandReactionKind,
+      title: string,
+      subtitle?: string,
+      opts?: {
+        durationMs?: number;
+        cta?: IslandReactionCta;
+        secondaryCta?: IslandReactionCta;
+        forcePreview?: boolean;
+      }
+    ) => {
       if (exam || miniPrefs.reactionsEnabled === false) return;
+      if (
+        !opts?.forcePreview &&
+        miniPrefs.reactionStyle === 'milestones' &&
+        kind !== 'focus_complete' &&
+        kind !== 'shield_blocked' &&
+        kind !== 'streak_up' &&
+        kind !== 'break_done'
+      ) {
+        return;
+      }
+      const durationMs = opts?.durationMs ?? 3800;
       if (reactionClearTimerRef.current !== null) {
         window.clearTimeout(reactionClearTimerRef.current);
       }
@@ -1332,13 +1368,15 @@ export function App() {
         title,
         subtitle,
         durationMs,
+        cta: opts?.cta,
+        secondaryCta: opts?.secondaryCta,
       });
       reactionClearTimerRef.current = window.setTimeout(() => {
         reactionClearTimerRef.current = null;
         setIslandReaction(null);
       }, durationMs + 400);
     },
-    [exam, miniPrefs.reactionsEnabled]
+    [exam, miniPrefs.reactionsEnabled, miniPrefs.reactionStyle]
   );
 
   useEffect(() => {
@@ -1429,9 +1467,11 @@ export function App() {
             });
             triggerIslandReaction(
               'shield_blocked',
-              language === 'en' ? `Blocked ${cur.label}` : `Đã khóa ${cur.label}`,
-              language === 'en' ? 'Stayed locked in!' : 'Giữ vững tập trung!',
-              3500
+              language === 'en' ? `Blocked ${cur.label}!` : `Đã chặn ${cur.label}!`,
+              language === 'en'
+                ? 'Shield minimized window · Streak protected'
+                : 'Lá chắn đã thu nhỏ cửa sổ · Giữ chuỗi an toàn',
+              { durationMs: 3800 }
             );
           }
         }
@@ -1538,6 +1578,7 @@ export function App() {
         layout: miniPrefs.layout,
         anchor: miniPrefs.anchor,
         reactionsEnabled: miniPrefs.reactionsEnabled,
+        reactionStyle: miniPrefs.reactionStyle,
         size: miniPrefs.size,
         accent: miniPrefs.accent,
         transparency: miniPrefs.transparency,
@@ -1573,6 +1614,24 @@ export function App() {
       }
       if (action === 'music-toggle' || action === 'music-next' || action === 'music-prev') {
         musicActionRef.current?.(action);
+        return;
+      }
+      if (action && typeof action === 'object' && action.action === 'reaction-action') {
+        const ra = action.reactionAction;
+        const sess = activeSessionRef.current;
+        if (ra === 'start_break') {
+          if (sess && (sess.status === 'break-offer' || sess.phase === 'focus')) {
+            dispatch({ type: 'FOCUS_START_BREAK', now: nowRef.current });
+          }
+        } else if (ra === 'start_next_focus') {
+          handleFocusStartRef.current?.(lastPresetRef.current || '25/5');
+        } else if (ra === 'resume_focus') {
+          if (sess && sess.status === 'paused') {
+            dispatch({ type: 'FOCUS_RESUME', now: nowRef.current });
+          }
+        } else if (ra === 'open_focus') {
+          setFocusRoomOpen(true);
+        }
         return;
       }
       if (action !== 'toggle-pause') return;
@@ -1763,10 +1822,20 @@ export function App() {
         setCelebrateMode('goal');
         setCelebrateOpen(true);
         triggerIslandReaction(
-          'focus_complete',
-          language === 'en' ? `Goal reached! +${activeSession.focusMinutes}m` : `Đạt mục tiêu! +${activeSession.focusMinutes}p`,
+          'streak_up',
+          language === 'en' ? `Daily goal reached! +${activeSession.focusMinutes}m` : `Đạt mục tiêu hôm nay! +${activeSession.focusMinutes}p`,
           language === 'en' ? 'Thumbs up for your consistency!' : 'Tuyệt vời! Bạn giữ nhịp quá đỉnh!',
-          4200
+          {
+            durationMs: 5600,
+            cta: {
+              label: language === 'en' ? `Break ${activeSession.breakMinutes}m` : `Nghỉ ${activeSession.breakMinutes}p`,
+              action: 'start_break',
+            },
+            secondaryCta: {
+              label: language === 'en' ? 'Next' : 'Học tiếp',
+              action: 'start_next_focus',
+            },
+          }
         );
       } else {
         playFocusComplete();
@@ -1782,9 +1851,19 @@ export function App() {
         setCelebrateOpen(true);
         triggerIslandReaction(
           'focus_complete',
-          language === 'en' ? `Nice work! +${activeSession.focusMinutes}m` : `Xong ${activeSession.focusMinutes} phút!`,
-          praise?.text || (language === 'en' ? 'Take a quick breather' : 'Nghỉ giải lao chút nhé!'),
-          4200
+          language === 'en' ? `Nice work! +${activeSession.focusMinutes}m` : `Đỉnh quá! +${activeSession.focusMinutes} phút`,
+          praise?.text || (language === 'en' ? 'Take a quick breather' : 'Nghỉ ngơi chút rồi chiến tiếp nhé!'),
+          {
+            durationMs: 5600,
+            cta: {
+              label: language === 'en' ? `Break ${activeSession.breakMinutes}m` : `Nghỉ ${activeSession.breakMinutes}p`,
+              action: 'start_break',
+            },
+            secondaryCta: {
+              label: language === 'en' ? 'Next' : 'Học tiếp',
+              action: 'start_next_focus',
+            },
+          }
         );
         notify(
           {
@@ -1823,8 +1902,14 @@ export function App() {
       triggerIslandReaction(
         'break_done',
         language === 'en' ? 'Break over — ready!' : 'Hết giờ nghỉ rồi!',
-        language === 'en' ? 'Start your next session when ready' : 'Bắt đầu lượt tập trung mới thôi!',
-        3500
+        language === 'en' ? 'Start your next focus round?' : 'Làm tiếp một hiệp tập trung nhé?',
+        {
+          durationMs: 5200,
+          cta: {
+            label: language === 'en' ? 'Start now' : 'Bắt đầu ngay',
+            action: 'start_next_focus',
+          },
+        }
       );
     }
   }, [
@@ -2449,41 +2534,156 @@ export function App() {
       }
       blockedSessionCountRef.current = 0;
       halfwayReactedForRef.current = null;
+      lastMinuteReactedForRef.current = null;
+      pausedReminderForRef.current = null;
+      pausedSinceRef.current = null;
       triggerIslandReaction(
         'focus_start',
-        language === 'en' ? 'LockIn mode ON!' : 'Bắt đầu tập trung!',
-        language === 'en' ? 'Shield is watching out for distractions' : 'Lá chắn đang bảo vệ phiên học của bạn',
-        3000
+        language === 'en' ? 'LockIn mode ON!' : 'Vào guồng thôi!',
+        language === 'en' ? 'Shield is watching out for distractions' : 'Lá chắn sao nhãng đã sẵn sàng bảo vệ bạn',
+        { durationMs: 2800 }
       );
     },
     [state.settings.sessionKickoffVoice, handlePlanMove, language, triggerIslandReaction]
   );
 
-  // Halfway focus reaction for sessions >= 20 minutes
+  useEffect(() => {
+    handleFocusStartRef.current = handleFocusStart;
+  }, [handleFocusStart]);
+
+  // Halfway & Last-60s Sprint focus reactions
   useEffect(() => {
     if (!activeSession || activeSession.phase !== 'focus' || activeSession.status !== 'active') return;
-    if (activeSession.focusMinutes < 20 || halfwayReactedForRef.current === activeSession.id) return;
     const elapsed = focusElapsedSeconds(activeSession, now);
     const total = activeSession.focusMinutes * 60;
-    if (elapsed >= total * 0.5 && elapsed < total - 30) {
-      halfwayReactedForRef.current = activeSession.id;
+    const remaining = total - elapsed;
+    if (activeSession.focusMinutes >= 20 && halfwayReactedForRef.current !== activeSession.id) {
+      if (elapsed >= total * 0.5 && elapsed < total - 65) {
+        halfwayReactedForRef.current = activeSession.id;
+        triggerIslandReaction(
+          'halfway',
+          language === 'en' ? 'Halfway there!' : 'Nửa chặng rồi!',
+          language === 'en' ? 'Keep that momentum going' : 'Giữ nhịp tập trung cực tốt nhé!',
+          { durationMs: 3000 }
+        );
+      }
+    }
+    if (activeSession.focusMinutes >= 5 && lastMinuteReactedForRef.current !== activeSession.id) {
+      if (remaining <= 60 && remaining > 40) {
+        lastMinuteReactedForRef.current = activeSession.id;
+        triggerIslandReaction(
+          'last_minute',
+          language === 'en' ? 'Final 60s sprint!' : 'Còn 1 phút cuối!',
+          language === 'en' ? 'Finish strong on this round' : 'Nước rút chốt hạ thật đẹp nào!',
+          { durationMs: 3200 }
+        );
+      }
+    }
+  }, [activeSession, now, language, triggerIslandReaction]);
+
+  // Sleepy zZz reminder if paused >= 5 minutes
+  useEffect(() => {
+    if (!activeSession || activeSession.phase !== 'focus' || activeSession.status !== 'paused') {
+      pausedSinceRef.current = null;
+      pausedReminderForRef.current = null;
+      return;
+    }
+    if (pausedSinceRef.current === null) {
+      pausedSinceRef.current = now;
+      return;
+    }
+    const pausedSec = Math.floor((now - pausedSinceRef.current) / 1000);
+    const pauseKey = `${activeSession.id}-${pausedSinceRef.current}`;
+    if (pausedSec >= 300 && pausedReminderForRef.current !== pauseKey) {
+      pausedReminderForRef.current = pauseKey;
       triggerIslandReaction(
-        'halfway',
-        language === 'en' ? 'Halfway there!' : 'Đi được nửa chặng rồi!',
-        language === 'en' ? 'Keep that momentum going' : 'Giữ vững phong độ nhé!',
-        3200
+        'paused_reminder',
+        language === 'en' ? 'Paused for 5 minutes' : 'Nghỉ tay 5 phút rồi nè',
+        language === 'en' ? 'Ready to jump back in?' : 'Quay lại làm tiếp một nhịp nhé?',
+        {
+          durationMs: 5200,
+          cta: {
+            label: language === 'en' ? 'Resume' : 'Tiếp tục',
+            action: 'resume_focus',
+          },
+        }
       );
     }
   }, [activeSession, now, language, triggerIslandReaction]);
 
-  const handlePreviewIslandReaction = useCallback(() => {
-    triggerIslandReaction(
-      'focus_complete',
-      language === 'en' ? 'Great job! +25m' : 'Tuyệt vời! +25 phút',
-      language === 'en' ? 'Dynamic Island thumbs-up reaction preview' : 'Xem trước hiệu ứng Like trên Dynamic Island!',
-      4000
-    );
-  }, [language, triggerIslandReaction]);
+  const handlePreviewIslandReaction = useCallback(
+    (kind: IslandReactionKind = 'focus_complete') => {
+      if (kind === 'shield_blocked') {
+        triggerIslandReaction(
+          'shield_blocked',
+          language === 'en' ? 'Blocked TikTok!' : 'Đã chặn TikTok!',
+          language === 'en' ? 'Shield minimized window · Streak protected' : 'Lá chắn đã thu nhỏ cửa sổ · Giữ chuỗi an toàn',
+          { durationMs: 3800, forcePreview: true }
+        );
+        return;
+      }
+      if (kind === 'last_minute') {
+        triggerIslandReaction(
+          'last_minute',
+          language === 'en' ? 'Final 60s sprint!' : 'Còn 1 phút cuối!',
+          language === 'en' ? 'Finish strong on this round' : 'Nước rút chốt hạ thật đẹp nào!',
+          { durationMs: 3600, forcePreview: true }
+        );
+        return;
+      }
+      if (kind === 'paused_reminder') {
+        triggerIslandReaction(
+          'paused_reminder',
+          language === 'en' ? 'Paused for 5 minutes' : 'Nghỉ tay 5 phút rồi nè',
+          language === 'en' ? 'Ready to jump back in?' : 'Quay lại làm tiếp một nhịp nhé?',
+          {
+            durationMs: 4600,
+            forcePreview: true,
+            cta: { label: language === 'en' ? 'Resume' : 'Tiếp tục', action: 'resume_focus' },
+          }
+        );
+        return;
+      }
+      if (kind === 'break_done') {
+        triggerIslandReaction(
+          'break_done',
+          language === 'en' ? 'Break over — ready!' : 'Hết giờ nghỉ rồi!',
+          language === 'en' ? 'Start your next focus round?' : 'Làm tiếp một hiệp tập trung nhé?',
+          {
+            durationMs: 4600,
+            forcePreview: true,
+            cta: { label: language === 'en' ? 'Start now' : 'Bắt đầu ngay', action: 'start_next_focus' },
+          }
+        );
+        return;
+      }
+      if (kind === 'streak_up') {
+        triggerIslandReaction(
+          'streak_up',
+          language === 'en' ? 'Daily goal reached! +25m' : 'Đạt mục tiêu hôm nay!',
+          language === 'en' ? '7-day focus streak unlocked' : 'Chuỗi tập trung 7 ngày liên tiếp!',
+          {
+            durationMs: 4600,
+            forcePreview: true,
+            cta: { label: language === 'en' ? 'Break 5m' : 'Nghỉ 5p', action: 'start_break' },
+          }
+        );
+        return;
+      }
+      triggerIslandReaction(
+        'focus_complete',
+        language === 'en' ? 'Nice work! +25m' : 'Đỉnh quá! +25 phút',
+        language === 'en' ? 'Ready for a quick break?' : 'Nghỉ ngơi chút nhé?',
+        {
+          durationMs: 4600,
+          forcePreview: true,
+          cta: { label: language === 'en' ? 'Break 5m' : 'Nghỉ 5p', action: 'start_break' },
+          secondaryCta: { label: language === 'en' ? 'Next' : 'Học tiếp', action: 'start_next_focus' },
+        }
+      );
+    },
+    [language, triggerIslandReaction]
+  );
 
   const handleAllowShieldSuggestion = useCallback(
     (suggestion: { kind: 'app' | 'site'; value: string }) => {
@@ -2886,7 +3086,7 @@ export function App() {
         'streak_up',
         language === 'en' ? `Rank Up: ${pending.toRank.id}!` : `Thăng hạng: ${pending.toRank.id}!`,
         language === 'en' ? 'Unlocked new rewards' : 'Mở khóa phần thưởng mới!',
-        4000
+        { durationMs: 5200 }
       );
     }, 0);
     return () => window.clearTimeout(t);

@@ -22,6 +22,8 @@ import {
   type IslandAnchorId,
   type IslandBgPresetId,
   type IslandLayoutId,
+  type IslandReactionKind,
+  type IslandReactionStyle,
   type IslandSizeId,
   type IslandStyleId,
   type MiniClockPrefs,
@@ -56,6 +58,95 @@ const STYLES: IslandStyleId[] = ['dark_glass', 'liquid_clear', 'obsidian', 'auro
 const SIZES: IslandSizeId[] = ['compact', 'standard', 'wide'];
 const ACCENTS: IslandAccentId[] = ['auto', 'ice', 'amber', 'cyan', 'lavender'];
 const BG_PRESETS: IslandBgPresetId[] = ['none', 'midnight_glass', 'sakura_mist', 'aurora_borealis', 'sunset_ember'];
+const REACTION_STYLES: IslandReactionStyle[] = ['lively', 'minimal', 'milestones'];
+
+function reactionStyleLabel(st: IslandReactionStyle, en: boolean) {
+  if (st === 'minimal') return en ? 'Minimal' : 'Tối giản';
+  if (st === 'milestones') return en ? 'Milestones only' : 'Chỉ mốc lớn';
+  return en ? 'Lively' : 'Sống động';
+}
+
+const REACTION_TEST_ITEMS: Array<{
+  kind: IslandReactionKind;
+  glyph: string;
+  labelVi: string;
+  labelEn: string;
+  titleVi: string;
+  titleEn: string;
+  subVi: string;
+  subEn: string;
+  ctaVi?: string;
+  ctaEn?: string;
+}> = [
+  {
+    kind: 'focus_complete',
+    glyph: '👍',
+    labelVi: 'Like xong lượt',
+    labelEn: 'Thumbs-up',
+    titleVi: 'Đỉnh quá! +25 phút',
+    titleEn: 'Nice work! +25m',
+    subVi: 'Nghỉ ngơi chút nhé?',
+    subEn: 'Ready for a quick break?',
+    ctaVi: 'Nghỉ 5p',
+    ctaEn: 'Break 5m',
+  },
+  {
+    kind: 'shield_blocked',
+    glyph: 'ಠ_ಠ',
+    labelVi: 'Mắt liếc chặn',
+    labelEn: 'Glare block',
+    titleVi: 'Đã chặn TikTok!',
+    titleEn: 'Blocked TikTok!',
+    subVi: 'Lá chắn thu nhỏ cửa sổ · Giữ chuỗi an toàn',
+    subEn: 'Shield minimized window · Streak protected',
+  },
+  {
+    kind: 'last_minute',
+    glyph: '⚡',
+    labelVi: 'Nước rút',
+    labelEn: 'Final 60s',
+    titleVi: 'Còn 1 phút cuối!',
+    titleEn: 'Final 60s sprint!',
+    subVi: 'Nước rút chốt hạ thật đẹp nào!',
+    subEn: 'Finish strong on this round',
+  },
+  {
+    kind: 'paused_reminder',
+    glyph: '💤',
+    labelVi: 'Ngủ gật',
+    labelEn: 'Paused zZz',
+    titleVi: 'Nghỉ tay 5 phút rồi nè',
+    titleEn: 'Paused for 5 minutes',
+    subVi: 'Quay lại làm tiếp một nhịp nhé?',
+    subEn: 'Ready to jump back in?',
+    ctaVi: 'Tiếp tục',
+    ctaEn: 'Resume',
+  },
+  {
+    kind: 'break_done',
+    glyph: '☕',
+    labelVi: 'Hết giờ nghỉ',
+    labelEn: 'Break over',
+    titleVi: 'Hết giờ nghỉ rồi!',
+    titleEn: 'Break over — ready!',
+    subVi: 'Làm tiếp một hiệp tập trung nhé?',
+    subEn: 'Start your next focus round?',
+    ctaVi: 'Bắt đầu ngay',
+    ctaEn: 'Start now',
+  },
+  {
+    kind: 'streak_up',
+    glyph: '🏆',
+    labelVi: 'Lên hạng',
+    labelEn: 'Streak / Rank',
+    titleVi: 'Đạt mục tiêu hôm nay!',
+    titleEn: 'Daily goal reached!',
+    subVi: 'Chuỗi tập trung 7 ngày liên tiếp!',
+    subEn: '7-day focus streak unlocked',
+    ctaVi: 'Nghỉ 5p',
+    ctaEn: 'Break 5m',
+  },
+];
 
 const BG_GRADIENTS: Record<Exclude<IslandBgPresetId, 'none'>, string> = {
   midnight_glass: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 52%, #090d16 100%)',
@@ -203,7 +294,7 @@ export function MiniClockSettings({
   lang: AppLanguage;
   theme: 'light' | 'dark';
   onUpdateSettings: (partial: Partial<Settings>) => void;
-  onPreviewReaction?: () => void;
+  onPreviewReaction?: (kind: IslandReactionKind) => void;
 }) {
   const en = lang === 'en';
   const reduced = useReducedMotion();
@@ -211,6 +302,8 @@ export function MiniClockSettings({
   const [draft, setDraft] = useState(prefs.customStatus);
   const [seed, setSeed] = useState(0);
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [previewReaction, setPreviewReaction] = useState<IslandReactionKind | null>(null);
+  const previewReactionTimerRef = useRef<number | null>(null);
   const [stageWidth, setStageWidth] = useState(520);
   const [measuredCompact, setMeasuredCompact] = useState<{ w: number; h: number } | null>(null);
   const [measuredExpandedH, setMeasuredExpandedH] = useState<number | null>(null);
@@ -242,6 +335,28 @@ export function MiniClockSettings({
 
   const save = (patch: Partial<MiniClockPrefs>) =>
     onUpdateSettings({ miniClock: { ...prefs, ...patch } });
+
+  const handleTestReaction = (kind: IslandReactionKind) => {
+    setPreviewReaction(kind);
+    setPreviewExpanded(true);
+    if (previewReactionTimerRef.current !== null) {
+      window.clearTimeout(previewReactionTimerRef.current);
+    }
+    previewReactionTimerRef.current = window.setTimeout(() => {
+      previewReactionTimerRef.current = null;
+      setPreviewReaction(null);
+      setPreviewExpanded(false);
+    }, 3600);
+    onPreviewReaction?.(kind);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (previewReactionTimerRef.current !== null) {
+        window.clearTimeout(previewReactionTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleUploadBg = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -683,6 +798,21 @@ export function MiniClockSettings({
                     </div>
                   </div>
                 )}
+
+                {previewReaction && (() => {
+                  const meta = REACTION_TEST_ITEMS.find((it) => it.kind === previewReaction) ?? REACTION_TEST_ITEMS[0];
+                  const ctaLabel = en ? meta.ctaEn : meta.ctaVi;
+                  return (
+                    <div className={`mcp-reaction-preview is-${meta.kind}`}>
+                      <span className="mcp-rx-emblem" aria-hidden="true">{meta.glyph}</span>
+                      <div className="mcp-rx-copy">
+                        <strong>{en ? meta.titleEn : meta.titleVi}</strong>
+                        <span>{en ? meta.subEn : meta.subVi}</span>
+                      </div>
+                      {ctaLabel && <span className="mcp-rx-cta">{ctaLabel}</span>}
+                    </div>
+                  );
+                })()}
               </div>
             </motion.div>
           </div>
@@ -1033,7 +1163,7 @@ export function MiniClockSettings({
         </div>
       </div>
 
-      {/* Island Reactions (Thumbs-Up Like & Milestones) */}
+      {/* Island Reactions (Thumbs-Up Like, Glare, zZz & Milestones) */}
       <div className="settings-row">
         <div className="settings-row-info">
           <label htmlFor="toggle-island-reactions" className="settings-label">
@@ -1041,22 +1171,11 @@ export function MiniClockSettings({
           </label>
           <p className="settings-hint">
             {en
-              ? 'Island animates a thumbs-up when finishing a session, flame at halfway, and shield lock on blocks.'
-              : 'Giơ ngón Like khi xong 1 lượt Focus, ngọn lửa giữa chặng và khiên khóa khi chặn xao nhãng.'}
+              ? 'Animated thumbs-up, glaring eyes on blocks, sleepy zZz, sprint pulse & quick action buttons.'
+              : 'Giơ ngón Like + sparkle, mắt liếc chặn sao nhãng, ngủ gật zZz & nút bấm nhanh ngay trên đảo.'}
           </p>
         </div>
         <div className="settings-row-actions">
-          {onPreviewReaction && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={onPreviewReaction}
-              data-testid="preview-island-reaction"
-            >
-              <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
-              <span>{en ? 'Test Like 👍' : 'Thử Like 👍'}</span>
-            </button>
-          )}
           <ToggleSwitch
             id="toggle-island-reactions"
             checked={prefs.reactionsEnabled}
@@ -1065,6 +1184,58 @@ export function MiniClockSettings({
           />
         </div>
       </div>
+
+      {prefs.reactionsEnabled && (
+        <div className="settings-subpanel">
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label" id="island-reaction-style-label">
+                {en ? 'Expression personality' : 'Phong cách biểu cảm'}
+              </span>
+            </div>
+            <div className="segmented-track" role="radiogroup" aria-labelledby="island-reaction-style-label">
+              {REACTION_STYLES.map((st) => {
+                const active = prefs.reactionStyle === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`segmented-btn${active ? ' is-active' : ''}`}
+                    onClick={() => save({ reactionStyle: st })}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="settings-island-rx-style-pill"
+                        className="segmented-pill"
+                        transition={reduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label">{reactionStyleLabel(st, en)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mcp-rx-tray" role="group" aria-label={en ? 'Test island reactions' : 'Thử nhanh hiệu ứng Dynamic Island'}>
+            {REACTION_TEST_ITEMS.map((item) => (
+              <button
+                key={item.kind}
+                type="button"
+                className={`mcp-rx-chip${previewReaction === item.kind ? ' is-active' : ''}`}
+                onClick={() => handleTestReaction(item.kind)}
+                data-testid={item.kind === 'focus_complete' ? 'preview-island-reaction' : `preview-rx-${item.kind}`}
+              >
+                <span className="mcp-rx-chip-glyph" aria-hidden="true">{item.glyph}</span>
+                <span>{en ? item.labelEn : item.labelVi}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="settings-row">
         <div className="settings-row-info">

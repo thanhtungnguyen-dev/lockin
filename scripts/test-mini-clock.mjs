@@ -324,4 +324,44 @@ test('v1.2.9: Dynamic Island anchor presets, pin-to-center in cinema_bar, Alt gh
   assert.ok(!mainCjs.includes('miniClockWindow.setBounds'), 'must not use setBounds on frameless DPI-scaled Dynamic Island');
 });
 
+test('v1.2.10: living Dynamic Island expressions, 8 reaction kinds, 3 styles, micro-VFX & interactive CTAs', () => {
+  assert.equal(resolveMiniClockPrefs({ reactionStyle: 'lively' }).reactionStyle, 'lively');
+  assert.equal(resolveMiniClockPrefs({ reactionStyle: 'minimal' }).reactionStyle, 'minimal');
+  assert.equal(resolveMiniClockPrefs({ reactionStyle: 'milestones' }).reactionStyle, 'milestones');
+  assert.equal(resolveMiniClockPrefs({ reactionStyle: 'weird' }).reactionStyle, 'lively');
+
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  for (const token of [
+    'diLikePop',
+    'diGlareDart',
+    'diFloatZ',
+    'diSteamRise',
+    'diSparkBurst',
+    'diConfettiPop',
+    'reaction-actions',
+    'reaction-cta',
+    'data-reaction-style',
+  ]) {
+    assert.ok(html.includes(token), `expected ${token} in mini-clock.html`);
+  }
+
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  for (const kind of [
+    'focus_complete',
+    'focus_start',
+    'halfway',
+    'last_minute',
+    'shield_blocked',
+    'paused_reminder',
+    'break_done',
+    'streak_up',
+  ]) {
+    assert.ok(mainCjs.includes(`'${kind}'`), `expected reaction kind ${kind} in main.cjs`);
+  }
+  assert.ok(mainCjs.includes('VALID_REACTION_ACTIONS') && mainCjs.includes("ipcMain.on('mini-clock-reaction-action'"));
+
+  const settingsTsx = fs.readFileSync(path.join(root, 'src', 'components', 'MiniClockSettings.tsx'), 'utf8');
+  assert.ok(settingsTsx.includes('REACTION_STYLES') && settingsTsx.includes('REACTION_TEST_ITEMS'));
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

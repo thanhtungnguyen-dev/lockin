@@ -51,6 +51,7 @@ export interface MiniClockPayload {
     layout?: 'alcove_split' | 'music_stage' | 'cinema_bar';
     anchor?: 'top_center' | 'below_tabs' | 'bottom_center' | 'bottom_right';
     reactionsEnabled?: boolean;
+    reactionStyle?: 'lively' | 'minimal' | 'milestones';
     size: 'compact' | 'standard' | 'wide';
     accent: 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
     transparency: number;
@@ -72,10 +73,20 @@ export interface MiniClockPayload {
   /** Expressive Dynamic Island reaction pop-up (animated Like, milestone, shield lock). */
   reaction?: {
     id: string;
-    kind: 'focus_complete' | 'focus_start' | 'halfway' | 'shield_blocked' | 'streak_up' | 'break_done';
+    kind:
+      | 'focus_complete'
+      | 'focus_start'
+      | 'halfway'
+      | 'last_minute'
+      | 'shield_blocked'
+      | 'paused_reminder'
+      | 'break_done'
+      | 'streak_up';
     title: string;
     subtitle?: string;
     durationMs?: number;
+    cta?: { label: string; action: 'start_break' | 'start_next_focus' | 'resume_focus' | 'open_focus' };
+    secondaryCta?: { label: string; action: 'start_break' | 'start_next_focus' | 'resume_focus' | 'open_focus' };
   } | null;
 }
 
@@ -196,6 +207,10 @@ export interface DesktopBridge {
         | 'music-next'
         | 'music-prev'
         | { action: 'music-sync-playing'; playing: boolean }
+        | {
+            action: 'reaction-action';
+            reactionAction: 'start_break' | 'start_next_focus' | 'resume_focus' | 'open_focus';
+          }
     ) => void
   ) => () => void;
   onMiniClockQuickNote?: (
