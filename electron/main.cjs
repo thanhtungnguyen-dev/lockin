@@ -728,15 +728,15 @@ function showMiniClock() {
     miniClockIdleDestroyTimer = null;
   }
   const win = ensureMiniClockWindow();
+  if (!win.isVisible()) {
+    win.showInactive();
+  }
   sendMiniClockState(true);
   try {
     win.webContents.setBackgroundThrottling(false);
     win.setContentProtection(Boolean(miniClockState.island?.hideInScreenshots));
   } catch {
     // Ignore
-  }
-  if (!win.isVisible()) {
-    win.showInactive();
   }
   try {
     win.setAlwaysOnTop(true, 'screen-saver', 1);

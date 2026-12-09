@@ -592,7 +592,7 @@ export function MiniClockSettings({
             if (prefs.hoverExpand) setPreviewExpanded(true);
           }}
           onMouseLeave={() => {
-            if (prefs.hoverExpand) setPreviewExpanded(false);
+            if (prefs.hoverExpand && !previewReaction) setPreviewExpanded(false);
           }}
           onMouseMove={handleIslandMouseMove}
           onClick={() => {

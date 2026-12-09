@@ -3793,6 +3793,14 @@
 
       function triggerReactionUi(reaction, style, previewOpts) {
         if (!reaction || !reaction.kind) return;
+        if (hoverLeaveTimer) {
+          clearTimeout(hoverLeaveTimer);
+          hoverLeaveTimer = null;
+        }
+        if (hoverEnterTimer) {
+          clearTimeout(hoverEnterTimer);
+          hoverEnterTimer = null;
+        }
         if (retractTimer) {
           clearTimeout(retractTimer);
           retractTimer = null;
@@ -3871,9 +3879,9 @@
         }
         setReactionSvg(compactReactionSvg, rKind, rStyle);
         compactReactionText.textContent = rKind === 'focus_complete' ? '+1' : '';
-        setExpanded(true, false);
         lastLayoutKey = '';
         measureTargets(false);
+        setExpanded(true, false);
         reactionAutoCloseMs = Number(reaction.durationMs) || 3800;
         scheduleReactionDismiss(reactionAutoCloseMs);
       }
@@ -4643,7 +4651,15 @@
         if (hoverLeaveTimer) clearTimeout(hoverLeaveTimer);
         hoverLeaveTimer = setTimeout(() => {
           hoverLeaveTimer = null;
-          if (isPointerInside || isDragging) return;
+          if (
+            isPointerInside ||
+            isDragging ||
+            quickNoteOpen ||
+            island.classList.contains('has-reaction') ||
+            island.classList.contains('is-showtime')
+          ) {
+            return;
+          }
           if (hoverExpandEnabled) {
             if (isExpanded) {
               setExpanded(false, false);
@@ -4700,7 +4716,14 @@
       island.addEventListener('pointercancel', endDrag);
 
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) return;
+        if (!document.hidden) {
+          if (island.classList.contains('has-reaction')) {
+            lastLayoutKey = '';
+            measureTargets(false);
+            setExpanded(true, false);
+          }
+          return;
+        }
         isPointerInside = false;
         isDragging = false;
         if (hoverEnterTimer) { clearTimeout(hoverEnterTimer); hoverEnterTimer = null; }

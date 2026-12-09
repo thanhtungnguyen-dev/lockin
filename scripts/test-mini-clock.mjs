@@ -516,4 +516,16 @@ test('v1.2.17: music_vibe (quẩy nhạc) expression wired across types, IPC, Sh
   assert.ok(settingsSrc.includes("kind: 'music_vibe'"), 'expected music_vibe preview chip in MiniClockSettings.tsx');
 });
 
+test('v1.2.18: auto-expand on expressions without hover & guard scheduleHoverLeave', () => {
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(
+    html.includes("island.classList.contains('has-reaction')") && html.includes("island.classList.contains('is-showtime')"),
+    'expected scheduleHoverLeave to guard active reaction/showtime'
+  );
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  const showIdx = mainCjs.indexOf('win.showInactive()');
+  const sendIdx = mainCjs.indexOf('sendMiniClockState(true)', mainCjs.indexOf('function showMiniClock()'));
+  assert.ok(showIdx > 0 && sendIdx > showIdx, 'expected win.showInactive() before sendMiniClockState(true) in showMiniClock');
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);
