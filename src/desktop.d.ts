@@ -84,7 +84,8 @@ export interface MiniClockPayload {
       | 'shield_blocked'
       | 'paused_reminder'
       | 'break_done'
-      | 'streak_up';
+      | 'streak_up'
+      | 'music_vibe';
     title: string;
     subtitle?: string;
     durationMs?: number;

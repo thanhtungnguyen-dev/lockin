@@ -131,6 +131,16 @@ const REACTION_TEST_ITEMS: Array<{
     ctaEn: 'Start Focus',
   },
   {
+    kind: 'music_vibe',
+    glyph: '🎧',
+    labelVi: 'Quẩy nhạc',
+    labelEn: 'Music Vibe',
+    titleVi: 'Nhạc cuốn quá! Quẩy nhẹ thôi 🎧',
+    titleEn: 'Vibing to the beat! 🎧',
+    subVi: 'Beat này vô bài cực mượt luôn',
+    subEn: 'Riding the rhythm while studying',
+  },
+  {
     kind: 'last_minute',
     glyph: '⚡',
     labelVi: 'Nước rút',

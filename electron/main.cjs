@@ -394,6 +394,7 @@ const VALID_REACTION_KINDS = new Set([
   'paused_reminder',
   'break_done',
   'streak_up',
+  'music_vibe',
 ]);
 
 const VALID_REACTION_ACTIONS = new Set([

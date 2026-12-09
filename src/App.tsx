@@ -2794,6 +2794,69 @@ export function App() {
     triggerIslandReaction,
   ]);
 
+  // Music Vibe Pop-up ("Quẩy theo nhạc"): rhythmic head-bopping while music is playing
+  useEffect(() => {
+    if (
+      !islandMusic.active ||
+      !islandMusic.playing ||
+      !isDesktop ||
+      exam ||
+      windowDistractionAlert ||
+      miniPrefs.reactionsEnabled === false ||
+      miniPrefs.reactionStyle !== 'lively' ||
+      miniPrefs.reactionFrequency === 'low'
+    ) {
+      return;
+    }
+    const isBalanced = miniPrefs.reactionFrequency === 'balanced';
+    let timerId: number | null = null;
+    let lastIdx = -1;
+    const vibeVi = [
+      'Nhạc cuốn quá! Quẩy nhẹ thôi 🎧',
+      'Đang phiêu theo điệu nhạc nè 🎶',
+      'Beat này học bài hết nước chấm 🔥',
+      'Lắc lư theo nhịp chút cho tỉnh táo nào ✨',
+    ];
+    const vibeEn = [
+      'Vibing to the beat! 🎧',
+      'Riding the rhythm while studying 🎶',
+      'This track hits just right 🔥',
+      'Quick groove check to keep the flow ✨',
+    ];
+    const scheduleVibe = (isFirst: boolean) => {
+      const delayMs = isFirst
+        ? (isBalanced ? 25_000 : 12_000)
+        : (isBalanced ? 180_000 + Math.floor(Math.random() * 60_000) : 75_000 + Math.floor(Math.random() * 45_000));
+      timerId = window.setTimeout(() => {
+        const pool = language === 'en' ? vibeEn : vibeVi;
+        let idx = Math.floor(Math.random() * pool.length);
+        if (idx === lastIdx && pool.length > 1) idx = (idx + 1) % pool.length;
+        lastIdx = idx;
+        const trackSub = islandMusic.title?.trim()
+          ? `♪ ${islandMusic.title.trim()}`
+          : (language === 'en' ? 'Riding the rhythm while studying' : 'Đang nghe nhạc cực chill');
+        triggerIslandReaction('music_vibe', pool[idx], trackSub, { durationMs: 4800 });
+        scheduleVibe(false);
+      }, delayMs);
+    };
+    scheduleVibe(true);
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [
+    islandMusic.active,
+    islandMusic.playing,
+    islandMusic.title,
+    isDesktop,
+    exam,
+    windowDistractionAlert,
+    miniPrefs.reactionsEnabled,
+    miniPrefs.reactionStyle,
+    miniPrefs.reactionFrequency,
+    language,
+    triggerIslandReaction,
+  ]);
+
   const handlePreviewIslandReaction = useCallback(
     (kind: IslandReactionKind = 'focus_complete') => {
       if (kind === 'shield_blocked') {
@@ -2862,6 +2925,15 @@ export function App() {
             forceShow: true,
             cta: { label: language === 'en' ? 'Start now' : 'Bắt đầu ngay', action: 'start_next_focus' },
           }
+        );
+        return;
+      }
+      if (kind === 'music_vibe') {
+        triggerIslandReaction(
+          'music_vibe',
+          language === 'en' ? 'Vibing to the beat! 🎧' : 'Nhạc cuốn quá! Quẩy nhẹ thôi 🎧',
+          language === 'en' ? 'Riding the rhythm while studying' : 'Beat này vô bài cực mượt luôn',
+          { durationMs: 5200, forcePreview: true, forceShow: true }
         );
         return;
       }

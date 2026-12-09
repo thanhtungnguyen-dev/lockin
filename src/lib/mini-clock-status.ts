@@ -17,7 +17,8 @@ export type IslandReactionKind =
   | 'shield_blocked'
   | 'paused_reminder'
   | 'break_done'
-  | 'streak_up';
+  | 'streak_up'
+  | 'music_vibe';
 export type IslandReactionStyle = 'lively' | 'minimal' | 'milestones';
 export type IslandReactionFrequency = 'frequent' | 'balanced' | 'low';
 export type IslandReactionActionId = 'start_break' | 'start_next_focus' | 'resume_focus' | 'open_focus';

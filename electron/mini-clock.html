@@ -2126,6 +2126,18 @@
         linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(6, 78, 59, 0.22) 100%);
     }
 
+    .island.is-showtime[data-reaction='music_vibe'] {
+      border-color: rgba(244, 114, 182, 0.64);
+      background-image:
+        radial-gradient(220px 130px at 18% 52%, rgba(236, 72, 153, 0.26) 0%, transparent 72%),
+        radial-gradient(220px 130px at 86% 58%, rgba(56, 189, 248, 0.24) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(49, 16, 66, 0.28) 100%);
+      box-shadow:
+        0 0 0 1px rgba(244, 114, 182, 0.30),
+        0 18px 38px -8px rgba(0, 0, 0, 0.56),
+        0 0 30px -4px rgba(236, 72, 153, 0.36);
+    }
+
     .island.is-showtime[data-style='liquid_clear']:not(.has-bg) {
       background-color: rgba(248, 250, 252, 0.94);
       box-shadow:
@@ -2786,6 +2798,7 @@
         focus_start: 'island-3d/arm-pencil-rocket.webp',
         halfway: 'island-3d/arm-energy-bolt.webp',
         last_minute: 'island-3d/arm-energy-bolt.webp',
+        music_vibe: 'island-3d/arm-energy-bolt.webp',
         focus_patrol: null,
       };
       const FACE_BINOCULARS_3D = 'island-3d/face-binoculars.webp';
@@ -2928,7 +2941,7 @@
 
       function fireShowtimeConfetti(kind, immediate = false) {
         stopShowtimeConfetti();
-        if (prefersReducedMotion() || (kind !== 'focus_complete' && kind !== 'streak_up')) return;
+        if (prefersReducedMotion() || (kind !== 'focus_complete' && kind !== 'streak_up' && kind !== 'music_vibe')) return;
         const paperColors = ['#fbbf24', '#fb7185', '#38bdf8', '#34d399', '#c084fc', '#fde047', '#f97316'];
         const sparkColors = ['#fde047', '#fbbf24', '#ffffff', '#fb923c'];
         const launchCannons = () => {
@@ -2989,6 +3002,10 @@
         } else if (kind === 'idle_curious') {
           mk('stop', { offset: '0%', 'stop-color': '#c084fc' }, irisGrad);
           mk('stop', { offset: '55%', 'stop-color': '#581c87' }, irisGrad);
+          mk('stop', { offset: '100%', 'stop-color': '#1e1b4b' }, irisGrad);
+        } else if (kind === 'music_vibe') {
+          mk('stop', { offset: '0%', 'stop-color': '#f472b6' }, irisGrad);
+          mk('stop', { offset: '52%', 'stop-color': '#a855f7' }, irisGrad);
           mk('stop', { offset: '100%', 'stop-color': '#1e1b4b' }, irisGrad);
         } else {
           mk('stop', { offset: '0%', 'stop-color': '#60a5fa' }, irisGrad);
@@ -3085,13 +3102,20 @@
         buildEye('r', geom.rx, geom.ry, geom.rrx, geom.rry, geom.irR, 'stEyeClipR');
 
         const isCheer = kind === 'focus_complete' || kind === 'streak_up';
-        if (isCheer) {
+        if (isCheer || kind === 'music_vibe') {
           const happyWrap = mk('g', { id: 'st-eyes-happy', class: 'st-eyes-happy', opacity: '0' }, root);
-          mk('path', { d: 'M18 33c3.5-8 16.5-8 20 0', fill: 'none', stroke: '#fde047', 'stroke-width': 3.8, 'stroke-linecap': 'round' }, happyWrap);
-          mk('path', { d: 'M50 33c3.5-8 16.5-8 20 0', fill: 'none', stroke: '#fde047', 'stroke-width': 3.8, 'stroke-linecap': 'round' }, happyWrap);
+          mk('path', { d: 'M18 33c3.5-8 16.5-8 20 0', fill: 'none', stroke: kind === 'music_vibe' ? '#38bdf8' : '#fde047', 'stroke-width': 3.8, 'stroke-linecap': 'round' }, happyWrap);
+          mk('path', { d: 'M50 33c3.5-8 16.5-8 20 0', fill: 'none', stroke: kind === 'music_vibe' ? '#f472b6' : '#fde047', 'stroke-width': 3.8, 'stroke-linecap': 'round' }, happyWrap);
         }
 
-        if (kind === 'shield_blocked') {
+        if (kind === 'music_vibe') {
+          // Cute over-ear headphones + singing smile
+          const hpG = mk('g', { id: 'st-headphones' }, root);
+          mk('path', { d: 'M12 32 C12 6 76 6 76 32', fill: 'none', stroke: '#38bdf8', 'stroke-width': 4.0, 'stroke-linecap': 'round' }, hpG);
+          mk('rect', { x: 6, y: 25, width: 9, height: 17, rx: 4.5, fill: '#f472b6', stroke: '#fbcfe8', 'stroke-width': 1.2 }, hpG);
+          mk('rect', { x: 73, y: 25, width: 9, height: 17, rx: 4.5, fill: '#a855f7', stroke: '#e9d5ff', 'stroke-width': 1.2 }, hpG);
+          mk('path', { id: 'st-mouth', d: 'M35 46q9 10 18 0Z', fill: '#f472b6', stroke: '#fef3c7', 'stroke-width': 2.2, 'stroke-linejoin': 'round' }, root);
+        } else if (kind === 'shield_blocked') {
           mk('path', { id: 'st-brow-l', d: 'M16 17.5 39 24.5', fill: 'none', stroke: '#fda4af', 'stroke-width': 3.6, 'stroke-linecap': 'round' }, root);
           mk('path', { id: 'st-brow-r', d: 'M72 17.5 49 24.5', fill: 'none', stroke: '#fda4af', 'stroke-width': 3.6, 'stroke-linecap': 'round' }, root);
           mk('path', { id: 'st-mouth', d: 'M37 50q7-3.8 14 0', fill: 'none', stroke: '#fecdd3', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, root);
@@ -3118,6 +3142,11 @@
         if (isCheer) {
           mk('path', { d: 'M12 14l1.4 3.4 3.4 1.4-3.4 1.4L12 23.6l-1.4-3.4-3.4-1.4 3.4-1.4Z', fill: '#fde047' }, accents);
           mk('path', { d: 'M76 12l1.1 2.7 2.7 1.1-2.7 1.1-1.1 2.7-1.1-2.7-2.7-1.1 2.7-1.1Z', fill: '#fef08a' }, accents);
+        } else if (kind === 'music_vibe') {
+          const n1 = mk('text', { x: 8, y: 18, fill: '#38bdf8', 'font-size': 13, 'font-weight': 900 }, accents);
+          n1.textContent = '♪';
+          const n2 = mk('text', { x: 74, y: 16, fill: '#fde047', 'font-size': 13, 'font-weight': 900 }, accents);
+          n2.textContent = '♫';
         }
       }
 
@@ -3135,6 +3164,7 @@
         gazeY: { pos: 0, vel: 0 },
         irisScale: { pos: 1, vel: 0 },
         headTilt: { pos: 0, vel: 0 },
+        headY: { pos: 0, vel: 0 },
         happyAlpha: { pos: 0, vel: 0 }
       };
 
@@ -3153,6 +3183,7 @@
         let gazeY = 0;
         let irisScale = 1.0;
         let headTilt = 0;
+        let headY = 0;
         let happyAlpha = 0;
 
         if (kind === 'focus_complete' || kind === 'streak_up') {
@@ -3213,6 +3244,23 @@
             lidL = 0.08;
             lidR = 0.08;
           }
+        } else if (kind === 'music_vibe') {
+          // Rhythmic 60fps head-bop + beat bounce + alternating groove/wink/happy arcs
+          const beatPhase = elapsedSec * 7.2;
+          headTilt = Math.sin(beatPhase) * 8.2;
+          headY = -Math.abs(Math.sin(beatPhase)) * 2.6;
+          irisScale = 1.04 + Math.abs(Math.sin(beatPhase)) * 0.1;
+          const grooveCycle = elapsedSec % 3.2;
+          if (grooveCycle < 1.2) {
+            gazeX = Math.sin(elapsedSec * 5.2) * 3.4;
+            gazeY = -0.6;
+          } else if (grooveCycle < 1.9) {
+            lidL = 0.06;
+            lidR = 1.0;
+            gazeX = 1.6;
+          } else {
+            happyAlpha = 1.0;
+          }
         } else {
           gazeX = Math.sin(elapsedSec * 2.0) * 2.4;
           if (elapsedSec % 2.8 > 2.66) {
@@ -3221,7 +3269,7 @@
           }
         }
 
-        return { lidL, lidR, gazeX, gazeY, irisScale, headTilt, happyAlpha };
+        return { lidL, lidR, gazeX, gazeY, irisScale, headTilt, headY, happyAlpha };
       }
 
       function applyFaceRigDom() {
@@ -3238,7 +3286,7 @@
         const happyEl = showtimeFaceSvg.querySelector('#st-eyes-happy');
 
         if (headRig) {
-          headRig.setAttribute('transform', `rotate(${faceRig.headTilt.pos.toFixed(2)} 44 36)`);
+          headRig.setAttribute('transform', `translate(0 ${faceRig.headY.pos.toFixed(2)}) rotate(${faceRig.headTilt.pos.toFixed(2)} 44 36)`);
         }
 
         const gx = faceRig.gazeX.pos.toFixed(2);
@@ -3308,7 +3356,8 @@
         stepFaceSpring(faceRig.gazeX, t.gazeX, 180, 20, dt);
         stepFaceSpring(faceRig.gazeY, t.gazeY, 180, 20, dt);
         stepFaceSpring(faceRig.irisScale, t.irisScale, 160, 19, dt);
-        stepFaceSpring(faceRig.headTilt, t.headTilt, 110, 15, dt);
+        stepFaceSpring(faceRig.headTilt, t.headTilt, 140, 16, dt);
+        stepFaceSpring(faceRig.headY, t.headY, 180, 18, dt);
         stepFaceSpring(faceRig.happyAlpha, t.happyAlpha, 210, 22, dt);
 
         applyFaceRigDom();
@@ -3330,6 +3379,7 @@
         faceRig.gazeY = { pos: 0, vel: 0 };
         faceRig.irisScale = { pos: 1, vel: 0 };
         faceRig.headTilt = { pos: 0, vel: 0 };
+        faceRig.headY = { pos: 0, vel: 0 };
         faceRig.happyAlpha = { pos: 0, vel: 0 };
         showtimeFaceSvg.classList.add('has-face-rig');
         applyFaceRigDom();
@@ -3713,6 +3763,7 @@
         if (kind === 'break_done') return en ? 'Break Complete' : 'Sẵn sàng hiệp mới';
         if (kind === 'last_minute') return en ? 'Final Sprint' : 'Nước rút cuối';
         if (kind === 'halfway') return en ? 'Halfway Check' : 'Nửa chặng đường';
+        if (kind === 'music_vibe') return en ? 'Vibing to Music' : 'Quẩy theo nhạc';
         return en ? 'LockIn Active' : 'Vào guồng học';
       }
 

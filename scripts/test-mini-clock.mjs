@@ -505,4 +505,15 @@ test('v1.2.16: Showtime expressions stay crisp over custom wallpapers & forceSho
   );
 });
 
+test('v1.2.17: music_vibe (quẩy nhạc) expression wired across types, IPC, Showtime rig & Settings', () => {
+  const statusSrc = fs.readFileSync(path.join(root, 'src', 'lib', 'mini-clock-status.ts'), 'utf8');
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  const settingsSrc = fs.readFileSync(path.join(root, 'src', 'components', 'MiniClockSettings.tsx'), 'utf8');
+  assert.ok(statusSrc.includes("'music_vibe'"), 'expected music_vibe in mini-clock-status.ts');
+  assert.ok(mainCjs.includes("'music_vibe'"), 'expected music_vibe in VALID_REACTION_KINDS');
+  assert.ok(html.includes("data-reaction='music_vibe'") && html.includes('st-headphones'), 'expected music_vibe headphones rig in mini-clock.html');
+  assert.ok(settingsSrc.includes("kind: 'music_vibe'"), 'expected music_vibe preview chip in MiniClockSettings.tsx');
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);
