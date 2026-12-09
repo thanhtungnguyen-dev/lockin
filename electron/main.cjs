@@ -2277,6 +2277,9 @@ app.whenReady().then(async () => {
       mainWindow && !mainWindow.isDestroyed() && (mainWindow.isMinimized() || !mainWindow.isVisible())
     );
     const hasActiveReaction = Boolean(rx && rx.id);
+    if (isNewReaction && rx && rx.forceShow) {
+      miniClockDismissed = false;
+    }
     const isCelebrationKind = Boolean(
       rx && (rx.forceShow || rx.kind === 'focus_complete' || rx.kind === 'streak_up' || rx.kind === 'break_done')
     );

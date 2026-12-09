@@ -1,0 +1,17 @@
+﻿Ambient Audio Assets Attribution
+================================
+All 10 .ogg files in this directory are seamless, loudness-normalized loops
+processed from recordings in remvze/moodist (https://github.com/remvze/moodist):
+- rain.ogg        <- rain/rain-on-window.mp3
+- heavy_rain.ogg  <- rain/heavy-rain.mp3
+- thunder.ogg     <- rain/thunder.mp3
+- forest.ogg      <- animals/birds.mp3
+- wind.ogg        <- nature/wind-in-trees.mp3
+- ocean.ogg       <- nature/waves.mp3
+- hearth.ogg      <- nature/campfire.mp3
+- cafe.ogg        <- places/cafe.mp3
+- library.ogg     <- places/library.mp3
+- fan.ogg         <- things/ceiling-fan.mp3
+
+Audio files in remvze/moodist are licensed under Pixabay Content License
+or Creative Commons Zero (CC0).

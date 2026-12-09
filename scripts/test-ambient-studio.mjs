@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   AMBIENT_LAYERS,
   AMBIENT_PRESETS,
+  AMBIENT_SAMPLE_URLS,
   AMBIENT_TRACKS,
   VossMcCartneyModulator,
   getAmbientMixerSnapshot,
@@ -183,6 +184,23 @@ test('ambient v2: all 12 Kawaii animated 3D WebP symbols & static fallbacks exis
   const studioSrc = fs.readFileSync(path.join(root, 'src', 'components', 'AmbientStudio.tsx'), 'utf8');
   assert.ok(visSrc.includes('ambient-3d/${layerId}.webp') && visSrc.includes('-static.webp'));
   assert.ok(studioSrc.includes('ambient-live-banner') && studioSrc.includes('AmbientLayerVisual'));
+});
+
+test('ambient v1.2.16: 10 real studio .ogg loops exist, are valid Ogg/Vorbis, and stay under 4.5 MB total', () => {
+  const realIds = ['rain', 'heavy_rain', 'thunder', 'forest', 'wind', 'ocean', 'hearth', 'cafe', 'library', 'fan'];
+  const audioDir = path.join(root, 'public', 'ambient-audio');
+  let totalBytes = 0;
+  for (const id of realIds) {
+    assert.equal(AMBIENT_SAMPLE_URLS[id], `./ambient-audio/${id}.ogg`);
+    const filePath = path.join(audioDir, `${id}.ogg`);
+    assert.ok(fs.existsSync(filePath), `missing studio audio ${id}.ogg`);
+    const size = fs.statSync(filePath).size;
+    assert.ok(size > 20 * 1024 && size < 500 * 1024, `${id}.ogg size ${size} bytes out of range`);
+    const hdr = fs.readFileSync(filePath).subarray(0, 4).toString('ascii');
+    assert.equal(hdr, 'OggS', `${id}.ogg missing OggS header`);
+    totalBytes += size;
+  }
+  assert.ok(totalBytes < 4.5 * 1024 * 1024, `ambient-audio total ${totalBytes} exceeds 4.5 MB`);
 });
 
 console.log(`\nAll ${passed} Ambient Studio tests passed!`);

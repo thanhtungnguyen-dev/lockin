@@ -494,4 +494,15 @@ test('v1.2.15: 60fps spring-physics Living Face Rig with eye clipping, blinks, w
   }
 });
 
+test('v1.2.16: Showtime expressions stay crisp over custom wallpapers & forceShow resets dismissed flag', () => {
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(html.includes('.island.has-bg.is-showtime'), 'expected .island.has-bg.is-showtime dimming rule');
+  assert.ok(html.includes('.island.has-bg.is-showtime .island-bg-layer'), 'expected .island-bg-layer blur/dim during showtime');
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(
+    mainCjs.includes('if (isNewReaction && rx && rx.forceShow)') && mainCjs.includes('miniClockDismissed = false;'),
+    'expected forceShow reactions to clear miniClockDismissed'
+  );
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

@@ -109,6 +109,23 @@ const VALID_LAYER_IDS = new Set<AmbientLayerId>(AMBIENT_LAYERS.map((l) => l.id))
 const LOOP_SECONDS = 10;
 
 /**
+ * Studio-recorded seamless .ogg loops for the 10 real-world ambient layers.
+ * `brown` and `pink` remain pure mathematical noise generators.
+ */
+export const AMBIENT_SAMPLE_URLS: Partial<Record<AmbientLayerId, string>> = {
+  rain: './ambient-audio/rain.ogg',
+  heavy_rain: './ambient-audio/heavy_rain.ogg',
+  thunder: './ambient-audio/thunder.ogg',
+  forest: './ambient-audio/forest.ogg',
+  wind: './ambient-audio/wind.ogg',
+  ocean: './ambient-audio/ocean.ogg',
+  hearth: './ambient-audio/hearth.ogg',
+  cafe: './ambient-audio/cafe.ogg',
+  library: './ambient-audio/library.ogg',
+  fan: './ambient-audio/fan.ogg',
+};
+
+/**
  * Voss-McCartney 1/f flicker noise generator for organic weather, wind,
  * flame, and wave intensity shifts in [-1, 1] without robotic LFO repetition.
  */
@@ -160,6 +177,9 @@ let isMutedByDuck = false;
 
 const activeLayers = new Map<AmbientLayerId, ActiveLayerNodes>();
 const bufferCache = new Map<AmbientLayerId, AudioBuffer>();
+const sampleBufferCache = new Map<AmbientLayerId, AudioBuffer>();
+const sampleLoadPromises = new Map<AmbientLayerId, Promise<AudioBuffer | null>>();
+const layerGenerations = new Map<AmbientLayerId, number>();
 let shortBurstBuffer: AudioBuffer | null = null;
 
 // Logical mixer state (mirrors AudioGraph and remains inspectable in Node tests)
@@ -683,30 +703,43 @@ function createLayerGraph(
     case 'brown': {
       const lowWarm = audio.createBiquadFilter();
       lowWarm.type = 'lowshelf';
-      lowWarm.frequency.setValueAtTime(85, audio.currentTime);
-      lowWarm.gain.setValueAtTime(2.2, audio.currentTime);
+      lowWarm.frequency.setValueAtTime(110, audio.currentTime);
+      lowWarm.gain.setValueAtTime(4.0, audio.currentTime);
 
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(290, audio.currentTime);
-      lp.Q.setValueAtTime(0.55, audio.currentTime);
+      lp.frequency.setValueAtTime(320, audio.currentTime);
+      lp.Q.setValueAtTime(0.6, audio.currentTime);
 
       source.connect(lowWarm);
       lowWarm.connect(lp);
       lp.connect(pan);
       extras.push(lowWarm, lp);
-      cleanups.push(attachVossModulation(audio, lp, 290, 45, pan, 0.12, 420));
+      cleanups.push(attachVossModulation(audio, lp, 320, 48, pan, 0.12, 420));
       break;
     }
     case 'pink': {
+      const hp = audio.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(180, audio.currentTime);
+
+      const presence = audio.createBiquadFilter();
+      presence.type = 'peaking';
+      presence.frequency.setValueAtTime(1800, audio.currentTime);
+      presence.Q.setValueAtTime(0.7, audio.currentTime);
+      presence.gain.setValueAtTime(2.0, audio.currentTime);
+
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(2100, audio.currentTime);
+      lp.frequency.setValueAtTime(5600, audio.currentTime);
       lp.Q.setValueAtTime(0.5, audio.currentTime);
-      source.connect(lp);
+
+      source.connect(hp);
+      hp.connect(presence);
+      presence.connect(lp);
       lp.connect(pan);
-      extras.push(lp);
-      cleanups.push(attachVossModulation(audio, lp, 2100, 320, pan, 0.14, 380));
+      extras.push(hp, presence, lp);
+      cleanups.push(attachVossModulation(audio, lp, 5200, 480, pan, 0.12, 380));
       break;
     }
     case 'fan': {
@@ -867,6 +900,108 @@ function createLayerGraph(
   return { source, gain, extras, oscillators, cleanups };
 }
 
+function loadSampleBuffer(audio: AudioContext, id: AmbientLayerId): Promise<AudioBuffer | null> {
+  const cached = sampleBufferCache.get(id);
+  if (cached) return Promise.resolve(cached);
+  const inflight = sampleLoadPromises.get(id);
+  if (inflight) return inflight;
+  const url = AMBIENT_SAMPLE_URLS[id];
+  if (!url || typeof fetch !== 'function') return Promise.resolve(null);
+
+  const p = fetch(url)
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.arrayBuffer();
+    })
+    .then((arr) => audio.decodeAudioData(arr))
+    .then((decoded) => {
+      sampleBufferCache.set(id, decoded);
+      sampleLoadPromises.delete(id);
+      return decoded;
+    })
+    .catch(() => {
+      sampleLoadPromises.delete(id);
+      return null;
+    });
+  sampleLoadPromises.set(id, p);
+  return p;
+}
+
+function startSampleLayerNode(
+  audio: AudioContext,
+  layer: AmbientLayerId,
+  buffer: AudioBuffer,
+  destination: AudioNode,
+  initialGain: number
+): ActiveLayerNodes {
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+
+  const gain = audio.createGain();
+  gain.gain.setValueAtTime(0, audio.currentTime);
+  gain.gain.setTargetAtTime(clamp01(initialGain) * 0.65, audio.currentTime, 0.14);
+  gain.connect(destination);
+
+  const extras: AudioNode[] = [];
+  let head: AudioNode = source;
+
+  if (layer === 'thunder') {
+    const ls = audio.createBiquadFilter();
+    ls.type = 'lowshelf';
+    ls.frequency.setValueAtTime(95, audio.currentTime);
+    ls.gain.setValueAtTime(3.0, audio.currentTime);
+    head.connect(ls);
+    head = ls;
+    extras.push(ls);
+  } else if (layer === 'forest') {
+    const hs = audio.createBiquadFilter();
+    hs.type = 'highshelf';
+    hs.frequency.setValueAtTime(3200, audio.currentTime);
+    hs.gain.setValueAtTime(2.5, audio.currentTime);
+    head.connect(hs);
+    head = hs;
+    extras.push(hs);
+  } else if (layer === 'library') {
+    const pk = audio.createBiquadFilter();
+    pk.type = 'peaking';
+    pk.frequency.setValueAtTime(2200, audio.currentTime);
+    pk.Q.setValueAtTime(0.8, audio.currentTime);
+    pk.gain.setValueAtTime(2.0, audio.currentTime);
+    head.connect(pk);
+    head = pk;
+    extras.push(pk);
+  } else if (layer === 'fan') {
+    const lp = audio.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(950, audio.currentTime);
+    head.connect(lp);
+    head = lp;
+    extras.push(lp);
+  } else if (layer === 'cafe') {
+    const pk = audio.createBiquadFilter();
+    pk.type = 'peaking';
+    pk.frequency.setValueAtTime(1500, audio.currentTime);
+    pk.Q.setValueAtTime(0.75, audio.currentTime);
+    pk.gain.setValueAtTime(1.8, audio.currentTime);
+    head.connect(pk);
+    head = pk;
+    extras.push(pk);
+  } else if (layer === 'hearth') {
+    const ls = audio.createBiquadFilter();
+    ls.type = 'lowshelf';
+    ls.frequency.setValueAtTime(180, audio.currentTime);
+    ls.gain.setValueAtTime(2.0, audio.currentTime);
+    head.connect(ls);
+    head = ls;
+    extras.push(ls);
+  }
+
+  head.connect(gain);
+  source.start();
+  return { source, gain, extras, oscillators: [], cleanups: [] };
+}
+
 function teardownLayerNode(node: ActiveLayerNodes, delayed: boolean): void {
   for (const cleanup of node.cleanups) {
     try {
@@ -936,6 +1071,7 @@ export function syncAmbientEngine(ambient: AmbientSettings): boolean {
 
   if (!shouldPlay) {
     for (const [id, node] of activeLayers.entries()) {
+      layerGenerations.set(id, (layerGenerations.get(id) ?? 0) + 1);
       teardownLayerNode(node, true);
       activeLayers.delete(id);
     }
@@ -956,6 +1092,7 @@ export function syncAmbientEngine(ambient: AmbientSettings): boolean {
 
   for (const [id, node] of activeLayers.entries()) {
     if (!(id in sanitized)) {
+      layerGenerations.set(id, (layerGenerations.get(id) ?? 0) + 1);
       teardownLayerNode(node, true);
       activeLayers.delete(id);
     }
@@ -966,7 +1103,28 @@ export function syncAmbientEngine(ambient: AmbientSettings): boolean {
     const existing = activeLayers.get(id);
     if (existing) {
       existing.gain.gain.cancelScheduledValues(t);
-      existing.gain.gain.setTargetAtTime(targetVol * 0.55, t, 0.08);
+      existing.gain.gain.setTargetAtTime(targetVol * 0.65, t, 0.08);
+    } else if (AMBIENT_SAMPLE_URLS[id]) {
+      const cachedSample = sampleBufferCache.get(id);
+      if (cachedSample) {
+        const created = startSampleLayerNode(audio, id, cachedSample, limiter, targetVol);
+        activeLayers.set(id, created);
+      } else {
+        const gen = (layerGenerations.get(id) ?? 0) + 1;
+        layerGenerations.set(id, gen);
+        const placeholder = createLayerGraph(audio, id, limiter, targetVol * 0.25);
+        activeLayers.set(id, placeholder);
+        void loadSampleBuffer(audio, id).then((decoded) => {
+          if (!decoded || !mixerPlaying || !limiter) return;
+          if ((layerGenerations.get(id) ?? 0) !== gen) return;
+          const liveVol = mixerLayers[id];
+          if (typeof liveVol !== 'number' || liveVol <= 0.001) return;
+          const prev = activeLayers.get(id);
+          if (prev) teardownLayerNode(prev, true);
+          const nextNode = startSampleLayerNode(audio, id, decoded, limiter, liveVol);
+          activeLayers.set(id, nextNode);
+        });
+      }
     } else {
       const created = createLayerGraph(audio, id, limiter, targetVol);
       activeLayers.set(id, created);
@@ -983,6 +1141,7 @@ export function stopAllAmbient(): void {
   activeTrack = null;
   mixerPlaying = false;
   for (const [id, node] of activeLayers.entries()) {
+    layerGenerations.set(id, (layerGenerations.get(id) ?? 0) + 1);
     teardownLayerNode(node, true);
     activeLayers.delete(id);
   }

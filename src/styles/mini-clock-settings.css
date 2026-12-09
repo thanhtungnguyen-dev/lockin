@@ -873,6 +873,11 @@
   border: 1px solid color-mix(in srgb, var(--mcp-accent) 44%, rgba(255, 255, 255, 0.14));
 }
 
+.mcp-island.has-bg .mcp-reaction-preview {
+  background: rgba(11, 13, 20, 0.78);
+  backdrop-filter: blur(8px);
+}
+
 .mcp-reaction-preview.is-shield_blocked {
   background: rgba(244, 63, 94, 0.22);
   border-color: rgba(251, 113, 133, 0.5);
