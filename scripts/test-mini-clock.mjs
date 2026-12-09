@@ -512,7 +512,7 @@ test('v1.2.17: music_vibe (quẩy nhạc) expression wired across types, IPC, Sh
   const settingsSrc = fs.readFileSync(path.join(root, 'src', 'components', 'MiniClockSettings.tsx'), 'utf8');
   assert.ok(statusSrc.includes("'music_vibe'"), 'expected music_vibe in mini-clock-status.ts');
   assert.ok(mainCjs.includes("'music_vibe'"), 'expected music_vibe in VALID_REACTION_KINDS');
-  assert.ok(html.includes("data-reaction='music_vibe'") && html.includes('st-headphones'), 'expected music_vibe headphones rig in mini-clock.html');
+  assert.ok(html.includes("data-reaction='music_vibe'") && html.includes('mochi-headphones.webp'), 'expected music_vibe headphones rig in mini-clock.html');
   assert.ok(settingsSrc.includes("kind: 'music_vibe'"), 'expected music_vibe preview chip in MiniClockSettings.tsx');
 });
 
@@ -535,6 +535,16 @@ test('v1.2.19: chubby Mochi stMochiBody, Blender arm-glowstick.webp & 5-tab Sett
   assert.ok(html.includes('stMochiBody') && html.includes('arm-glowstick.webp'), 'expected stMochiBody and arm-glowstick.webp in mini-clock.html');
   const settingsSrc = fs.readFileSync(path.join(root, 'src', 'components', 'SettingsView.tsx'), 'utf8');
   assert.ok(settingsSrc.includes('normalizeSettingsTab'), 'expected 5-tab normalizeSettingsTab helper in SettingsView.tsx');
+});
+
+test('v1.2.20: Pixar 3D clay Blender Mochi bases & showtime-mochi-base layer wired', () => {
+  const dir = path.join(root, 'electron', 'island-3d');
+  for (const name of ['mochi-base-warm.webp', 'mochi-base-angry.webp', 'mochi-patrol-bino.webp', 'mochi-headphones.webp']) {
+    const p = path.join(dir, name);
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 2048, `expected ${name} in electron/island-3d/`);
+  }
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(html.includes('showtime-mochi-base') && html.includes('MOCHI_BASES_3D'), 'expected showtime-mochi-base and MOCHI_BASES_3D in mini-clock.html');
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

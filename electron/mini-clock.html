@@ -2217,17 +2217,36 @@
       height: 74px;
       overflow: visible;
       position: relative;
+      z-index: 2;
+    }
+
+    .showtime-mochi-base {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 86px;
+      height: 74px;
+      transform: translate(-50%, -50%);
+      object-fit: contain;
+      pointer-events: none;
       z-index: 1;
+      opacity: 0;
+      filter: drop-shadow(0 6px 12px rgba(2, 6, 23, 0.45));
+    }
+
+    .showtime-mochi-base.is-loaded {
+      opacity: 1;
     }
 
     .showtime-face-overlay {
       position: absolute;
       top: 50%;
       left: 50%;
-      width: 92px;
-      height: 65px;
+      width: 86px;
+      height: 74px;
       transform: translate(-50%, -50%);
       object-fit: contain;
+      z-index: 3;
       display: none;
       pointer-events: none;
       z-index: 3;
@@ -2522,6 +2541,7 @@
       <div class="showtime-stage" id="showtime-stage" role="status" title="Bấm để ẩn">
         <div class="showtime-sheen" aria-hidden="true"></div>
         <div class="showtime-face-wrap" id="showtime-face-wrap" aria-hidden="true">
+          <img id="showtime-mochi-base" class="showtime-mochi-base" alt="" />
           <svg id="showtime-face-svg" viewBox="0 0 88 70"></svg>
           <img id="showtime-face-overlay" class="showtime-face-overlay" alt="" />
         </div>
@@ -2782,6 +2802,7 @@
       const compactReactionSvg = document.getElementById('compact-reaction-svg');
       const compactReactionText = document.getElementById('compact-reaction-text');
       const showtimeStage = document.getElementById('showtime-stage');
+      const showtimeMochiBase = document.getElementById('showtime-mochi-base');
       const showtimeFaceSvg = document.getElementById('showtime-face-svg');
       const showtimeFaceOverlay = document.getElementById('showtime-face-overlay');
       const showtimeArmOuter = document.getElementById('showtime-arm-outer');
@@ -2802,9 +2823,19 @@
         focus_patrol: null,
       };
       const FACE_BINOCULARS_3D = 'island-3d/face-binoculars.webp';
-      // Preload all 9 Blender 3D WebP props so frame-0 transitions have ZERO decode flicker
+      const MOCHI_BASES_3D = {
+        warm: 'island-3d/mochi-base-warm.webp',
+        angry: 'island-3d/mochi-base-angry.webp',
+        patrol: 'island-3d/mochi-patrol-bino.webp',
+        music: 'island-3d/mochi-headphones.webp',
+      };
+      // Preload all Blender 3D WebP props & Mochi clay bases so frame-0 transitions have ZERO decode flicker
       (() => {
-        const urls = new Set([FACE_BINOCULARS_3D, ...Object.values(SHOWTIME_3D_PROPS).filter(Boolean)]);
+        const urls = new Set([
+          FACE_BINOCULARS_3D,
+          ...Object.values(MOCHI_BASES_3D),
+          ...Object.values(SHOWTIME_3D_PROPS).filter(Boolean),
+        ]);
         for (const u of urls) {
           const im = new Image();
           im.decoding = 'async';
@@ -3015,12 +3046,12 @@
         }
 
         const geom = kind === 'focus_patrol'
-          ? { lx: 25, ly: 35, lrx: 11.4, lry: 11.4, rx: 63, ry: 35, rrx: 11.4, rry: 11.4, irL: 6.4, irR: 6.4 }
+          ? { lx: 30.5, ly: 34.5, lrx: 8.6, lry: 8.6, rx: 57.5, ry: 34.5, rrx: 8.6, rry: 8.6, irL: 5.2, irR: 5.2 }
           : kind === 'idle_curious'
-            ? { lx: 30, ly: 35, lrx: 9.2, lry: 10.2, rx: 58, ry: 36, rrx: 7.4, rry: 7.8, irL: 5.2, irR: 4.3 }
+            ? { lx: 31, ly: 38, lrx: 6.0, lry: 6.8, rx: 57, ry: 38.5, rrx: 5.0, rry: 5.6, irL: 4.1, irR: 3.4 }
             : kind === 'shield_blocked'
-              ? { lx: 31, ly: 36, lrx: 8.8, lry: 9.0, rx: 57, ry: 36, rrx: 8.8, rry: 9.0, irL: 4.9, irR: 4.9 }
-              : { lx: 31, ly: 35, lrx: 8.8, lry: 9.8, rx: 57, ry: 35, rrx: 8.8, rry: 9.8, irL: 5.0, irR: 5.0 };
+              ? { lx: 31, ly: 39, lrx: 5.8, lry: 5.8, rx: 57, ry: 39, rrx: 5.8, rry: 5.8, irL: 3.8, irR: 3.8 }
+              : { lx: 31, ly: 38, lrx: 5.6, lry: 6.4, rx: 57, ry: 38, rrx: 5.6, rry: 6.4, irL: 3.9, irR: 3.9 };
 
         const clipL = mk('clipPath', { id: 'stEyeClipL' }, defs);
         mk('ellipse', { cx: geom.lx, cy: geom.ly, rx: geom.lrx, ry: geom.lry }, clipL);
@@ -3028,28 +3059,27 @@
         mk('ellipse', { cx: geom.rx, cy: geom.ry, rx: geom.rrx, ry: geom.rry }, clipR);
 
         const root = mk('g', { id: 'st-head-rig', class: 'st-eyelid-awake' });
-        // Soft ambient shadow + chubby Pixar/Kawaii 3D Mochi body
-        mk('ellipse', { cx: 44, cy: 62, rx: 24, ry: 4.5, fill: '#020617', opacity: '0.32' }, root);
-        mk('ellipse', { cx: 44, cy: 37, rx: 31, ry: 27, fill: 'url(#stMochiBody)', stroke: '#e2e8f0', 'stroke-width': 0.9 }, root);
+        // Transparent hit-frame so 3D Blender clay Mochi (#showtime-mochi-base) shines through cleanly
+        mk('ellipse', { cx: 44, cy: 38, rx: 28, ry: 24, fill: 'url(#stMochiBody)', opacity: '0' }, root);
 
         if (kind === 'paused_reminder') {
           const cheeks = mk('g', { id: 'st-cheeks' }, root);
-          mk('ellipse', { cx: 24, cy: 45, rx: 7.2, ry: 4.0, fill: 'url(#stCheek)' }, cheeks);
-          mk('ellipse', { cx: 64, cy: 45, rx: 7.2, ry: 4.0, fill: 'url(#stCheek)' }, cheeks);
-          mk('path', { d: 'M24 35c3.2 4.5 9.8 4.5 13 0', fill: 'none', stroke: '#1e293b', 'stroke-width': 3.0, 'stroke-linecap': 'round' }, root);
-          mk('path', { d: 'M51 35c3.2 4.5 9.8 4.5 13 0', fill: 'none', stroke: '#1e293b', 'stroke-width': 3.0, 'stroke-linecap': 'round' }, root);
-          mk('ellipse', { id: 'st-mouth', cx: 44, cy: 47, rx: 3.3, ry: 4.2, fill: '#f43f5e', stroke: '#9f1239', 'stroke-width': 1.0 }, root);
-          const z1 = mk('text', { x: 66, y: 17, fill: '#c4b5fd', 'font-size': 12, 'font-weight': 800 }, root);
+          mk('ellipse', { cx: 25, cy: 45, rx: 6.8, ry: 3.6, fill: 'url(#stCheek)' }, cheeks);
+          mk('ellipse', { cx: 63, cy: 45, rx: 6.8, ry: 3.6, fill: 'url(#stCheek)' }, cheeks);
+          mk('path', { d: 'M25 38c2.8 4.2 8.2 4.2 11 0', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, root);
+          mk('path', { d: 'M52 38c2.8 4.2 8.2 4.2 11 0', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, root);
+          mk('ellipse', { id: 'st-mouth', cx: 44, cy: 47, rx: 3.0, ry: 3.8, fill: '#fb7185', stroke: '#7f1d1d', 'stroke-width': 1.0 }, root);
+          const z1 = mk('text', { x: 66, y: 18, fill: '#c4b5fd', 'font-size': 12, 'font-weight': 800 }, root);
           z1.textContent = 'z';
-          const z2 = mk('text', { x: 75, y: 11, fill: '#ddd6fe', 'font-size': 10, 'font-weight': 800 }, root);
+          const z2 = mk('text', { x: 75, y: 12, fill: '#ddd6fe', 'font-size': 10, 'font-weight': 800 }, root);
           z2.textContent = 'Z';
           return;
         }
 
         if (kind !== 'focus_patrol') {
           const cheeks = mk('g', { id: 'st-cheeks' }, root);
-          mk('ellipse', { cx: 23, cy: 46, rx: 7.4, ry: 4.2, fill: 'url(#stCheek)' }, cheeks);
-          mk('ellipse', { cx: 65, cy: 46, rx: 7.4, ry: 4.2, fill: 'url(#stCheek)' }, cheeks);
+          mk('ellipse', { cx: 24, cy: 46, rx: 6.8, ry: 3.8, fill: 'url(#stCheek)' }, cheeks);
+          mk('ellipse', { cx: 64, cy: 46, rx: 6.8, ry: 3.8, fill: 'url(#stCheek)' }, cheeks);
         }
 
         const buildEye = (idPrefix, cx, cy, rx, ry, irisR, clipId) => {
@@ -3059,9 +3089,7 @@
             cy,
             rx,
             ry,
-            fill: kind === 'focus_patrol' ? '#e0f2fe' : 'url(#stScleraGrad)',
-            stroke: kind === 'focus_patrol' ? 'none' : '#cbd5e1',
-            'stroke-width': 0.8
+            fill: kind === 'focus_patrol' ? '#e0f2fe' : '#2d1810',
           }, eyeG);
 
           const clipped = mk('g', { 'clip-path': `url(#${clipId})` }, eyeG);
@@ -3069,17 +3097,17 @@
             ? 'st-pupils-zoom'
             : (kind === 'idle_curious' ? 'st-pupils-patrol' : (kind === 'shield_blocked' ? 'rx-pupils' : 'st-pupils-glance'));
           const pupilG = mk('g', { id: `st-pupil-${idPrefix}`, class: pupilClass }, clipped);
-          mk('circle', { cx, cy: cy + 0.5, r: irisR, fill: 'url(#stIrisGrad)' }, pupilG);
-          mk('circle', { cx, cy: cy + 0.5, r: irisR * 0.54, fill: '#081024' }, pupilG);
+          mk('circle', { cx, cy: cy + 0.4, r: irisR, fill: kind === 'focus_patrol' ? 'url(#stIrisGrad)' : '#1e1b4b' }, pupilG);
+          mk('circle', { cx, cy: cy + 0.4, r: irisR * 0.54, fill: '#081024' }, pupilG);
           if (kind === 'music_vibe' && idPrefix === 'l') {
             mk('path', {
-              d: `M${cx} ${cy - 3.6} L${cx + 1.1} ${cy - 0.9} L${cx + 3.8} ${cy + 0.2} L${cx + 1.1} ${cy + 1.3} L${cx} ${cy + 4.0} L${cx - 1.1} ${cy + 1.3} L${cx - 3.8} ${cy + 0.2} L${cx - 1.1} ${cy - 0.9} Z`,
-              fill: '#ffffff'
+              d: `M${cx} ${cy - 3.6} L${cx + 1.0} ${cy - 0.8} L${cx + 3.6} ${cy + 0.2} L${cx + 1.0} ${cy + 1.2} L${cx} ${cy + 3.8} L${cx - 1.0} ${cy + 1.2} L${cx - 3.6} ${cy + 0.2} L${cx - 1.0} ${cy - 0.8} Z`,
+              fill: '#f472b6'
             }, pupilG);
           } else {
-            mk('circle', { cx: cx + 1.9, cy: cy - 2.0, r: irisR * 0.38, fill: '#ffffff' }, pupilG);
+            mk('circle', { cx: cx + 1.6, cy: cy - 1.7, r: irisR * 0.42, fill: '#ffffff' }, pupilG);
           }
-          mk('circle', { cx: cx - 1.8, cy: cy + 2.2, r: irisR * 0.18, fill: kind === 'focus_patrol' ? '#bae6fd' : '#fde047' }, pupilG);
+          mk('circle', { cx: cx - 1.4, cy: cy + 1.8, r: irisR * 0.20, fill: kind === 'focus_patrol' ? '#bae6fd' : '#fde047' }, pupilG);
 
           const lidG = mk('g', { id: `st-lid-${idPrefix}`, opacity: '0' }, clipped);
           mk('rect', {
@@ -3087,12 +3115,12 @@
             y: cy - ry - 2,
             width: (rx + 2) * 2,
             height: (ry + 2) * 2,
-            fill: 'url(#stMochiBody)'
+            fill: '#fdf7ee'
           }, lidG);
           mk('path', {
-            d: `M${cx - rx + 1} ${cy + ry - 1} Q${cx} ${cy + ry + 3.2} ${cx + rx - 1} ${cy + ry - 1}`,
+            d: `M${cx - rx + 0.5} ${cy + ry - 0.8} Q${cx} ${cy + ry + 2.6} ${cx + rx - 0.5} ${cy + ry - 0.8}`,
             fill: 'none',
-            stroke: '#1e293b',
+            stroke: '#3b1f16',
             'stroke-width': 2.2,
             'stroke-linecap': 'round'
           }, lidG);
@@ -3100,10 +3128,10 @@
           // Cute curved lash arc shown when eye is winking / closed
           mk('path', {
             id: `st-wink-${idPrefix}`,
-            d: `M${cx - rx * 0.72} ${cy + 1.8} Q${cx} ${cy - ry * 0.54} ${cx + rx * 0.72} ${cy + 1.8}`,
+            d: `M${cx - rx * 0.72} ${cy + 1.4} Q${cx} ${cy - ry * 0.52} ${cx + rx * 0.72} ${cy + 1.4}`,
             fill: 'none',
-            stroke: '#1e293b',
-            'stroke-width': 3.0,
+            stroke: '#3b1f16',
+            'stroke-width': 2.8,
             'stroke-linecap': 'round',
             opacity: '0'
           }, eyeG);
@@ -3116,35 +3144,30 @@
         const isCheer = kind === 'focus_complete' || kind === 'streak_up';
         if (isCheer || kind === 'music_vibe') {
           const happyWrap = mk('g', { id: 'st-eyes-happy', class: 'st-eyes-happy', opacity: '0' }, root);
-          mk('path', { d: 'M23 36c2.8-7 13.2-7 16 0', fill: 'none', stroke: kind === 'music_vibe' ? '#0284c7' : '#1e293b', 'stroke-width': 3.2, 'stroke-linecap': 'round' }, happyWrap);
-          mk('path', { d: 'M49 36c2.8-7 13.2-7 16 0', fill: 'none', stroke: kind === 'music_vibe' ? '#db2777' : '#1e293b', 'stroke-width': 3.2, 'stroke-linecap': 'round' }, happyWrap);
+          mk('path', { d: 'M26 38q5-6 10 0', fill: 'none', stroke: kind === 'music_vibe' ? '#0284c7' : '#3b1f16', 'stroke-width': 3.0, 'stroke-linecap': 'round' }, happyWrap);
+          mk('path', { d: 'M52 38q5-6 10 0', fill: 'none', stroke: kind === 'music_vibe' ? '#db2777' : '#3b1f16', 'stroke-width': 3.0, 'stroke-linecap': 'round' }, happyWrap);
         }
 
         if (kind === 'music_vibe') {
-          // Cute pastel cyan & pink over-ear headphones hugging the chubby Mochi head
-          const hpG = mk('g', { id: 'st-headphones' }, root);
-          mk('path', { d: 'M14 34 C14 7 74 7 74 34', fill: 'none', stroke: '#38bdf8', 'stroke-width': 4.4, 'stroke-linecap': 'round' }, hpG);
-          mk('rect', { x: 8, y: 27, width: 9.5, height: 17, rx: 4.8, fill: '#f472b6', stroke: '#ffffff', 'stroke-width': 1.2 }, hpG);
-          mk('rect', { x: 70.5, y: 27, width: 9.5, height: 17, rx: 4.8, fill: '#a855f7', stroke: '#ffffff', 'stroke-width': 1.2 }, hpG);
-          mk('path', { id: 'st-mouth', d: 'M37 47q7 9 14 0Z', fill: '#f43f5e', stroke: '#1e293b', 'stroke-width': 1.8, 'stroke-linejoin': 'round' }, root);
+          mk('path', { id: 'st-mouth', d: 'M39 44q5 7 10 0Z', fill: '#fb7185', stroke: '#3b1f16', 'stroke-width': 1.6, 'stroke-linejoin': 'round' }, root);
         } else if (kind === 'shield_blocked') {
-          mk('path', { id: 'st-brow-l', d: 'M21 22 39 27.5', fill: 'none', stroke: '#1e293b', 'stroke-width': 3.2, 'stroke-linecap': 'round' }, root);
-          mk('path', { id: 'st-brow-r', d: 'M67 22 49 27.5', fill: 'none', stroke: '#1e293b', 'stroke-width': 3.2, 'stroke-linecap': 'round' }, root);
-          mk('path', { id: 'st-mouth', d: 'M38 51q6-3.4 12 0', fill: 'none', stroke: '#1e293b', 'stroke-width': 2.6, 'stroke-linecap': 'round' }, root);
+          mk('path', { id: 'st-brow-l', d: 'M24 30 37 33.5', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, root);
+          mk('path', { id: 'st-brow-r', d: 'M64 30 51 33.5', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, root);
+          mk('path', { id: 'st-mouth', d: 'M40 48q4-3 8 0', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.4, 'stroke-linecap': 'round' }, root);
         } else if (kind === 'focus_patrol') {
-          mk('path', { id: 'st-mouth', d: 'M39 55q5 3.6 10 0', fill: 'none', stroke: '#1e293b', 'stroke-width': 2.4, 'stroke-linecap': 'round' }, root);
+          mk('ellipse', { id: 'st-mouth', cx: 44, cy: 50, rx: 2.3, ry: 2.8, fill: '#fb7185', stroke: '#3b1f16', 'stroke-width': 1.3 }, root);
         } else if (kind === 'idle_curious') {
-          mk('path', { id: 'st-brow-l', d: 'M22 21q8-3.8 15 0', fill: 'none', stroke: '#1e293b', 'stroke-width': 2.5, 'stroke-linecap': 'round' }, root);
-          mk('ellipse', { id: 'st-mouth', cx: 44, cy: 49, rx: 2.8, ry: 3.4, fill: '#f43f5e', stroke: '#1e293b', 'stroke-width': 1.4 }, root);
-          const q = mk('text', { x: 72, y: 18, fill: '#fde047', 'font-size': 16, 'font-weight': 900 }, root);
+          mk('path', { id: 'st-brow-l', d: 'M25 29q6-3 12 0', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, root);
+          mk('ellipse', { id: 'st-mouth', cx: 44, cy: 46, rx: 2.4, ry: 3.0, fill: '#fb7185', stroke: '#3b1f16', 'stroke-width': 1.3 }, root);
+          const q = mk('text', { x: 70, y: 20, fill: '#fde047', 'font-size': 16, 'font-weight': 900 }, root);
           q.textContent = '?';
         } else {
           mk('path', {
             id: 'st-mouth',
-            d: isCheer ? 'M36 46q8 10 16 0Z' : 'M37 47q7 7 14 0',
-            fill: isCheer ? '#f43f5e' : 'none',
-            stroke: '#1e293b',
-            'stroke-width': isCheer ? 2.0 : 2.6,
+            d: isCheer ? 'M38 43q6 8 12 0Z' : 'M38 43q6 7 12 0Z',
+            fill: '#fb7185',
+            stroke: '#3b1f16',
+            'stroke-width': 1.7,
             'stroke-linecap': 'round',
             'stroke-linejoin': 'round'
           }, root);
@@ -3152,20 +3175,19 @@
 
         const accents = mk('g', { id: 'st-accents' }, root);
         if (isCheer) {
-          mk('path', { d: 'M10 14l1.4 3.4 3.4 1.4-3.4 1.4L10 23.6l-1.4-3.4-3.4-1.4 3.4-1.4Z', fill: '#fde047' }, accents);
-          mk('path', { d: 'M77 12l1.1 2.7 2.7 1.1-2.7 1.1-1.1 2.7-1.1-2.7-2.7-1.1 2.7-1.1Z', fill: '#fef08a' }, accents);
+          mk('path', { d: 'M11 16l1.4 3.4 3.4 1.4-3.4 1.4L11 25.6l-1.4-3.4-3.4-1.4 3.4-1.4Z', fill: '#fde047' }, accents);
+          mk('path', { d: 'M76 14l1.1 2.7 2.7 1.1-2.7 1.1-1.1 2.7-1.1-2.7-2.7-1.1 2.7-1.1Z', fill: '#fef08a' }, accents);
         } else if (kind === 'music_vibe') {
           const n1 = mk('text', { x: 6, y: 17, fill: '#38bdf8', 'font-size': 13, 'font-weight': 900 }, accents);
           n1.textContent = '♪';
-          const n2 = mk('text', { x: 75, y: 15, fill: '#fde047', 'font-size': 13, 'font-weight': 900 }, accents);
+          const n2 = mk('text', { x: 74, y: 16, fill: '#fde047', 'font-size': 13, 'font-weight': 900 }, accents);
           n2.textContent = '♫';
         } else if (kind === 'shield_blocked') {
-          // Cute anime anger mark at top-right of Mochi
           mk('path', {
-            d: 'M69 11q2 3 0 6M73 11q-2 3 0 6M67 14q3 1 6 0M75 14q-3 1 0 0',
+            d: 'M68 13q2 3 0 6M72 13q-2 3 0 6M66 16q3 1 6 0M74 16q-3 1 0 0',
             fill: 'none',
             stroke: '#fb7185',
-            'stroke-width': 2.0,
+            'stroke-width': 2.2,
             'stroke-linecap': 'round'
           }, accents);
         }
@@ -3309,14 +3331,19 @@
         if (headRig) {
           headRig.setAttribute('transform', `translate(0 ${faceRig.headY.pos.toFixed(2)}) rotate(${faceRig.headTilt.pos.toFixed(2)} 44 36)`);
         }
+        const clayTransform = `translate(-50%, calc(-50% + ${faceRig.headY.pos.toFixed(2)}px)) rotate(${faceRig.headTilt.pos.toFixed(2)}deg)`;
+        if (showtimeMochiBase) showtimeMochiBase.style.transform = clayTransform;
+        if (showtimeFaceOverlay && faceRig.kind === 'focus_patrol') {
+          showtimeFaceOverlay.style.transform = clayTransform;
+        }
 
         const gx = faceRig.gazeX.pos.toFixed(2);
         const gy = faceRig.gazeY.pos.toFixed(2);
         const sc = Math.max(0.85, Math.min(1.32, faceRig.irisScale.pos)).toFixed(3);
-        const eyeLx = faceRig.kind === 'focus_patrol' ? 25 : (faceRig.kind === 'idle_curious' ? 30 : 31);
-        const eyeRx = faceRig.kind === 'focus_patrol' ? 63 : (faceRig.kind === 'idle_curious' ? 58 : 57);
-        const eyeLy = faceRig.kind === 'focus_patrol' ? 35 : (faceRig.kind === 'shield_blocked' ? 36 : 35);
-        const eyeRy = faceRig.kind === 'focus_patrol' ? 35 : (faceRig.kind === 'idle_curious' || faceRig.kind === 'shield_blocked' ? 36 : 35);
+        const eyeLx = faceRig.kind === 'focus_patrol' ? 30.5 : 31;
+        const eyeRx = faceRig.kind === 'focus_patrol' ? 57.5 : 57;
+        const eyeLy = faceRig.kind === 'focus_patrol' ? 34.5 : (faceRig.kind === 'shield_blocked' ? 39 : 38);
+        const eyeRy = faceRig.kind === 'focus_patrol' ? 34.5 : (faceRig.kind === 'idle_curious' ? 38.5 : (faceRig.kind === 'shield_blocked' ? 39 : 38));
 
         if (pupilL) {
           pupilL.setAttribute('transform', `translate(${gx} ${gy}) translate(${eyeLx} ${eyeLy}) scale(${sc}) translate(${-eyeLx} ${-eyeLy})`);
@@ -3729,6 +3756,10 @@
       function finalizeDismissReaction() {
         stopShowtimeConfetti();
         stopFaceRig();
+        if (showtimeMochiBase) {
+          showtimeMochiBase.classList.remove('is-loaded');
+          showtimeMochiBase.removeAttribute('src');
+        }
         if (showtimeFaceOverlay) {
           showtimeFaceOverlay.classList.remove('is-loaded');
           showtimeFaceOverlay.removeAttribute('src');
@@ -3849,6 +3880,17 @@
 
         if (useShowtime) {
           buildShowtimeFaceSvg(showtimeFaceSvg, rKind);
+          if (showtimeMochiBase) {
+            const baseSrc = rKind === 'shield_blocked'
+              ? MOCHI_BASES_3D.angry
+              : rKind === 'focus_patrol'
+                ? MOCHI_BASES_3D.patrol
+                : rKind === 'music_vibe'
+                  ? MOCHI_BASES_3D.music
+                  : MOCHI_BASES_3D.warm;
+            showtimeMochiBase.src = baseSrc;
+            showtimeMochiBase.classList.add('is-loaded');
+          }
           startFaceRig(rKind);
           if (showtimeFaceOverlay) {
             if (rKind === 'focus_patrol') {
@@ -3887,6 +3929,10 @@
           fireShowtimeConfetti(rKind, Boolean(previewOpts && previewOpts.fireConfettiNow));
         } else {
           stopFaceRig();
+          if (showtimeMochiBase) {
+            showtimeMochiBase.classList.remove('is-loaded');
+            showtimeMochiBase.removeAttribute('src');
+          }
           if (showtimeFaceOverlay) {
             showtimeFaceOverlay.classList.remove('is-loaded');
             showtimeFaceOverlay.removeAttribute('src');
