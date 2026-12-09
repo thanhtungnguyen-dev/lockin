@@ -2245,6 +2245,21 @@
       animation: diShowtimeEyesCheer 2.7s ease-in-out forwards;
     }
 
+    .showtime-face-wrap svg.has-face-rig .st-eyes-happy {
+      animation: none;
+      opacity: 1;
+    }
+
+    .showtime-face-wrap svg.has-face-rig .st-eyelid-awake,
+    .showtime-face-wrap svg.has-face-rig .st-head-curious,
+    .showtime-face-wrap svg.has-face-rig .st-pupils-glance,
+    .showtime-face-wrap svg.has-face-rig .st-pupils-patrol,
+    .showtime-face-wrap svg.has-face-rig .st-eyes-open,
+    .showtime-face-wrap svg.has-face-rig .st-eyes-blink,
+    .island.is-showtime[data-reaction='focus_patrol'] svg.has-face-rig .st-pupils-zoom {
+      animation: none;
+    }
+
     .st-eyes-happy {
       transform-box: fill-box;
       transform-origin: center;
@@ -2923,7 +2938,7 @@
         const ns = 'http://www.w3.org/2000/svg';
         const mk = (tag, attrs, parent = svgEl) => {
           const el = document.createElementNS(ns, tag);
-          for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+          for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v));
           parent.appendChild(el);
           return el;
         };
@@ -2937,15 +2952,53 @@
         mk('stop', { offset: '0%', 'stop-color': '#ffffff', 'stop-opacity': '0.14' }, bodyGrad);
         mk('stop', { offset: '100%', 'stop-color': '#ffffff', 'stop-opacity': '0' }, bodyGrad);
 
-        const root = mk('g', { class: 'st-eyelid-awake' });
+        const scleraGrad = mk('radialGradient', { id: 'stScleraGrad', cx: '45%', cy: '32%', r: '68%' }, defs);
+        mk('stop', { offset: '0%', 'stop-color': '#ffffff' }, scleraGrad);
+        mk('stop', { offset: '78%', 'stop-color': '#f8fafc' }, scleraGrad);
+        mk('stop', { offset: '100%', 'stop-color': '#cbd5e1' }, scleraGrad);
+
+        const irisGrad = mk('radialGradient', { id: 'stIrisGrad', cx: '42%', cy: '36%', r: '64%' }, defs);
+        if (kind === 'shield_blocked') {
+          mk('stop', { offset: '0%', 'stop-color': '#fb7185' }, irisGrad);
+          mk('stop', { offset: '55%', 'stop-color': '#9f1239' }, irisGrad);
+          mk('stop', { offset: '100%', 'stop-color': '#4c0519' }, irisGrad);
+        } else if (kind === 'focus_patrol') {
+          mk('stop', { offset: '0%', 'stop-color': '#38bdf8' }, irisGrad);
+          mk('stop', { offset: '55%', 'stop-color': '#0284c7' }, irisGrad);
+          mk('stop', { offset: '100%', 'stop-color': '#082f49' }, irisGrad);
+        } else if (kind === 'idle_curious') {
+          mk('stop', { offset: '0%', 'stop-color': '#c084fc' }, irisGrad);
+          mk('stop', { offset: '55%', 'stop-color': '#581c87' }, irisGrad);
+          mk('stop', { offset: '100%', 'stop-color': '#1e1b4b' }, irisGrad);
+        } else {
+          mk('stop', { offset: '0%', 'stop-color': '#60a5fa' }, irisGrad);
+          mk('stop', { offset: '52%', 'stop-color': '#1e1b4b' }, irisGrad);
+          mk('stop', { offset: '100%', 'stop-color': '#0f172a' }, irisGrad);
+        }
+
+        const geom = kind === 'focus_patrol'
+          ? { lx: 25, ly: 35, lrx: 12.2, lry: 12.2, rx: 63, ry: 35, rrx: 12.2, rry: 12.2, irL: 6.4, irR: 6.4 }
+          : kind === 'idle_curious'
+            ? { lx: 27, ly: 32, lrx: 11.5, lry: 12.6, rx: 61, ry: 33, rrx: 9.2, rry: 9.6, irL: 6.2, irR: 5.1 }
+            : kind === 'shield_blocked'
+              ? { lx: 28, ly: 33, lrx: 11, lry: 11.4, rx: 60, ry: 33, rrx: 11, rry: 11.4, irL: 6.0, irR: 6.0 }
+              : { lx: 28, ly: 31, lrx: 11, lry: 12.2, rx: 60, ry: 31, rrx: 11, rry: 12.2, irL: 6.2, irR: 6.2 };
+
+        const clipL = mk('clipPath', { id: 'stEyeClipL' }, defs);
+        mk('ellipse', { cx: geom.lx, cy: geom.ly, rx: geom.lrx, ry: geom.lry }, clipL);
+        const clipR = mk('clipPath', { id: 'stEyeClipR' }, defs);
+        mk('ellipse', { cx: geom.rx, cy: geom.ry, rx: geom.rrx, ry: geom.rry }, clipR);
+
+        const root = mk('g', { id: 'st-head-rig', class: 'st-eyelid-awake' });
         mk('ellipse', { cx: 44, cy: 36, rx: 38, ry: 30, fill: 'url(#stMochiSkin)' }, root);
 
         if (kind === 'paused_reminder') {
-          mk('ellipse', { cx: 19, cy: 44, rx: 9, ry: 5, fill: 'url(#stCheek)' }, root);
-          mk('ellipse', { cx: 69, cy: 44, rx: 9, ry: 5, fill: 'url(#stCheek)' }, root);
+          const cheeks = mk('g', { id: 'st-cheeks' }, root);
+          mk('ellipse', { cx: 19, cy: 44, rx: 9, ry: 5, fill: 'url(#stCheek)' }, cheeks);
+          mk('ellipse', { cx: 69, cy: 44, rx: 9, ry: 5, fill: 'url(#stCheek)' }, cheeks);
           mk('path', { d: 'M20 31c3.8 5.5 12.2 5.5 16 0', fill: 'none', stroke: '#e2e8f0', 'stroke-width': 3.4, 'stroke-linecap': 'round' }, root);
           mk('path', { d: 'M52 31c3.8 5.5 12.2 5.5 16 0', fill: 'none', stroke: '#e2e8f0', 'stroke-width': 3.4, 'stroke-linecap': 'round' }, root);
-          mk('ellipse', { cx: 44, cy: 46, rx: 3.8, ry: 4.8, fill: '#f472b6', stroke: '#fbcfe8', 'stroke-width': 1.2 }, root);
+          mk('ellipse', { id: 'st-mouth', cx: 44, cy: 46, rx: 3.8, ry: 4.8, fill: '#f472b6', stroke: '#fbcfe8', 'stroke-width': 1.2 }, root);
           const z1 = mk('text', { x: 64, y: 17, fill: '#c4b5fd', 'font-size': 12, 'font-weight': 800 }, root);
           z1.textContent = 'z';
           const z2 = mk('text', { x: 74, y: 11, fill: '#ddd6fe', 'font-size': 10, 'font-weight': 800 }, root);
@@ -2953,92 +3006,339 @@
           return;
         }
 
-        if (kind === 'shield_blocked') {
-          mk('ellipse', { cx: 18, cy: 46, rx: 8.5, ry: 4.8, fill: 'url(#stCheek)' }, root);
-          mk('ellipse', { cx: 70, cy: 46, rx: 8.5, ry: 4.8, fill: 'url(#stCheek)' }, root);
-          mk('ellipse', { cx: 28, cy: 33, rx: 11, ry: 11.4, fill: '#ffffff' }, root);
-          mk('ellipse', { cx: 60, cy: 33, rx: 11, ry: 11.4, fill: '#ffffff' }, root);
-          const g = mk('g', { class: 'rx-pupils' }, root);
-          mk('circle', { cx: 31, cy: 34.5, r: 5.8, fill: '#881337' }, g);
-          mk('circle', { cx: 63, cy: 34.5, r: 5.8, fill: '#881337' }, g);
-          mk('circle', { cx: 33, cy: 32, r: 2.1, fill: '#ffffff' }, g);
-          mk('circle', { cx: 65, cy: 32, r: 2.1, fill: '#ffffff' }, g);
-          mk('path', { d: 'M16 17.5 39 24.5M72 17.5 49 24.5', fill: 'none', stroke: '#fda4af', 'stroke-width': 3.6, 'stroke-linecap': 'round' }, root);
-          mk('path', { d: 'M37 50q7-3.8 14 0', fill: 'none', stroke: '#fecdd3', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, root);
-          return;
+        if (kind !== 'focus_patrol') {
+          const cheeks = mk('g', { id: 'st-cheeks' }, root);
+          mk('ellipse', { cx: 17.5, cy: 45.5, rx: 9.2, ry: 5.2, fill: 'url(#stCheek)' }, cheeks);
+          mk('ellipse', { cx: 70.5, cy: 45.5, rx: 9.2, ry: 5.2, fill: 'url(#stCheek)' }, cheeks);
         }
 
-        if (kind === 'focus_patrol') {
-          // Living eyes precisely aligned behind the 3D Eye-Mounted Zoom Binoculars (cx=25 & cx=63, cy=35)
-          mk('circle', { cx: 25, cy: 35, r: 12.2, fill: '#e0f2fe' }, root);
-          mk('circle', { cx: 63, cy: 35, r: 12.2, fill: '#e0f2fe' }, root);
-          const g = mk('g', { class: 'st-pupils-zoom' }, root);
-          mk('circle', { cx: 25, cy: 35, r: 6.4, fill: '#0284c7' }, g);
-          mk('circle', { cx: 63, cy: 35, r: 6.4, fill: '#0284c7' }, g);
-          mk('circle', { cx: 25, cy: 35, r: 3.4, fill: '#082f49' }, g);
-          mk('circle', { cx: 63, cy: 35, r: 3.4, fill: '#082f49' }, g);
-          mk('circle', { cx: 27.2, cy: 32.8, r: 2.1, fill: '#ffffff' }, g);
-          mk('circle', { cx: 65.2, cy: 32.8, r: 2.1, fill: '#ffffff' }, g);
-          mk('path', { d: 'M36 58q8 4.8 16 0', fill: 'none', stroke: '#bae6fd', 'stroke-width': 2.5, 'stroke-linecap': 'round' }, root);
-          return;
-        }
+        const buildEye = (idPrefix, cx, cy, rx, ry, irisR, clipId) => {
+          const eyeG = mk('g', { id: `st-eye-${idPrefix}` }, root);
+          mk('ellipse', {
+            cx,
+            cy,
+            rx,
+            ry,
+            fill: kind === 'focus_patrol' ? '#e0f2fe' : 'url(#stScleraGrad)'
+          }, eyeG);
 
-        if (kind === 'idle_curious') {
-          // Cute Curious Asymmetrical Eyes (o_O) + gentle head tilt + tiny '?'
-          const tilt = mk('g', { class: 'st-head-curious' }, root);
-          mk('ellipse', { cx: 17, cy: 46, rx: 9, ry: 5, fill: 'url(#stCheek)' }, tilt);
-          mk('ellipse', { cx: 71, cy: 46, rx: 9, ry: 5, fill: 'url(#stCheek)' }, tilt);
-          mk('ellipse', { cx: 27, cy: 32, rx: 11.5, ry: 12.6, fill: '#ffffff' }, tilt);
-          mk('ellipse', { cx: 61, cy: 33, rx: 9.2, ry: 9.6, fill: '#ffffff' }, tilt);
-          const g = mk('g', { class: 'st-pupils-patrol' }, tilt);
-          mk('circle', { cx: 28, cy: 32, r: 6, fill: '#3b0764' }, g);
-          mk('circle', { cx: 61, cy: 33, r: 5, fill: '#3b0764' }, g);
-          mk('circle', { cx: 30.5, cy: 29.2, r: 2.3, fill: '#ffffff' }, g);
-          mk('circle', { cx: 63, cy: 31, r: 1.9, fill: '#ffffff' }, g);
-          mk('path', { d: 'M17 16q9-4 18 0', fill: 'none', stroke: '#e9d5ff', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, tilt);
-          mk('path', { d: 'M38 48q6 5 12 0', fill: 'none', stroke: '#fde68a', 'stroke-width': 2.6, 'stroke-linecap': 'round' }, tilt);
-          const q = mk('text', { x: 74, y: 18, fill: '#fde047', 'font-size': 15, 'font-weight': 900 }, tilt);
-          q.textContent = '?';
-          return;
-        }
+          const clipped = mk('g', { 'clip-path': `url(#${clipId})` }, eyeG);
+          const pupilClass = kind === 'focus_patrol'
+            ? 'st-pupils-zoom'
+            : (kind === 'idle_curious' ? 'st-pupils-patrol' : (kind === 'shield_blocked' ? 'rx-pupils' : 'st-pupils-glance'));
+          const pupilG = mk('g', { id: `st-pupil-${idPrefix}`, class: pupilClass }, clipped);
+          mk('circle', { cx, cy: cy + 0.6, r: irisR, fill: 'url(#stIrisGrad)' }, pupilG);
+          mk('circle', { cx, cy: cy + 0.6, r: irisR * 0.54, fill: '#081024' }, pupilG);
+          mk('circle', { cx: cx + 2.2, cy: cy - 2.3, r: irisR * 0.37, fill: '#ffffff' }, pupilG);
+          mk('circle', { cx: cx - 2.0, cy: cy + 2.5, r: irisR * 0.18, fill: kind === 'focus_patrol' ? '#bae6fd' : '#fde047' }, pupilG);
 
-        // focus_complete | streak_up | break_done | focus_start | halfway | last_minute
-        mk('ellipse', { cx: 17, cy: 45, rx: 9.5, ry: 5.5, fill: 'url(#stCheek)' }, root);
-        mk('ellipse', { cx: 71, cy: 45, rx: 9.5, ry: 5.5, fill: 'url(#stCheek)' }, root);
+          const lidG = mk('g', { id: `st-lid-${idPrefix}`, opacity: '0' }, clipped);
+          mk('rect', {
+            x: cx - rx - 2,
+            y: cy - ry - 2,
+            width: (rx + 2) * 2,
+            height: (ry + 2) * 2,
+            fill: '#0f172a'
+          }, lidG);
+          mk('path', {
+            d: `M${cx - rx + 1} ${cy + ry - 1} Q${cx} ${cy + ry + 3.5} ${cx + rx - 1} ${cy + ry - 1}`,
+            fill: 'none',
+            stroke: '#cbd5e1',
+            'stroke-width': 2.2,
+            'stroke-linecap': 'round'
+          }, lidG);
+
+          // Cute curved lash arc shown when eye is winking / closed
+          mk('path', {
+            id: `st-wink-${idPrefix}`,
+            d: `M${cx - rx * 0.72} ${cy + 2} Q${cx} ${cy - ry * 0.52} ${cx + rx * 0.72} ${cy + 2}`,
+            fill: 'none',
+            stroke: kind === 'break_done' ? '#fde047' : '#e2e8f0',
+            'stroke-width': 3.2,
+            'stroke-linecap': 'round',
+            opacity: '0'
+          }, eyeG);
+          return eyeG;
+        };
+
+        buildEye('l', geom.lx, geom.ly, geom.lrx, geom.lry, geom.irL, 'stEyeClipL');
+        buildEye('r', geom.rx, geom.ry, geom.rrx, geom.rry, geom.irR, 'stEyeClipR');
 
         const isCheer = kind === 'focus_complete' || kind === 'streak_up';
-        const openWrap = mk('g', { class: isCheer ? 'st-eyes-open' : 'st-eyes-blink' }, root);
-        mk('ellipse', { cx: 28, cy: 31, rx: 11, ry: 12.2, fill: '#ffffff' }, openWrap);
-        mk('ellipse', { cx: 60, cy: 31, rx: 11, ry: 12.2, fill: '#ffffff' }, openWrap);
-        const pupils = mk('g', { class: isCheer ? 'st-pupils-glance' : '' }, openWrap);
-        mk('circle', { cx: 28, cy: 32, r: 6.1, fill: '#1e1b4b' }, pupils);
-        mk('circle', { cx: 60, cy: 32, r: 6.1, fill: '#1e1b4b' }, pupils);
-        mk('circle', { cx: 30.3, cy: 29.3, r: 2.3, fill: '#ffffff' }, pupils);
-        mk('circle', { cx: 62.3, cy: 29.3, r: 2.3, fill: '#ffffff' }, pupils);
-        mk('circle', { cx: 25.8, cy: 34.4, r: 1.1, fill: '#fde047' }, pupils);
-        mk('circle', { cx: 57.8, cy: 34.4, r: 1.1, fill: '#fde047' }, pupils);
-
         if (isCheer) {
-          const happyWrap = mk('g', { class: 'st-eyes-happy' }, root);
+          const happyWrap = mk('g', { id: 'st-eyes-happy', class: 'st-eyes-happy', opacity: '0' }, root);
           mk('path', { d: 'M18 33c3.5-8 16.5-8 20 0', fill: 'none', stroke: '#fde047', 'stroke-width': 3.8, 'stroke-linecap': 'round' }, happyWrap);
           mk('path', { d: 'M50 33c3.5-8 16.5-8 20 0', fill: 'none', stroke: '#fde047', 'stroke-width': 3.8, 'stroke-linecap': 'round' }, happyWrap);
         }
 
-        // Cheerful smile
-        mk('path', {
-          d: isCheer ? 'M34 45q10 11 20 0Z' : 'M35 46q9 8 18 0',
-          fill: isCheer ? '#fb7185' : 'none',
-          stroke: isCheer ? '#fef3c7' : '#f59e0b',
-          'stroke-width': isCheer ? 2.4 : 2.8,
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-        }, root);
+        if (kind === 'shield_blocked') {
+          mk('path', { id: 'st-brow-l', d: 'M16 17.5 39 24.5', fill: 'none', stroke: '#fda4af', 'stroke-width': 3.6, 'stroke-linecap': 'round' }, root);
+          mk('path', { id: 'st-brow-r', d: 'M72 17.5 49 24.5', fill: 'none', stroke: '#fda4af', 'stroke-width': 3.6, 'stroke-linecap': 'round' }, root);
+          mk('path', { id: 'st-mouth', d: 'M37 50q7-3.8 14 0', fill: 'none', stroke: '#fecdd3', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, root);
+        } else if (kind === 'focus_patrol') {
+          mk('path', { id: 'st-mouth', d: 'M36 58q8 4.8 16 0', fill: 'none', stroke: '#bae6fd', 'stroke-width': 2.5, 'stroke-linecap': 'round' }, root);
+        } else if (kind === 'idle_curious') {
+          mk('path', { id: 'st-brow-l', d: 'M17 16q9-4 18 0', fill: 'none', stroke: '#e9d5ff', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, root);
+          mk('path', { id: 'st-mouth', d: 'M38 48q6 5 12 0', fill: 'none', stroke: '#fde68a', 'stroke-width': 2.6, 'stroke-linecap': 'round' }, root);
+          const q = mk('text', { x: 74, y: 18, fill: '#fde047', 'font-size': 15, 'font-weight': 900 }, root);
+          q.textContent = '?';
+        } else {
+          mk('path', {
+            id: 'st-mouth',
+            d: isCheer ? 'M34 45q10 11 20 0Z' : 'M35 46q9 8 18 0',
+            fill: isCheer ? '#fb7185' : 'none',
+            stroke: isCheer ? '#fef3c7' : '#f59e0b',
+            'stroke-width': isCheer ? 2.4 : 2.8,
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round'
+          }, root);
+        }
 
-        if (kind === 'streak_up' || kind === 'focus_complete') {
-          mk('path', { d: 'M12 14l1.4 3.4 3.4 1.4-3.4 1.4L12 23.6l-1.4-3.4-3.4-1.4 3.4-1.4Z', fill: '#fde047' }, root);
-          mk('path', { d: 'M76 12l1.1 2.7 2.7 1.1-2.7 1.1-1.1 2.7-1.1-2.7-2.7-1.1 2.7-1.1Z', fill: '#fef08a' }, root);
+        const accents = mk('g', { id: 'st-accents' }, root);
+        if (isCheer) {
+          mk('path', { d: 'M12 14l1.4 3.4 3.4 1.4-3.4 1.4L12 23.6l-1.4-3.4-3.4-1.4 3.4-1.4Z', fill: '#fde047' }, accents);
+          mk('path', { d: 'M76 12l1.1 2.7 2.7 1.1-2.7 1.1-1.1 2.7-1.1-2.7-2.7-1.1 2.7-1.1Z', fill: '#fef08a' }, accents);
         }
       }
+
+      // v1.2.15: 60fps spring-physics Living Face Rig Controller
+      const faceRig = {
+        active: false,
+        kind: '',
+        rafId: 0,
+        startMs: 0,
+        lastMs: 0,
+        frameCount: 0,
+        lidL: { pos: 0.06, vel: 0 },
+        lidR: { pos: 0.06, vel: 0 },
+        gazeX: { pos: 0, vel: 0 },
+        gazeY: { pos: 0, vel: 0 },
+        irisScale: { pos: 1, vel: 0 },
+        headTilt: { pos: 0, vel: 0 },
+        happyAlpha: { pos: 0, vel: 0 }
+      };
+
+      function stepFaceSpring(spring, target, stiffness, damping, dt) {
+        const force = (target - spring.pos) * stiffness;
+        const accel = force - spring.vel * damping;
+        spring.vel += accel * dt;
+        spring.pos += spring.vel * dt;
+        return spring.pos;
+      }
+
+      function computeFaceRigTargets(kind, elapsedSec) {
+        let lidL = 1.0;
+        let lidR = 1.0;
+        let gazeX = 0;
+        let gazeY = 0;
+        let irisScale = 1.0;
+        let headTilt = 0;
+        let happyAlpha = 0;
+
+        if (kind === 'focus_complete' || kind === 'streak_up') {
+          if (elapsedSec < 0.22) {
+            lidL = 0.08;
+            lidR = 0.08;
+          } else if (elapsedSec < 2.2) {
+            const p = elapsedSec - 0.22;
+            gazeX = Math.sin(p * 3.1) * 3.4;
+            gazeY = Math.cos(p * 2.2) * 0.8 - 0.3;
+            headTilt = Math.sin(p * 2.4) * 3.2;
+            if ((elapsedSec > 1.22 && elapsedSec < 1.33) || (elapsedSec > 1.45 && elapsedSec < 1.56)) {
+              lidL = 0.06;
+              lidR = 0.06;
+            }
+          } else {
+            happyAlpha = 1.0;
+            headTilt = Math.sin((elapsedSec - 2.2) * 4.0) * 3.6;
+          }
+        } else if (kind === 'idle_curious') {
+          const cycle = elapsedSec % 3.6;
+          gazeX = Math.cos(elapsedSec * 2.1) * 3.8;
+          gazeY = Math.sin(elapsedSec * 2.1) * 2.4 - 0.6;
+          headTilt = Math.sin(elapsedSec * 1.4) * 5.2;
+          if ((cycle > 1.5 && cycle < 1.63) || (cycle > 2.95 && cycle < 3.07)) {
+            lidL = 0.08;
+            lidR = 0.08;
+          }
+        } else if (kind === 'shield_blocked') {
+          lidL = 0.56;
+          lidR = 0.56;
+          gazeX = Math.sin(elapsedSec * 3.8) * 3.6;
+          gazeY = -0.5;
+          headTilt = Math.sin(elapsedSec * 2.6) * 2.4;
+          if (elapsedSec % 2.4 > 2.24) {
+            lidL = 0.08;
+            lidR = 0.08;
+          }
+        } else if (kind === 'break_done') {
+          if (elapsedSec < 0.2) {
+            lidL = 0.1;
+            lidR = 0.1;
+          } else if (elapsedSec > 0.75 && elapsedSec < 2.2) {
+            lidL = 0.06;
+            lidR = 1.0;
+            gazeX = 1.4;
+            headTilt = -4.2;
+          } else {
+            gazeX = Math.sin(elapsedSec * 2.4) * 2.2;
+            headTilt = Math.sin(elapsedSec * 2.0) * 2.5;
+          }
+        } else if (kind === 'focus_patrol') {
+          irisScale = 1.12 + Math.sin(elapsedSec * 2.8) * 0.14;
+          gazeX = Math.sin(elapsedSec * 1.9) * 3.2;
+          gazeY = Math.cos(elapsedSec * 2.3) * 1.1;
+          headTilt = Math.sin(elapsedSec * 1.3) * 2.2;
+          if (elapsedSec % 3.0 > 2.86) {
+            lidL = 0.08;
+            lidR = 0.08;
+          }
+        } else {
+          gazeX = Math.sin(elapsedSec * 2.0) * 2.4;
+          if (elapsedSec % 2.8 > 2.66) {
+            lidL = 0.08;
+            lidR = 0.08;
+          }
+        }
+
+        return { lidL, lidR, gazeX, gazeY, irisScale, headTilt, happyAlpha };
+      }
+
+      function applyFaceRigDom() {
+        if (!showtimeFaceSvg) return;
+        const headRig = showtimeFaceSvg.querySelector('#st-head-rig');
+        const eyeL = showtimeFaceSvg.querySelector('#st-eye-l');
+        const eyeR = showtimeFaceSvg.querySelector('#st-eye-r');
+        const pupilL = showtimeFaceSvg.querySelector('#st-pupil-l');
+        const pupilR = showtimeFaceSvg.querySelector('#st-pupil-r');
+        const lidElL = showtimeFaceSvg.querySelector('#st-lid-l');
+        const lidElR = showtimeFaceSvg.querySelector('#st-lid-r');
+        const winkElL = showtimeFaceSvg.querySelector('#st-wink-l');
+        const winkElR = showtimeFaceSvg.querySelector('#st-wink-r');
+        const happyEl = showtimeFaceSvg.querySelector('#st-eyes-happy');
+
+        if (headRig) {
+          headRig.setAttribute('transform', `rotate(${faceRig.headTilt.pos.toFixed(2)} 44 36)`);
+        }
+
+        const gx = faceRig.gazeX.pos.toFixed(2);
+        const gy = faceRig.gazeY.pos.toFixed(2);
+        const sc = Math.max(0.85, Math.min(1.32, faceRig.irisScale.pos)).toFixed(3);
+        const eyeLx = faceRig.kind === 'focus_patrol' ? 25 : (faceRig.kind === 'idle_curious' ? 27 : 28);
+        const eyeRx = faceRig.kind === 'focus_patrol' ? 63 : (faceRig.kind === 'idle_curious' ? 61 : 60);
+        const eyeLy = faceRig.kind === 'focus_patrol' ? 35 : (faceRig.kind === 'idle_curious' ? 32 : (faceRig.kind === 'shield_blocked' ? 33 : 31));
+        const eyeRy = faceRig.kind === 'focus_patrol' ? 35 : (faceRig.kind === 'idle_curious' ? 33 : (faceRig.kind === 'shield_blocked' ? 33 : 31));
+
+        if (pupilL) {
+          pupilL.setAttribute('transform', `translate(${gx} ${gy}) translate(${eyeLx} ${eyeLy}) scale(${sc}) translate(${-eyeLx} ${-eyeLy})`);
+        }
+        if (pupilR) {
+          pupilR.setAttribute('transform', `translate(${gx} ${gy}) translate(${eyeRx} ${eyeRy}) scale(${sc}) translate(${-eyeRx} ${-eyeRy})`);
+        }
+
+        const applyLid = (lidEl, winkEl, openAmount) => {
+          const clamped = Math.max(0.02, Math.min(1.0, openAmount));
+          const closedFrac = 1.0 - clamped;
+          if (lidEl) {
+            if (closedFrac <= 0.02) {
+              lidEl.setAttribute('opacity', '0');
+            } else {
+              lidEl.setAttribute('opacity', '1');
+              const rect = lidEl.querySelector('rect');
+              const h = Number((rect && rect.getAttribute('height')) || '28');
+              const shiftY = -h * (1 - closedFrac);
+              lidEl.setAttribute('transform', `translate(0 ${shiftY.toFixed(2)})`);
+            }
+          }
+          if (winkEl) {
+            const winkAlpha = closedFrac > 0.65 ? Math.min(1, (closedFrac - 0.65) / 0.25) : 0;
+            winkEl.setAttribute('opacity', winkAlpha.toFixed(3));
+          }
+        };
+        applyLid(lidElL, winkElL, faceRig.lidL.pos);
+        applyLid(lidElR, winkElR, faceRig.lidR.pos);
+
+        const ha = Math.max(0, Math.min(1, faceRig.happyAlpha.pos));
+        if (happyEl) {
+          happyEl.setAttribute('opacity', ha.toFixed(3));
+          happyEl.style.opacity = ha.toFixed(3);
+        }
+        const eyeAlpha = (1 - ha).toFixed(3);
+        if (eyeL) {
+          eyeL.setAttribute('opacity', eyeAlpha);
+          eyeL.style.opacity = eyeAlpha;
+        }
+        if (eyeR) {
+          eyeR.setAttribute('opacity', eyeAlpha);
+          eyeR.style.opacity = eyeAlpha;
+        }
+      }
+
+      function tickFaceRig(nowMs) {
+        if (!faceRig.active) return;
+        const dt = Math.min(0.05, Math.max(0.004, (nowMs - faceRig.lastMs) / 1000));
+        faceRig.lastMs = nowMs;
+        faceRig.frameCount += 1;
+
+        const elapsedSec = (nowMs - faceRig.startMs) / 1000;
+        const t = computeFaceRigTargets(faceRig.kind, elapsedSec);
+
+        stepFaceSpring(faceRig.lidL, t.lidL, 320, 26, dt);
+        stepFaceSpring(faceRig.lidR, t.lidR, 320, 26, dt);
+        stepFaceSpring(faceRig.gazeX, t.gazeX, 180, 20, dt);
+        stepFaceSpring(faceRig.gazeY, t.gazeY, 180, 20, dt);
+        stepFaceSpring(faceRig.irisScale, t.irisScale, 160, 19, dt);
+        stepFaceSpring(faceRig.headTilt, t.headTilt, 110, 15, dt);
+        stepFaceSpring(faceRig.happyAlpha, t.happyAlpha, 210, 22, dt);
+
+        applyFaceRigDom();
+        faceRig.rafId = requestAnimationFrame(tickFaceRig);
+      }
+
+      function startFaceRig(kind) {
+        stopFaceRig();
+        if (!showtimeFaceSvg) return;
+        const now = performance.now();
+        faceRig.active = true;
+        faceRig.kind = String(kind || 'focus_complete');
+        faceRig.startMs = now;
+        faceRig.lastMs = now;
+        faceRig.frameCount = 0;
+        faceRig.lidL = { pos: 0.06, vel: 0 };
+        faceRig.lidR = { pos: 0.06, vel: 0 };
+        faceRig.gazeX = { pos: 0, vel: 0 };
+        faceRig.gazeY = { pos: 0, vel: 0 };
+        faceRig.irisScale = { pos: 1, vel: 0 };
+        faceRig.headTilt = { pos: 0, vel: 0 };
+        faceRig.happyAlpha = { pos: 0, vel: 0 };
+        showtimeFaceSvg.classList.add('has-face-rig');
+        applyFaceRigDom();
+        faceRig.rafId = requestAnimationFrame(tickFaceRig);
+      }
+
+      function stopFaceRig() {
+        faceRig.active = false;
+        if (faceRig.rafId) {
+          cancelAnimationFrame(faceRig.rafId);
+          faceRig.rafId = 0;
+        }
+        if (showtimeFaceSvg) {
+          showtimeFaceSvg.classList.remove('has-face-rig');
+        }
+      }
+
+      window.__getFaceRigState = () => ({
+        active: faceRig.active,
+        kind: faceRig.kind,
+        frameCount: faceRig.frameCount,
+        lidL: Number(faceRig.lidL.pos.toFixed(3)),
+        lidR: Number(faceRig.lidR.pos.toFixed(3)),
+        gazeX: Number(faceRig.gazeX.pos.toFixed(3)),
+        gazeY: Number(faceRig.gazeY.pos.toFixed(3)),
+        irisScale: Number(faceRig.irisScale.pos.toFixed(3)),
+        headTilt: Number(faceRig.headTilt.pos.toFixed(3)),
+        happyAlpha: Number(faceRig.happyAlpha.pos.toFixed(3))
+      });
 
       function buildShowtimeArmSvg(svgEl, kind) {
         if (!svgEl) return;
@@ -3337,6 +3637,7 @@
 
       function finalizeDismissReaction() {
         stopShowtimeConfetti();
+        stopFaceRig();
         if (showtimeFaceOverlay) {
           showtimeFaceOverlay.classList.remove('is-loaded');
           showtimeFaceOverlay.removeAttribute('src');
@@ -3448,6 +3749,7 @@
 
         if (useShowtime) {
           buildShowtimeFaceSvg(showtimeFaceSvg, rKind);
+          startFaceRig(rKind);
           if (showtimeFaceOverlay) {
             if (rKind === 'focus_patrol') {
               showtimeFaceOverlay.src = FACE_BINOCULARS_3D;
@@ -3484,6 +3786,7 @@
           renderReactionActionButtons(showtimeActionsEl, reaction);
           fireShowtimeConfetti(rKind, Boolean(previewOpts && previewOpts.fireConfettiNow));
         } else {
+          stopFaceRig();
           if (showtimeFaceOverlay) {
             showtimeFaceOverlay.classList.remove('is-loaded');
             showtimeFaceOverlay.removeAttribute('src');

@@ -478,4 +478,20 @@ test('v1.2.13: frequent zero-miss reaction timings, backgroundThrottling exempti
   assert.ok(html.includes("im.decoding = 'async'"));
 });
 
+test('v1.2.15: 60fps spring-physics Living Face Rig with eye clipping, blinks, winks & QA hook', () => {
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  for (const token of [
+    'startFaceRig',
+    'stopFaceRig',
+    'stepFaceSpring',
+    'computeFaceRigTargets',
+    'stEyeClipL',
+    'stEyeClipR',
+    'has-face-rig',
+    '__getFaceRigState',
+  ]) {
+    assert.ok(html.includes(token), `expected ${token} in mini-clock.html`);
+  }
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);
