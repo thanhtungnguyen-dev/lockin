@@ -6,13 +6,11 @@ import {
   Clock,
   Database,
   Hand,
-  Keyboard,
   Palette,
   PictureInPicture2,
   ShieldCheck,
   Sparkles,
   Timer,
-  User,
   Volume2,
   Waves,
   Zap,
@@ -297,13 +295,18 @@ export const SettingsView = memo(function SettingsView({
   const [startupStatus, setStartupStatus] = useState<StartupStatusResult | null>(null);
   const [bulkText, setBulkText] = useState('');
   const [bulkImportedCount, setBulkImportedCount] = useState<number | null>(null);
-  const [activeCategory, setActiveCategory] = useState<SettingsCategory>('account');
+  const [activeCategory, setActiveCategory] = useState<SettingsCategory>('island');
+  const normalizeSettingsTab = useCallback((cat: SettingsCategory): SettingsCategory => {
+    if (cat === 'effects') return 'background';
+    if (cat === 'account' || cat === 'notifications' || cat === 'shortcuts') return 'data';
+    return cat;
+  }, []);
   useEffect(() => {
     if (!requestedCategory) return;
-    setActiveCategory(requestedCategory.category);
+    setActiveCategory(normalizeSettingsTab(requestedCategory.category));
     const scroller = document.querySelector('.win-content-surface');
     if (scroller) scroller.scrollTop = 0;
-  }, [requestedCategory]);
+  }, [requestedCategory, normalizeSettingsTab]);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -505,15 +508,11 @@ export const SettingsView = memo(function SettingsView({
 
   const categories = useMemo(
     () => [
-      { id: 'account' as const, label: lang === 'en' ? 'Account' : 'Tài khoản', Icon: User },
-      { id: 'background' as const, label: lang === 'en' ? 'Background' : 'Nền & Kính', Icon: Palette },
       { id: 'island' as const, label: 'Dynamic Island', Icon: PictureInPicture2 },
-      { id: 'effects' as const, label: lang === 'en' ? 'Effects' : 'Hiệu ứng', Icon: Sparkles },
-      { id: 'focus' as const, label: lang === 'en' ? 'Focus & AI' : 'Tập trung & AI', Icon: Timer },
+      { id: 'background' as const, label: lang === 'en' ? 'Appearance' : 'Giao diện', Icon: Palette },
+      { id: 'focus' as const, label: lang === 'en' ? 'Focus & Guard' : 'Tập trung & Chặn', Icon: Timer },
       { id: 'audio' as const, label: lang === 'en' ? 'Audio' : 'Âm thanh', Icon: Volume2 },
-      { id: 'shortcuts' as const, label: lang === 'en' ? 'Shortcuts' : 'Phím tắt', Icon: Keyboard },
-      { id: 'notifications' as const, label: lang === 'en' ? 'Notifications' : 'Thông báo & Giờ', Icon: Bell },
-      { id: 'data' as const, label: lang === 'en' ? 'Data' : 'Dữ liệu', Icon: Database },
+      { id: 'data' as const, label: lang === 'en' ? 'System' : 'Hệ thống', Icon: Database },
     ],
     [lang]
   );
@@ -657,11 +656,7 @@ export const SettingsView = memo(function SettingsView({
             }
           />
         </section>
-                </motion.div>
-              )}
 
-              {activeCategory === 'effects' && (
-                <motion.div key="effects" className="settings-panel-group" {...panelMotion}>
                   <VisualEffectsSettings settings={settings} lang={lang} onUpdateSettings={onUpdateSettings} />
 
                   {/* Performance Profiles */}
@@ -702,8 +697,8 @@ export const SettingsView = memo(function SettingsView({
                 </motion.div>
               )}
 
-              {activeCategory === 'account' && (
-                <motion.div key="account" className="settings-panel-group" {...panelMotion}>
+              {activeCategory === 'data' && (
+                <motion.div key="data" className="settings-panel-group" {...panelMotion}>
                   <Suspense fallback={null}>
                     <SettingsAccountTab
                       lang={lang}
@@ -717,12 +712,8 @@ export const SettingsView = memo(function SettingsView({
                       onUpdateSettings={onUpdateSettings}
                     />
                   </Suspense>
-                </motion.div>
-              )}
 
-              {activeCategory === 'notifications' && (
-                <motion.div key="notifications" className="settings-panel-group" {...panelMotion}>
-                  {/* 1. Time & Timezone */}
+                  {/* Time & Notifications */}
                   <section className="settings-card" aria-labelledby="sec-time">
           <div className="settings-card-head">
             <Clock size={17} strokeWidth={2} aria-hidden="true" />
@@ -1610,11 +1601,6 @@ export const SettingsView = memo(function SettingsView({
             />
           </div>
         </section>
-                </motion.div>
-              )}
-
-              {activeCategory === 'shortcuts' && (
-                <motion.div key="shortcuts" className="settings-panel-group" {...panelMotion}>
                   <Suspense fallback={null}>
                     <SettingsShortcutsTab
                       lang={lang}
@@ -1623,11 +1609,7 @@ export const SettingsView = memo(function SettingsView({
                       onUpdateGlobalHotkeyCfg={updateGlobalHotkeyCfg}
                     />
                   </Suspense>
-                </motion.div>
-              )}
 
-              {activeCategory === 'data' && (
-                <motion.div key="data" className="settings-panel-group" {...panelMotion}>
                   <Suspense fallback={null}>
                     <SettingsDataTab
                       lang={lang}

@@ -868,6 +868,118 @@ export function MiniClockSettings({
         </span>
       </div>
 
+      {/* Island Reactions (Thumbs-Up Like, Glare, Music Vibe, Patrol & Preview) — Front & Center */}
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <label htmlFor="toggle-island-reactions" className="settings-label">
+            {en ? 'Expressive pop-up reactions (Like 👍)' : 'Chế độ biểu cảm Dynamic Island'}
+          </label>
+          <p className="settings-hint">
+            {en
+              ? 'Animated Mochi expressions, music vibe, binoculars patrol, glare & 1-click previews.'
+              : 'Biểu cảm Mochi 60fps: Like 3D, Quẩy nhạc, Ống nhòm canh chừng, Mắt liếc & nút xem thử.'}
+          </p>
+        </div>
+        <div className="settings-row-actions">
+          <ToggleSwitch
+            id="toggle-island-reactions"
+            checked={prefs.reactionsEnabled}
+            label={en ? 'Expressive pop-up reactions' : 'Chế độ biểu cảm Dynamic Island'}
+            onChange={(next) => save({ reactionsEnabled: next })}
+          />
+        </div>
+      </div>
+
+      {prefs.reactionsEnabled && (
+        <div className="settings-subpanel">
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label" id="island-reaction-style-label">
+                {en ? 'Expression personality' : 'Phong cách biểu cảm'}
+              </span>
+            </div>
+            <div className="segmented-track" role="radiogroup" aria-labelledby="island-reaction-style-label">
+              {REACTION_STYLES.map((st) => {
+                const active = prefs.reactionStyle === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`segmented-btn${active ? ' is-active' : ''}`}
+                    onClick={() => save({ reactionStyle: st })}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="settings-island-rx-style-pill"
+                        className="segmented-pill"
+                        transition={reduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label">{reactionStyleLabel(st, en)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label" id="island-reaction-freq-label">
+                {en ? 'Expression frequency' : 'Tần suất xuất hiện'}
+              </span>
+              <p className="settings-hint">
+                {en
+                  ? 'Frequent: greets ~10s after hiding, music vibe at 12s, patrol at 45s.'
+                  : 'Thường xuyên: hỏi thăm sau ~10s, quẩy nhạc sau 12s, canh chừng sau 45s.'}
+              </p>
+            </div>
+            <div className="segmented-track" role="radiogroup" aria-labelledby="island-reaction-freq-label">
+              {REACTION_FREQUENCIES.map((freq) => {
+                const active = prefs.reactionFrequency === freq;
+                return (
+                  <button
+                    key={freq}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`segmented-btn${active ? ' is-active' : ''}`}
+                    onClick={() => save({ reactionFrequency: freq })}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="settings-island-rx-freq-pill"
+                        className="segmented-pill"
+                        transition={reduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label">{reactionFreqLabel(freq, en)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="mcp-rx-tray" role="group" aria-label={en ? 'Test island reactions' : 'Xem trước các hiệu ứng biểu cảm'}>
+            {REACTION_TEST_ITEMS.map((item) => (
+              <button
+                key={item.kind}
+                type="button"
+                className={`mcp-rx-chip${previewReaction === item.kind ? ' is-active' : ''}`}
+                onClick={() => handleTestReaction(item.kind)}
+                data-testid={item.kind === 'focus_complete' ? 'preview-island-reaction' : `preview-rx-${item.kind}`}
+              >
+                <span className="mcp-rx-chip-glyph" aria-hidden="true">{item.glyph}</span>
+                <span>{en ? item.labelEn : item.labelVi}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* MacBook Layout */}
       <div className="settings-row">
         <div className="settings-row-info">
@@ -1033,6 +1145,11 @@ export function MiniClockSettings({
           })}
         </div>
       </div>
+
+      <details className="settings-subpanel">
+        <summary className="settings-label" style={{ cursor: 'pointer', listStyle: 'none', padding: '4px 0' }}>
+          {en ? '▸ Advanced & Behavior Options' : '▸ Tùy chỉnh nâng cao & Hành vi'}
+        </summary>
 
       <div className="settings-row">
         <div className="settings-row-info">
@@ -1203,118 +1320,6 @@ export function MiniClockSettings({
         </div>
       </div>
 
-      {/* Island Reactions (Thumbs-Up Like, Glare, zZz & Milestones) */}
-      <div className="settings-row">
-        <div className="settings-row-info">
-          <label htmlFor="toggle-island-reactions" className="settings-label">
-            {en ? 'Expressive pop-up reactions (Like 👍)' : 'Hiệu ứng biểu cảm & Pop-up (Like 👍)'}
-          </label>
-          <p className="settings-hint">
-            {en
-              ? 'Animated thumbs-up, glaring eyes on blocks, sleepy zZz, sprint pulse & quick action buttons.'
-              : 'Giơ ngón Like + sparkle, mắt liếc chặn sao nhãng, ngủ gật zZz & nút bấm nhanh ngay trên đảo.'}
-          </p>
-        </div>
-        <div className="settings-row-actions">
-          <ToggleSwitch
-            id="toggle-island-reactions"
-            checked={prefs.reactionsEnabled}
-            label={en ? 'Expressive pop-up reactions' : 'Hiệu ứng biểu cảm Dynamic Island'}
-            onChange={(next) => save({ reactionsEnabled: next })}
-          />
-        </div>
-      </div>
-
-      {prefs.reactionsEnabled && (
-        <div className="settings-subpanel">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-label" id="island-reaction-style-label">
-                {en ? 'Expression personality' : 'Phong cách biểu cảm'}
-              </span>
-            </div>
-            <div className="segmented-track" role="radiogroup" aria-labelledby="island-reaction-style-label">
-              {REACTION_STYLES.map((st) => {
-                const active = prefs.reactionStyle === st;
-                return (
-                  <button
-                    key={st}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    className={`segmented-btn${active ? ' is-active' : ''}`}
-                    onClick={() => save({ reactionStyle: st })}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="settings-island-rx-style-pill"
-                        className="segmented-pill"
-                        transition={reduced ? { duration: 0.1 } : MOTION_SPRING}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="segmented-label">{reactionStyleLabel(st, en)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-label" id="island-reaction-freq-label">
-                {en ? 'Expression frequency' : 'Tần suất xuất hiện'}
-              </span>
-              <p className="settings-hint">
-                {en
-                  ? 'Frequent: greets ~10s after hiding, binocular patrol at 45s & every 2–3m.'
-                  : 'Thường xuyên: chào sau ~10 giây khi ẩn, soi ống nhòm sau 45s & lặp mỗi 2–3 phút.'}
-              </p>
-            </div>
-            <div className="segmented-track" role="radiogroup" aria-labelledby="island-reaction-freq-label">
-              {REACTION_FREQUENCIES.map((freq) => {
-                const active = prefs.reactionFrequency === freq;
-                return (
-                  <button
-                    key={freq}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    className={`segmented-btn${active ? ' is-active' : ''}`}
-                    onClick={() => save({ reactionFrequency: freq })}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="settings-island-rx-freq-pill"
-                        className="segmented-pill"
-                        transition={reduced ? { duration: 0.1 } : MOTION_SPRING}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="segmented-label">{reactionFreqLabel(freq, en)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="mcp-rx-tray" role="group" aria-label={en ? 'Test island reactions' : 'Thử nhanh hiệu ứng Dynamic Island'}>
-            {REACTION_TEST_ITEMS.map((item) => (
-              <button
-                key={item.kind}
-                type="button"
-                className={`mcp-rx-chip${previewReaction === item.kind ? ' is-active' : ''}`}
-                onClick={() => handleTestReaction(item.kind)}
-                data-testid={item.kind === 'focus_complete' ? 'preview-island-reaction' : `preview-rx-${item.kind}`}
-              >
-                <span className="mcp-rx-chip-glyph" aria-hidden="true">{item.glyph}</span>
-                <span>{en ? item.labelEn : item.labelVi}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className="settings-row">
         <div className="settings-row-info">
           <label htmlFor="toggle-island-hover" className="settings-label">
@@ -1417,6 +1422,7 @@ export function MiniClockSettings({
           />
         </div>
       )}
+      </details>
     </section>
   );
 }

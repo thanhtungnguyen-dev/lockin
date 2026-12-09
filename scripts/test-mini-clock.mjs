@@ -528,4 +528,13 @@ test('v1.2.18: auto-expand on expressions without hover & guard scheduleHoverLea
   assert.ok(showIdx > 0 && sendIdx > showIdx, 'expected win.showInactive() before sendMiniClockState(true) in showMiniClock');
 });
 
+test('v1.2.19: chubby Mochi stMochiBody, Blender arm-glowstick.webp & 5-tab Settings consolidation', () => {
+  const glowPath = path.join(root, 'electron', 'island-3d', 'arm-glowstick.webp');
+  assert.ok(fs.existsSync(glowPath) && fs.statSync(glowPath).size > 2048, 'expected Blender arm-glowstick.webp');
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(html.includes('stMochiBody') && html.includes('arm-glowstick.webp'), 'expected stMochiBody and arm-glowstick.webp in mini-clock.html');
+  const settingsSrc = fs.readFileSync(path.join(root, 'src', 'components', 'SettingsView.tsx'), 'utf8');
+  assert.ok(settingsSrc.includes('normalizeSettingsTab'), 'expected 5-tab normalizeSettingsTab helper in SettingsView.tsx');
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);
