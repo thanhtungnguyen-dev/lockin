@@ -279,6 +279,14 @@ test('v1.2.8: Animated Motion Spotlight Tour & Microsoft Store Stage 1 readiness
   for (const tile of ['StoreLogo.png', 'Square44x44Logo.png', 'Square150x150Logo.png', 'Wide310x150Logo.png']) {
     assert.ok(fs.existsSync(path.join(root, 'build', 'appx', tile)), `expected build/appx/${tile}`);
   }
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(
+    html.includes('id="compact-status"') &&
+      html.includes('has-compact-status') &&
+      html.includes('.island.has-compact-status:not(.has-music) .compact-status') &&
+      html.includes('focusActive && !hasMusic'),
+    'expected compact Focus status note that hides automatically when music turns on'
+  );
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);
