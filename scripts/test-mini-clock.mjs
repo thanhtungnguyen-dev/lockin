@@ -539,7 +539,14 @@ test('v1.2.19: chubby Mochi stMochiBody, Blender arm-glowstick.webp & 5-tab Sett
 
 test('v1.2.20: Pixar 3D clay Blender Mochi bases & showtime-mochi-base layer wired', () => {
   const dir = path.join(root, 'electron', 'island-3d');
-  for (const name of ['mochi-base-warm.webp', 'mochi-base-angry.webp', 'mochi-patrol-bino.webp', 'mochi-headphones.webp']) {
+  for (const name of [
+    'mochi-base-warm.webp',
+    'mochi-base-angry.webp',
+    'mochi-base-curious.webp',
+    'mochi-base-mint.webp',
+    'mochi-patrol-bino.webp',
+    'mochi-headphones.webp',
+  ]) {
     const p = path.join(dir, name);
     assert.ok(fs.existsSync(p) && fs.statSync(p).size > 2048, `expected ${name} in electron/island-3d/`);
   }
