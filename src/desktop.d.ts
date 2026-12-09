@@ -52,6 +52,7 @@ export interface MiniClockPayload {
     anchor?: 'top_center' | 'below_tabs' | 'bottom_center' | 'bottom_right';
     reactionsEnabled?: boolean;
     reactionStyle?: 'lively' | 'minimal' | 'milestones';
+    reactionFrequency?: 'frequent' | 'balanced' | 'low';
     size: 'compact' | 'standard' | 'wide';
     accent: 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
     transparency: number;

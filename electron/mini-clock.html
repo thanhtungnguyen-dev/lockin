@@ -1889,15 +1889,15 @@
       display: inline-block;
     }
 
-    /* ── Full-Island Showtime Takeover (3D Flip + Eyelid Awakening + Protruding 3D Arm + Ribbons) ── */
+    /* ── Full-Island Showtime Takeover (Silky 3D Tilt + Content Choreo + Eyelid Awakening + Protruding 3D Arm) ── */
     @keyframes diFlip3DIn {
       0% {
-        transform: translate3d(var(--stage-shift, 0px), -8px, 0) rotateX(-68deg) scale(0.84);
-        filter: brightness(1.18);
+        transform: translate3d(var(--stage-shift, 0px), -4px, 0) rotateX(-22deg) scale(0.91);
+        filter: brightness(1.08);
       }
-      56% {
-        transform: translate3d(var(--stage-shift, 0px), 2px, 0) rotateX(8deg) scale(1.02);
-        filter: brightness(1.06);
+      62% {
+        transform: translate3d(var(--stage-shift, 0px), 1px, 0) rotateX(2.5deg) scale(1.012);
+        filter: brightness(1.02);
       }
       100% {
         transform: translate3d(var(--stage-shift, 0px), 0, 0) rotateX(0deg) scale(1);
@@ -1907,7 +1907,8 @@
 
     .island.is-showtime.is-flipping-in {
       transform-origin: center top;
-      animation: diFlip3DIn 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      will-change: transform, filter;
+      animation: diFlip3DIn 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
 
     @keyframes diFlip3DOut {
@@ -1916,14 +1917,25 @@
         transform: translate3d(var(--stage-shift, 0px), 0, 0) rotateX(0deg) scale(1);
       }
       100% {
-        opacity: 0.35;
-        transform: translate3d(var(--stage-shift, 0px), -4px, 0) rotateX(28deg) scale(0.88);
+        opacity: 0.42;
+        transform: translate3d(var(--stage-shift, 0px), -3px, 0) rotateX(18deg) scale(0.90);
       }
     }
 
     .island.is-showtime.is-retracting {
       transform-origin: center top;
-      animation: diFlip3DOut 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+      will-change: transform, opacity;
+      animation: diFlip3DOut 320ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    @keyframes diShowtimeContentIn {
+      0% { opacity: 0; transform: scale(0.93) translateY(4px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    @keyframes diShowtimeContentOut {
+      0% { opacity: 1; transform: scale(1) translateY(0); }
+      100% { opacity: 0; transform: scale(0.95) translateY(-3px); }
     }
 
     @keyframes diArmRetractIn {
@@ -1932,7 +1944,7 @@
     }
 
     .showtime-arm-outer.is-retracting .showtime-arm-motion {
-      animation: diArmRetractIn 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
+      animation: diArmRetractIn 320ms cubic-bezier(0.4, 0, 0.2, 1) forwards !important;
     }
 
     @keyframes diEyelidAwake {
@@ -1984,15 +1996,15 @@
     }
 
     @keyframes diArmSproutOut {
-      0% { opacity: 0; transform: translate3d(-46px, 14px, 0) scale(0.54) rotate(-22deg); }
-      58% { opacity: 1; transform: translate3d(5px, -4px, 0) scale(1.06) rotate(4deg); }
-      82% { opacity: 1; transform: translate3d(-2px, 1px, 0) scale(0.98) rotate(-2deg); }
+      0% { opacity: 0; transform: translate3d(-44px, 12px, 0) scale(0.56) rotate(-20deg); }
+      60% { opacity: 1; transform: translate3d(4px, -3px, 0) scale(1.045) rotate(3deg); }
+      84% { opacity: 1; transform: translate3d(-1.5px, 1px, 0) scale(0.99) rotate(-1.5deg); }
       100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
     }
 
     @keyframes diArmFloatOut {
       0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-      50% { transform: translate3d(2px, -4px, 0) rotate(-3deg); }
+      50% { transform: translate3d(2px, -3.5px, 0) rotate(-2.5deg); }
     }
 
     @keyframes diHandWave {
@@ -2125,6 +2137,13 @@
     .island.is-showtime .showtime-stage {
       display: flex;
       pointer-events: auto;
+      will-change: transform, opacity;
+      animation: diShowtimeContentIn 380ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+    }
+
+    .island.is-showtime.is-retracting .showtime-stage {
+      pointer-events: none;
+      animation: diShowtimeContentOut 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
     }
 
     .island.is-showtime .compact-row,
@@ -2187,15 +2206,17 @@
 
     .island.is-showtime[data-reaction='focus_patrol'] .showtime-face-overlay.is-loaded {
       display: block;
+      will-change: transform, opacity;
       animation:
-        diBinoMountIn 560ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both,
-        diBinoZoom 2.8s cubic-bezier(0.37, 0, 0.25, 1) 760ms infinite;
+        diBinoMountIn 540ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both,
+        diBinoZoom 3.0s cubic-bezier(0.37, 0, 0.25, 1) 700ms infinite;
     }
 
     .st-pupils-zoom {
       transform-box: fill-box;
       transform-origin: center;
-      animation: diEyeZoomScan 2.8s cubic-bezier(0.37, 0, 0.25, 1) 760ms infinite;
+      will-change: transform;
+      animation: diEyeZoomScan 3.0s cubic-bezier(0.37, 0, 0.25, 1) 700ms infinite;
     }
 
     .st-eyelid-awake {
@@ -2401,15 +2422,17 @@
     .showtime-arm-outer.is-visible .showtime-arm-motion {
       transform-box: fill-box;
       transform-origin: 8% 62%;
+      will-change: transform, opacity;
       animation:
-        diArmSproutOut 760ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both,
-        diArmFloatOut 2.4s ease-in-out 1040ms infinite;
+        diArmSproutOut 720ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both,
+        diArmFloatOut 2.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) 920ms infinite;
     }
 
     .showtime-arm-outer.is-visible[data-reaction='idle_curious'] .showtime-arm-motion {
+      will-change: transform, opacity;
       animation:
-        diArmSproutOut 760ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both,
-        diHandWave 1.3s ease-in-out 980ms infinite;
+        diArmSproutOut 720ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both,
+        diHandWave 1.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) 920ms infinite;
     }
 
     .showtime-arm-outer.is-visible .st-hand-wave {
@@ -2421,7 +2444,7 @@
     @media (prefers-reduced-motion: reduce) {
       .island, .island::after, .island-bg-layer, .di-btn, .lyric-current, .reaction-icon-wrap svg,
       .rx-spark, .rx-confetti, .rx-zzz, .rx-pupils, .rx-steam, .reaction-sweep,
-      .st-eyelid-awake, .showtime-face-wrap, .showtime-face-overlay, .st-pupils-glance, .st-pupils-patrol, .st-pupils-zoom, .st-head-curious,
+      .showtime-stage, .st-eyelid-awake, .showtime-face-wrap, .showtime-face-overlay, .st-pupils-glance, .st-pupils-patrol, .st-pupils-zoom, .st-head-curious,
       .st-eyes-open, .st-eyes-happy, .st-eyes-blink,
       .showtime-arm-outer.is-visible .showtime-arm-motion, .showtime-arm-outer.is-visible .st-hand-wave,
       .showtime-sheen {
@@ -2731,6 +2754,15 @@
         focus_patrol: null,
       };
       const FACE_BINOCULARS_3D = 'island-3d/face-binoculars.webp';
+      // Preload all 9 Blender 3D WebP props so frame-0 transitions have ZERO decode flicker
+      (() => {
+        const urls = new Set([FACE_BINOCULARS_3D, ...Object.values(SHOWTIME_3D_PROPS).filter(Boolean)]);
+        for (const u of urls) {
+          const im = new Image();
+          im.decoding = 'async';
+          im.src = u;
+        }
+      })();
       const showtimeKickerEl = document.getElementById('showtime-kicker');
       const showtimeTitleEl = document.getElementById('showtime-title');
       const showtimeSubEl = document.getElementById('showtime-sub');
@@ -3344,7 +3376,7 @@
           retractTimer = setTimeout(() => {
             retractTimer = null;
             finalizeDismissReaction();
-          }, 300);
+          }, 320);
           return;
         }
         finalizeDismissReaction();

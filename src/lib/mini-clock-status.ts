@@ -19,6 +19,7 @@ export type IslandReactionKind =
   | 'break_done'
   | 'streak_up';
 export type IslandReactionStyle = 'lively' | 'minimal' | 'milestones';
+export type IslandReactionFrequency = 'frequent' | 'balanced' | 'low';
 export type IslandReactionActionId = 'start_break' | 'start_next_focus' | 'resume_focus' | 'open_focus';
 export interface IslandReactionCta {
   label: string;
@@ -53,6 +54,8 @@ export interface MiniClockPrefs {
   reactionsEnabled: boolean;
   /** Visual personality style for Dynamic Island reactions. */
   reactionStyle: IslandReactionStyle;
+  /** How often living idle/patrol reactions appear. */
+  reactionFrequency: IslandReactionFrequency;
   /** Dynamic Island visual material preset. */
   style: IslandStyleId;
   /** Dynamic Island expanded width preset. */
@@ -87,6 +90,7 @@ export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   anchor: 'top_center',
   reactionsEnabled: true,
   reactionStyle: 'lively',
+  reactionFrequency: 'frequent',
   style: 'dark_glass',
   size: 'standard',
   accent: 'auto',
@@ -113,6 +117,7 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
   const bgPreset = p?.bgPreset;
   const rawTransp = Number(p?.transparency);
   const reactionStyle = p?.reactionStyle;
+  const reactionFrequency = p?.reactionFrequency;
   const transparency = Number.isFinite(rawTransp)
     ? Math.max(0, Math.min(1, rawTransp))
     : DEFAULT_MINI_CLOCK_PREFS.transparency;
@@ -134,6 +139,8 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
     reactionsEnabled: p?.reactionsEnabled ?? DEFAULT_MINI_CLOCK_PREFS.reactionsEnabled,
     reactionStyle:
       reactionStyle === 'minimal' || reactionStyle === 'milestones' ? reactionStyle : 'lively',
+    reactionFrequency:
+      reactionFrequency === 'balanced' || reactionFrequency === 'low' ? reactionFrequency : 'frequent',
     style:
       style === 'dark_glass' || style === 'liquid_clear' || style === 'obsidian' || style === 'aurora_edge'
         ? style
@@ -217,4 +224,61 @@ export function miniClockStatusLine(input: MiniClockStatusInput): string {
   const pool = prefs.statusMode === 'calm' ? (en ? CALM_EN : CALM_VI) : en ? FUN_EN : FUN_VI;
   const i = ((Math.floor(seed) % pool.length) + pool.length) % pool.length;
   return pool[i](name);
+}
+
+export interface IslandReactionTimings {
+  firstIdleMs: number;
+  idleMinMs: number;
+  idleRangeMs: number;
+  firstPatrolMs: number;
+  patrolMinMs: number;
+  patrolRangeMs: number;
+  pausedSec: number;
+  forceShowStart: boolean;
+  allowInitialIdle: boolean;
+  allowPatrol: boolean;
+}
+
+/** Exact schedule for living Dynamic Island pop-ups across the 3 frequency tiers. */
+export function getReactionTimings(freq: IslandReactionFrequency): IslandReactionTimings {
+  if (freq === 'balanced') {
+    return {
+      firstIdleMs: 25_000,
+      idleMinMs: 210_000,
+      idleRangeMs: 90_000,
+      firstPatrolMs: 90_000,
+      patrolMinMs: 240_000,
+      patrolRangeMs: 60_000,
+      pausedSec: 210,
+      forceShowStart: true,
+      allowInitialIdle: true,
+      allowPatrol: true,
+    };
+  }
+  if (freq === 'low') {
+    return {
+      firstIdleMs: 420_000,
+      idleMinMs: 420_000,
+      idleRangeMs: 120_000,
+      firstPatrolMs: 0,
+      patrolMinMs: 0,
+      patrolRangeMs: 0,
+      pausedSec: 300,
+      forceShowStart: false,
+      allowInitialIdle: false,
+      allowPatrol: false,
+    };
+  }
+  return {
+    firstIdleMs: 10_000,
+    idleMinMs: 90_000,
+    idleRangeMs: 60_000,
+    firstPatrolMs: 45_000,
+    patrolMinMs: 120_000,
+    patrolRangeMs: 60_000,
+    pausedSec: 120,
+    forceShowStart: true,
+    allowInitialIdle: true,
+    allowPatrol: true,
+  };
 }

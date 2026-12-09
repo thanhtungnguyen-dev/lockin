@@ -13,6 +13,7 @@ import { onVoiceSpeakingChange, stopVoice } from '../src/lib/voice.ts';
 import {
   DEFAULT_MINI_CLOCK_PREFS,
   MINI_CLOCK_CUSTOM_MAX,
+  getReactionTimings,
   miniClockStatusLine,
   resolveMiniClockPrefs,
 } from '../src/lib/mini-clock-status.ts';
@@ -443,6 +444,38 @@ test('v1.2.12: protruding 3D arm outside #island, 3D flip awakening, focus_patro
   ]) {
     assert.ok(html.includes(token), `expected ${token} in mini-clock.html`);
   }
+});
+
+test('v1.2.13: frequent zero-miss reaction timings, backgroundThrottling exemption, tray hide & smooth content choreo', () => {
+  const defaults = resolveMiniClockPrefs({});
+  assert.equal(defaults.reactionFrequency, 'frequent');
+
+  const freq = getReactionTimings('frequent');
+  assert.equal(freq.firstIdleMs, 10_000);
+  assert.equal(freq.firstPatrolMs, 45_000);
+  assert.equal(freq.pausedSec, 120);
+  assert.equal(freq.forceShowStart, true);
+  assert.equal(freq.allowPatrol, true);
+
+  const bal = getReactionTimings('balanced');
+  assert.equal(bal.firstIdleMs, 25_000);
+  assert.equal(bal.firstPatrolMs, 90_000);
+  assert.equal(bal.pausedSec, 210);
+
+  const low = getReactionTimings('low');
+  assert.equal(low.allowInitialIdle, false);
+  assert.equal(low.allowPatrol, false);
+  assert.equal(low.forceShowStart, false);
+
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes('islandVisibleWithReactions'));
+  assert.ok(mainCjs.includes("mainWindow.on('hide'"));
+  assert.ok(mainCjs.includes('if (!miniClockTempShowTimer)'));
+
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(html.includes('diShowtimeContentIn'));
+  assert.ok(html.includes('diShowtimeContentOut'));
+  assert.ok(html.includes("im.decoding = 'async'"));
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

@@ -371,6 +371,7 @@ function sanitizeMiniClockIsland(raw) {
     anchor,
     reactionsEnabled: i.reactionsEnabled !== false,
     reactionStyle: i.reactionStyle === 'minimal' || i.reactionStyle === 'milestones' ? i.reactionStyle : 'lively',
+    reactionFrequency: i.reactionFrequency === 'balanced' || i.reactionFrequency === 'low' ? i.reactionFrequency : 'frequent',
     transparency: clamp01(i.transparency, 0.82),
     bgPreset,
     bgTransparent: i.bgTransparent !== false,
@@ -619,8 +620,14 @@ function syncMainWindowThrottling() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const isHidden = mainWindow.isMinimized() || !mainWindow.isVisible();
   const isBusy = Boolean(miniClockState.active) || Boolean(miniClockState.music && miniClockState.music.playing);
+  const islandVisibleWithReactions = Boolean(
+    miniClockWindow &&
+      !miniClockWindow.isDestroyed() &&
+      miniClockWindow.isVisible() &&
+      miniClockState.island?.reactionsEnabled !== false
+  );
   try {
-    mainWindow.webContents.setBackgroundThrottling(isHidden && !isBusy);
+    mainWindow.webContents.setBackgroundThrottling(isHidden && !isBusy && !islandVisibleWithReactions);
   } catch {
     // Ignore
   }
@@ -735,6 +742,7 @@ function showMiniClock() {
   } catch {
     // Ignore
   }
+  syncMainWindowThrottling();
 }
 
 function hideMiniClock() {
@@ -946,6 +954,16 @@ async function createWindow() {
       showMiniClock();
     }
   });
+  mainWindow.on('hide', () => {
+    if (miniClockTempShowTimer) {
+      clearTimeout(miniClockTempShowTimer);
+      miniClockTempShowTimer = null;
+    }
+    const allowIdle = miniClockState.island?.alwaysOnMinimize !== false;
+    if (!miniClockDismissed && (allowIdle || miniClockState.active)) {
+      showMiniClock();
+    }
+  });
   mainWindow.on('restore', () => {
     miniClockDismissed = false;
     hideMiniClock();
@@ -953,13 +971,17 @@ async function createWindow() {
   mainWindow.on('show', () => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized() && mainWindow.isVisible()) {
       miniClockDismissed = false;
-      hideMiniClock();
+      if (!miniClockTempShowTimer) {
+        hideMiniClock();
+      }
     }
   });
   mainWindow.on('focus', () => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isMinimized() && mainWindow.isVisible()) {
       miniClockDismissed = false;
-      hideMiniClock();
+      if (!miniClockTempShowTimer) {
+        hideMiniClock();
+      }
     }
   });
 

@@ -30,6 +30,7 @@ import { resolveGlassCssVars } from './lib/appearance';
 import { syncAmbientEngine } from './lib/ambient';
 import { getAppLogoAssetUrl, resolveAppLogoState } from './lib/app-logo-mood';
 import {
+  getReactionTimings,
   miniClockStatusLine,
   resolveMiniClockPrefs,
   type IslandReactionCta,
@@ -1613,6 +1614,7 @@ export function App() {
         anchor: miniPrefs.anchor,
         reactionsEnabled: miniPrefs.reactionsEnabled,
         reactionStyle: miniPrefs.reactionStyle,
+        reactionFrequency: miniPrefs.reactionFrequency,
         size: miniPrefs.size,
         accent: miniPrefs.accent,
         transparency: miniPrefs.transparency,
@@ -2575,14 +2577,15 @@ export function App() {
       lastMinuteReactedForRef.current = null;
       pausedReminderForRef.current = null;
       pausedSinceRef.current = null;
+      const rxTimings = getReactionTimings(miniPrefs.reactionFrequency);
       triggerIslandReaction(
         'focus_start',
         language === 'en' ? 'LockIn mode ON!' : 'Vào guồng thôi!',
         language === 'en' ? 'Shield is watching out for distractions' : 'Lá chắn sao nhãng đã sẵn sàng bảo vệ bạn',
-        { durationMs: 2800 }
+        { durationMs: 3600, forceShow: rxTimings.forceShowStart }
       );
     },
-    [state.settings.sessionKickoffVoice, handlePlanMove, language, triggerIslandReaction]
+    [state.settings.sessionKickoffVoice, handlePlanMove, language, miniPrefs.reactionFrequency, triggerIslandReaction]
   );
 
   useEffect(() => {
@@ -2631,12 +2634,14 @@ export function App() {
       return;
     }
     const pausedSec = Math.floor((now - pausedSinceRef.current) / 1000);
+    const pauseThreshold = getReactionTimings(miniPrefs.reactionFrequency).pausedSec;
     const pauseKey = `${activeSession.id}-${pausedSinceRef.current}`;
-    if (pausedSec >= 300 && pausedReminderForRef.current !== pauseKey) {
+    if (pausedSec >= pauseThreshold && pausedReminderForRef.current !== pauseKey) {
       pausedReminderForRef.current = pauseKey;
+      const mins = Math.max(1, Math.round(pausedSec / 60));
       triggerIslandReaction(
         'paused_reminder',
-        language === 'en' ? 'Paused for 5 minutes' : 'Nghỉ tay 5 phút rồi nè',
+        language === 'en' ? `Paused for ${mins} minutes` : `Nghỉ tay ${mins} phút rồi nè`,
         language === 'en' ? 'Ready to jump back in?' : 'Quay lại làm tiếp một nhịp nhé?',
         {
           durationMs: 5200,
@@ -2647,10 +2652,11 @@ export function App() {
         }
       );
     }
-  }, [activeSession, now, language, triggerIslandReaction]);
+  }, [activeSession, now, language, miniPrefs.reactionFrequency, triggerIslandReaction]);
 
-  // Funny Focus Patrol mode: periodic detective check-in during active Focus
+  // Funny Focus Patrol mode: periodic eye-mounted zoom binoculars during active Focus
   useEffect(() => {
+    const rxTimings = getReactionTimings(miniPrefs.reactionFrequency);
     if (
       !activeSession ||
       activeSession.phase !== 'focus' ||
@@ -2658,38 +2664,51 @@ export function App() {
       exam ||
       windowDistractionAlert ||
       miniPrefs.reactionsEnabled === false ||
-      miniPrefs.reactionStyle !== 'lively'
+      miniPrefs.reactionStyle !== 'lively' ||
+      !rxTimings.allowPatrol
     ) {
       return;
     }
     let timerId: number | null = null;
+    let lastIdx = -1;
     const patrolLinesVi = [
-      ['Đang quan sát bạn học đó nha...', 'Mochi đang cầm ống nhòm trực gác nè!'],
-      ['Ai mở TikTok là bị tóm ngay!', 'Tập trung rất tốt — cứ giữ nhịp nhé'],
-      ['Mochi vẫn đang canh chừng...', 'Không trượt phát nào đâu đó!'],
-      ['Phong độ đang cháy quá!', 'Học tiếp một mạch tới đích nào'],
+      ['Đang soi kỹ bạn học đó nha...', 'Mochi đang bật ống nhòm canh chừng nè!'],
+      ['Deadline đang nhìn bạn kìa 👀', 'Tập trung rất tốt — cứ giữ nhịp nhé'],
+      ['Đừng lướt Reels nha, Mochi thấy hết đó!', 'Không trượt phát nào đâu đó!'],
+      ['Học ngoan lắm, cứ giữ nhịp này nhé!', 'Sắp chạm mốc nghỉ giải lao rồi'],
+      ['Ai mở TikTok là bị thẻ đỏ ngay!', 'Lá chắn đang bảo vệ chuỗi tập trung'],
+      ['Ống nhòm phát hiện một học bá chăm chỉ!', 'Quá đỉnh — tiếp tục phát huy nha'],
+      ['Tập trung đỉnh quá — sắp xong hiệp rồi!', 'Đừng để tab giải trí cám dỗ nha'],
     ];
     const patrolLinesEn = [
-      ['Watching you study closely...', 'Mochi is on patrol with binoculars!'],
-      ['No sneaky TikTok on my watch!', 'Great focus — keep the momentum going'],
-      ['Patrol check-in!', 'Stay locked in, you got this!'],
+      ['Watching you study closely...', 'Mochi has the binoculars zoomed right in!'],
+      ['Deadline is peeking at you 👀', 'Great focus — keep the momentum going'],
+      ['No sneaky Reels on my watch!', 'Mochi sees every single tab switch!'],
+      ['Locked in like a scholar!', 'Keep this steady rhythm all the way'],
+      ['Anyone opening TikTok gets a red card!', 'Shield is guarding your focus streak'],
+      ['Binoculars spotted a top student!', 'Awesome progress — keep it rolling'],
     ];
-    const scheduleNext = () => {
-      const delayMs = 420_000 + Math.floor(Math.random() * 180_000);
+    const scheduleNext = (isFirst: boolean) => {
+      const delayMs = isFirst
+        ? rxTimings.firstPatrolMs
+        : rxTimings.patrolMinMs + Math.floor(Math.random() * rxTimings.patrolRangeMs);
       timerId = window.setTimeout(() => {
         const sess = activeSessionRef.current;
         if (sess && sess.phase === 'focus' && sess.status === 'active') {
           const remSec = Math.floor(focusRemainingMs(sess, nowRef.current) / 1000);
-          if (remSec > 90) {
+          if (remSec > 65) {
             const pool = language === 'en' ? patrolLinesEn : patrolLinesVi;
-            const [t, sub] = pool[Math.floor(Math.random() * pool.length)];
-            triggerIslandReaction('focus_patrol', t, sub, { durationMs: 4400 });
+            let idx = Math.floor(Math.random() * pool.length);
+            if (idx === lastIdx && pool.length > 1) idx = (idx + 1) % pool.length;
+            lastIdx = idx;
+            const [t, sub] = pool[idx];
+            triggerIslandReaction('focus_patrol', t, sub, { durationMs: 4600 });
           }
         }
-        scheduleNext();
+        scheduleNext(false);
       }, delayMs);
     };
-    scheduleNext();
+    scheduleNext(true);
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
     };
@@ -2701,12 +2720,14 @@ export function App() {
     windowDistractionAlert,
     miniPrefs.reactionsEnabled,
     miniPrefs.reactionStyle,
+    miniPrefs.reactionFrequency,
     language,
     triggerIslandReaction,
   ]);
 
   // Curious Idle Pop-up ("Đang làm gì vậy ta?"): when resting with no Focus & no music
   useEffect(() => {
+    const rxTimings = getReactionTimings(miniPrefs.reactionFrequency);
     if (
       activeSession ||
       islandMusic.active ||
@@ -2719,21 +2740,33 @@ export function App() {
       return;
     }
     let timerId: number | null = null;
+    let lastIdx = -1;
     const idleVi = [
       ['Đang làm gì vậy ta? 👀', 'Rảnh tay làm nhẹ 1 hiệp 25p nhé!'],
-      ['Ê, đang nghỉ hay sắp học đó?', 'Mochi đang chờ vào guồng cùng bạn nè'],
-      ['Chào chủ nhân! 👋', 'Bấm một phát là vô bàn học ngay'],
+      ['Ê, rảnh không vào cày nhẹ 25p?', 'Mochi đang chờ vào guồng cùng bạn nè'],
+      ['Uống ngụm nước, duỗi vai cái rồi học nha!', 'Bấm một phát là vô bàn học ngay'],
+      ['Mochi ngồi đợi nãy giờ luôn á...', 'Mở 1 phiên Focus cho đỡ trôi thời gian nhé'],
+      ['Deadline sắp gõ cửa rồi bồ ơi!', 'Chạy nhẹ 25 phút xong nghỉ uống trà sữa'],
+      ['Chào chủ nhân! 👋', 'Sẵn sàng vào guồng tập trung chưa nào?'],
     ];
     const idleEn = [
       ['Whatcha up to? 👀', 'Want to kick off a quick 25m focus?'],
-      ['Taking a breather?', 'Mochi is ready whenever you are!'],
-      ['Hey there! 👋', 'One click to lock right in'],
+      ['Got 25 minutes to spare?', 'Mochi is ready whenever you are!'],
+      ['Hydrate, stretch, then let us study!', 'One click to lock right in'],
+      ['Mochi has been waiting right here...', 'Start a quick session before time flies'],
+      ['Deadline is knocking on the door!', 'Knock out a 25m sprint and earn boba'],
+      ['Hey there! 👋', 'One click to jump straight into focus'],
     ];
-    const scheduleIdle = () => {
-      const delayMs = 300_000 + Math.floor(Math.random() * 180_000);
+    const scheduleIdle = (isFirst: boolean) => {
+      const delayMs = isFirst && rxTimings.allowInitialIdle
+        ? rxTimings.firstIdleMs
+        : rxTimings.idleMinMs + Math.floor(Math.random() * rxTimings.idleRangeMs);
       timerId = window.setTimeout(() => {
         const pool = language === 'en' ? idleEn : idleVi;
-        const [t, sub] = pool[Math.floor(Math.random() * pool.length)];
+        let idx = Math.floor(Math.random() * pool.length);
+        if (idx === lastIdx && pool.length > 1) idx = (idx + 1) % pool.length;
+        lastIdx = idx;
+        const [t, sub] = pool[idx];
         triggerIslandReaction('idle_curious', t, sub, {
           durationMs: 5200,
           cta: {
@@ -2741,10 +2774,10 @@ export function App() {
             action: 'start_next_focus',
           },
         });
-        scheduleIdle();
+        scheduleIdle(false);
       }, delayMs);
     };
-    scheduleIdle();
+    scheduleIdle(true);
     return () => {
       if (timerId !== null) window.clearTimeout(timerId);
     };
@@ -2756,6 +2789,7 @@ export function App() {
     exam,
     miniPrefs.reactionsEnabled,
     miniPrefs.reactionStyle,
+    miniPrefs.reactionFrequency,
     language,
     triggerIslandReaction,
   ]);

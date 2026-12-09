@@ -22,6 +22,7 @@ import {
   type IslandAnchorId,
   type IslandBgPresetId,
   type IslandLayoutId,
+  type IslandReactionFrequency,
   type IslandReactionKind,
   type IslandReactionStyle,
   type IslandSizeId,
@@ -59,11 +60,18 @@ const SIZES: IslandSizeId[] = ['compact', 'standard', 'wide'];
 const ACCENTS: IslandAccentId[] = ['auto', 'ice', 'amber', 'cyan', 'lavender'];
 const BG_PRESETS: IslandBgPresetId[] = ['none', 'midnight_glass', 'sakura_mist', 'aurora_borealis', 'sunset_ember'];
 const REACTION_STYLES: IslandReactionStyle[] = ['lively', 'minimal', 'milestones'];
+const REACTION_FREQUENCIES: IslandReactionFrequency[] = ['frequent', 'balanced', 'low'];
 
 function reactionStyleLabel(st: IslandReactionStyle, en: boolean) {
   if (st === 'minimal') return en ? 'Minimal' : 'Tối giản';
   if (st === 'milestones') return en ? 'Milestones only' : 'Chỉ mốc lớn';
   return en ? 'Lively' : 'Sống động';
+}
+
+function reactionFreqLabel(freq: IslandReactionFrequency, en: boolean) {
+  if (freq === 'balanced') return en ? 'Balanced' : 'Cân bằng';
+  if (freq === 'low') return en ? 'Low' : 'Ít';
+  return en ? 'Frequent' : 'Thường xuyên';
 }
 
 const REACTION_TEST_ITEMS: Array<{
@@ -1236,6 +1244,44 @@ export function MiniClockSettings({
                       />
                     )}
                     <span className="segmented-label">{reactionStyleLabel(st, en)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label" id="island-reaction-freq-label">
+                {en ? 'Expression frequency' : 'Tần suất xuất hiện'}
+              </span>
+              <p className="settings-hint">
+                {en
+                  ? 'Frequent: greets ~10s after hiding, binocular patrol at 45s & every 2–3m.'
+                  : 'Thường xuyên: chào sau ~10 giây khi ẩn, soi ống nhòm sau 45s & lặp mỗi 2–3 phút.'}
+              </p>
+            </div>
+            <div className="segmented-track" role="radiogroup" aria-labelledby="island-reaction-freq-label">
+              {REACTION_FREQUENCIES.map((freq) => {
+                const active = prefs.reactionFrequency === freq;
+                return (
+                  <button
+                    key={freq}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`segmented-btn${active ? ' is-active' : ''}`}
+                    onClick={() => save({ reactionFrequency: freq })}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="settings-island-rx-freq-pill"
+                        className="segmented-pill"
+                        transition={reduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label">{reactionFreqLabel(freq, en)}</span>
                   </button>
                 );
               })}
