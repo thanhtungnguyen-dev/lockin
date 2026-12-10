@@ -135,6 +135,87 @@
       opacity: var(--bg-opacity, 0.36);
     }
 
+    .stealth-progress-bar {
+      position: absolute;
+      inset: 2px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 220ms ease;
+      z-index: 4;
+    }
+
+    .stealth-progress-fill {
+      height: 100%;
+      width: calc(var(--stealth-progress, 0.35) * 100%);
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--di-accent, #fb923c), rgba(255, 255, 255, 0.85));
+      box-shadow: 0 0 8px var(--di-accent, #fb923c);
+      transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .island.is-stealth .stealth-progress-bar {
+      opacity: 1;
+    }
+
+    .island.is-stealth .compact-row,
+    .island.is-stealth .expanded-wrap,
+    .island.is-event-hidden .compact-row,
+    .island.is-event-hidden .expanded-wrap {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      visibility: hidden !important;
+    }
+
+    .island.is-event-hidden {
+      opacity: 0.18;
+      box-shadow: none;
+      transition: opacity 260ms ease;
+    }
+
+    .island.is-calm {
+      opacity: 0.56;
+      transition: opacity 320ms ease;
+    }
+
+    .island.is-calm .eq-bar {
+      animation-play-state: paused !important;
+      opacity: 0.35;
+    }
+
+    .island.is-calm .compact-verse {
+      display: none !important;
+    }
+
+    .island.is-smart-ghost {
+      opacity: 0.18 !important;
+      transition: opacity 180ms ease;
+    }
+
+    .island.is-stealth .eq-bar,
+    .island.is-event-hidden .eq-bar,
+    .island:not(.has-music) .eq-bar {
+      animation-play-state: paused !important;
+    }
+
+    @keyframes diLyricSlideUp {
+      from {
+        opacity: 0;
+        transform: translate3d(0, 9px, 0);
+      }
+      to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+    }
+
+    .compact-verse.is-lyric-entering .compact-verse-text,
+    .lyric-current.is-lyric-entering .lyric-current-text {
+      animation: diLyricSlideUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
     .island.has-bg.is-bg-glass {
       background-color: rgba(11, 13, 20, var(--bg-veil, 0.32));
       border-color: rgba(255, 255, 255, 0.26);
@@ -2231,6 +2312,9 @@
       overflow: visible;
       background: none;
       border: none;
+    }
+
+    .island.is-showtime .showtime-face-wrap {
       animation: diFaceBreathe 3.2s ease-in-out infinite;
     }
 
@@ -2558,6 +2642,7 @@
     </div>
     <div id="island" class="island" data-phase="focus" data-status="active" data-guard="off" data-style="dark_glass" data-size="standard" data-layout="alcove_split">
       <div class="island-bg-layer" id="island-bg-layer" aria-hidden="true"></div>
+      <div class="stealth-progress-bar" aria-hidden="true"><div class="stealth-progress-fill" id="stealth-progress-fill"></div></div>
 
       <!-- Full-Island Showtime Takeover (Borderless Living Face + Text + Quick CTAs; 3D Arm sprouts outside!) -->
       <div class="showtime-stage" id="showtime-stage" role="status" title="Bấm để ẩn">
@@ -2767,6 +2852,12 @@
       // Critically Damped Pure Silk Spring Physics (zero shake/overshoot, zero sub-pixel jitter, 100% interruptible)
       const OPEN_SPRING = { stiffness: 150, damping: 25.5, mass: 1.05 };
       const CLOSE_SPRING = { stiffness: 185, damping: 27.5, mass: 1.0 };
+      const SPRING_PRESETS = {
+        snappy: { stiffness: 400, damping: 32, mass: 1.0 },
+        smooth: { stiffness: 280, damping: 28, mass: 1.0 },
+        bouncy: { stiffness: 300, damping: 18, mass: 1.0 },
+        gentle: { stiffness: 200, damping: 24, mass: 1.0 },
+      };
 
       const BG_PRESETS = {
         midnight_glass: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 52%, #090d16 100%)',
@@ -3877,6 +3968,8 @@
 
       function triggerReactionUi(reaction, style, previewOpts) {
         if (!reaction || !reaction.kind) return;
+        wakeFromClutter('bouncy');
+        island.classList.remove('is-calm', 'is-smart-ghost');
         if (hoverLeaveTimer) {
           clearTimeout(hoverLeaveTimer);
           hoverLeaveTimer = null;
@@ -4088,6 +4181,83 @@
       let isSettling = false;
       let springRaf = 0;
       let lastSpringTime = 0;
+      let visibilityMode = 'always';
+      let isStealth = false;
+      let isEventHidden = false;
+      let clutterTimer = null;
+      let activeSpringPreset = null;
+      let calmModeEnabled = false;
+      let smartGhostEnabled = false;
+      let smartGhostTimer = null;
+
+      function syncCalmState() {
+        const calm =
+          calmModeEnabled &&
+          !isPointerInside &&
+          !isExpanded &&
+          !isStealth &&
+          !isEventHidden &&
+          !island.classList.contains('has-reaction') &&
+          !island.classList.contains('is-showtime') &&
+          !island.classList.contains('has-distraction');
+        island.classList.toggle('is-calm', calm);
+      }
+
+      function triggerLyricSlideUp(el) {
+        if (!el || prefersReducedMotion()) return;
+        el.classList.remove('is-lyric-entering');
+        void el.offsetWidth;
+        el.classList.add('is-lyric-entering');
+      }
+
+      function clearClutterTimer() {
+        if (clutterTimer) {
+          clearTimeout(clutterTimer);
+          clutterTimer = null;
+        }
+      }
+
+      function canEnterClutterRest() {
+        return (
+          visibilityMode !== 'always' &&
+          !isPointerInside &&
+          !isExpanded &&
+          !isDragging &&
+          !quickNoteOpen &&
+          !island.classList.contains('has-reaction') &&
+          !island.classList.contains('is-showtime') &&
+          !island.classList.contains('has-distraction')
+        );
+      }
+
+      function scheduleClutterTimer() {
+        clearClutterTimer();
+        if (!canEnterClutterRest()) return;
+        const delayMs = visibilityMode === 'event_only' ? 3500 : 8000;
+        clutterTimer = setTimeout(() => {
+          clutterTimer = null;
+          if (!canEnterClutterRest()) return;
+          isStealth = visibilityMode === 'auto_slim';
+          isEventHidden = visibilityMode === 'event_only';
+          island.classList.toggle('is-stealth', isStealth);
+          island.classList.toggle('is-event-hidden', isEventHidden);
+          syncCalmState();
+          activeSpringPreset = SPRING_PRESETS.gentle;
+          ensureSpringLoop(false);
+        }, delayMs);
+      }
+
+      function wakeFromClutter(presetKey = 'snappy') {
+        clearClutterTimer();
+        const wasHidden = isStealth || isEventHidden;
+        isStealth = false;
+        isEventHidden = false;
+        island.classList.remove('is-stealth', 'is-event-hidden');
+        if (wasHidden) {
+          activeSpringPreset = SPRING_PRESETS[presetKey] || SPRING_PRESETS.snappy;
+          ensureSpringLoop(false);
+        }
+      }
 
       const targets = {
         compactW: 108,
@@ -4113,6 +4283,20 @@
       }
 
       function applySpringTargets() {
+        if (isEventHidden && !isExpanded) {
+          springs.w.target = 56;
+          springs.h.target = 5;
+          springs.r.target = 3;
+          springs.p.target = 0;
+          return;
+        }
+        if (isStealth && !isExpanded) {
+          springs.w.target = 132;
+          springs.h.target = 8;
+          springs.r.target = 4;
+          springs.p.target = 0;
+          return;
+        }
         springs.w.target = isExpanded ? targets.expandedW : targets.compactW;
         springs.h.target = isExpanded ? targets.expandedH : targets.compactH;
         springs.r.target = isExpanded ? targets.expandedR : targets.compactR;
@@ -4121,9 +4305,14 @@
 
       function renderSpringFrame() {
         // Snap width to even integer pixels so (600 - renderW) / 2 stays rock-steady with ZERO 1px horizontal jitter
-        const renderW = Math.round(Math.max(92, springs.w.value) / 2) * 2;
-        const renderH = Math.round(Math.max(34, springs.h.value));
-        const r = Math.max(14, Math.min(renderH / 2, springs.r.value));
+        const minH = isStealth || isEventHidden ? 4 : 34;
+        const minR = isStealth || isEventHidden ? 2 : 14;
+        let renderW = Math.round(Math.max(92, springs.w.value) / 2) * 2;
+        if (isStealth || isEventHidden) {
+          renderW = Math.round(Math.max(48, springs.w.value) / 2) * 2;
+        }
+        const renderH = Math.round(Math.max(minH, springs.h.value));
+        const r = Math.max(minR, Math.min(renderH / 2, springs.r.value));
         const pc = clamp01(springs.p.value);
 
         island.style.width = `${renderW}px`;
@@ -4203,6 +4392,7 @@
         springs.p.value = springs.p.target;
         springs.p.velocity = 0;
         isSettling = false;
+        activeSpringPreset = null;
         lastSpringTime = 0;
         renderSpringFrame();
         if (!isExpanded && !isPointerInside && !isDragging) {
@@ -4228,7 +4418,7 @@
         lastSpringTime = now;
         const dt = Math.min(0.032, Math.max(0.001, rawDt));
 
-        const cfg = isExpanded ? OPEN_SPRING : CLOSE_SPRING;
+        const cfg = activeSpringPreset || (isExpanded ? OPEN_SPRING : CLOSE_SPRING);
         const substeps = dt > 0.016 ? 2 : 1;
         const subDt = dt / substeps;
 
@@ -4355,6 +4545,7 @@
         const changed = isExpanded !== want;
         isExpanded = want;
         island.classList.toggle('is-expanded', isExpanded);
+        syncCalmState();
         if (changed) {
           window.miniClock?.setExpanded?.(isExpanded);
         }
@@ -4467,6 +4658,17 @@
         island.dataset.layout = layout;
 
         hoverExpandEnabled = isl.hoverExpand !== false;
+        calmModeEnabled = Boolean(isl.calmMode);
+        smartGhostEnabled = Boolean(isl.smartGhost);
+        const nextVisMode =
+          isl.visibilityMode === 'auto_slim' || isl.visibilityMode === 'event_only'
+            ? isl.visibilityMode
+            : 'always';
+        if (nextVisMode !== visibilityMode) {
+          visibilityMode = nextModeSafe(nextVisMode);
+          wakeFromClutter('snappy');
+        }
+        island.style.setProperty('--stealth-progress', Math.max(0.08, focusActive ? progress : 1).toFixed(3));
         island.classList.toggle('no-avatar', st.showAvatar === false);
         island.classList.toggle('no-compact-lyrics', isl.showCompactLyrics === false);
         island.classList.toggle('no-waveform', isl.showWaveform === false);
@@ -4629,6 +4831,7 @@
           nextCompactVerse = activeLyric ? `♪ ${activeLyric}` : `♪ ${title}`;
           if (compactVerseText.textContent !== nextCompactVerse) {
             compactVerseText.textContent = nextCompactVerse;
+            triggerLyricSlideUp(compactVerse);
             scheduleMarquee(compactVerse, compactVerseText, 'compact');
           }
 
@@ -4648,6 +4851,7 @@
                 lyricSwapTimer = null;
                 lyricCurrentText.textContent = fallbackVerse;
                 lyricCurrent.classList.remove('is-swap');
+                triggerLyricSlideUp(lyricCurrent);
                 scheduleMarquee(lyricCurrent, lyricCurrentText, 'expanded');
               }, 120);
             }
@@ -4682,6 +4886,16 @@
           lastLayoutKey = layoutKey;
           measureTargets(Boolean(opts && opts.instant));
         }
+        if (hasDistraction) {
+          wakeFromClutter('bouncy');
+        } else {
+          scheduleClutterTimer();
+        }
+        syncCalmState();
+      }
+
+      function nextModeSafe(m) {
+        return m === 'auto_slim' || m === 'event_only' ? m : 'always';
       }
 
       // ── Rock-solid Hover & Click-Through Coordination ───────────────────
@@ -4693,6 +4907,34 @@
         }
         island.classList.remove('is-alt-ghost');
         isPointerInside = true;
+        if (smartGhostTimer) {
+          clearTimeout(smartGhostTimer);
+          smartGhostTimer = null;
+        }
+        if (
+          smartGhostEnabled &&
+          !isExpanded &&
+          !isDragging &&
+          !island.classList.contains('has-reaction') &&
+          !island.classList.contains('is-showtime')
+        ) {
+          island.classList.add('is-smart-ghost');
+          setInteractive(false);
+          smartGhostTimer = setTimeout(() => {
+            smartGhostTimer = null;
+            if (!isPointerInside) return;
+            island.classList.remove('is-smart-ghost');
+            wakeFromClutter('snappy');
+            syncCalmState();
+            setInteractive(true);
+            if (hoverExpandEnabled && !isExpanded) {
+              setExpanded(true, false);
+            }
+          }, 250);
+          return;
+        }
+        wakeFromClutter('snappy');
+        syncCalmState();
         setInteractive(true);
         if (hoverLeaveTimer) {
           clearTimeout(hoverLeaveTimer);
@@ -4775,12 +5017,19 @@
 
       island.addEventListener('pointerleave', () => {
         isPointerInside = false;
+        if (smartGhostTimer) {
+          clearTimeout(smartGhostTimer);
+          smartGhostTimer = null;
+        }
+        island.classList.remove('is-smart-ghost');
         if (hoverEnterTimer) {
           clearTimeout(hoverEnterTimer);
           hoverEnterTimer = null;
         }
         if (isDragging) return;
         scheduleHoverLeave();
+        scheduleClutterTimer();
+        syncCalmState();
       });
 
       // Drag anywhere (except buttons) + click toggle when hoverExpand is off

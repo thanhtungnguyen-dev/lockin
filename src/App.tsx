@@ -400,9 +400,10 @@ export function App() {
   const prevTzRef = useRef(state.settings.tz);
 
   const isDesktop = typeof window !== 'undefined' && Boolean(window.desktop?.isDesktop);
+  const [isMainWindowHidden, setIsMainWindowHidden] = useState(false);
   const activeSession = getActiveFocusSession(state.focus.sessions);
   const leisureRun = state.leisure?.run ?? null;
-  const now = useNow(activeSession?.status === 'active' || leisureRun ? 1000 : 15000);
+  const now = useNow(activeSession?.status === 'active' || leisureRun ? 1000 : isMainWindowHidden ? 30000 : 15000);
   const nowRef = useRef(now);
   useLayoutEffect(() => {
     nowRef.current = now;
@@ -423,7 +424,6 @@ export function App() {
   const effects=state.settings.effects ?? DEFAULT_EFFECT_SETTINGS;
   // Exam mode stops the shared VFX loop entirely; auto-quality off locks full quality.
   useEffect(()=>{getVfxEngine().setPaused('exam',exam);},[exam]);
-  const [isMainWindowHidden, setIsMainWindowHidden] = useState(false);
   useEffect(() => window.desktop?.onWindowVisibility?.((hidden) => {
     setIsMainWindowHidden(Boolean(hidden));
     getVfxEngine().setPaused('minimized', hidden);
@@ -1634,6 +1634,10 @@ export function App() {
         showWaveform: miniPrefs.showWaveform,
         hoverExpand: miniPrefs.hoverExpand,
         alwaysOnMinimize: miniPrefs.alwaysOnMinimize,
+        visibilityMode: miniPrefs.visibilityMode,
+        hideOnFullscreen: miniPrefs.hideOnFullscreen,
+        calmMode: miniPrefs.calmMode,
+        smartGhost: miniPrefs.smartGhost,
       },
       distractionAlert: windowDistractionAlert,
       distractionSince: windowDistractionSince,

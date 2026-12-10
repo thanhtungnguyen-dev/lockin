@@ -64,6 +64,10 @@ export interface MiniClockPayload {
     showWaveform: boolean;
     hoverExpand: boolean;
     alwaysOnMinimize: boolean;
+    visibilityMode?: 'always' | 'auto_slim' | 'event_only';
+    hideOnFullscreen?: boolean;
+    calmMode?: boolean;
+    smartGhost?: boolean;
   };
   /** Active distraction alert when user switches to a blocked site/app during Focus. */
   distractionAlert?: string;

@@ -22,9 +22,10 @@ const path = require('node:path');
 app.setAppUserModelId(app.isPackaged ? 'com.ntung.ontap' : 'com.ntung.ontap.dev');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
 app.commandLine.appendSwitch('enable-zero-copy');
-app.commandLine.appendSwitch('js-flags', '--max-old-space-size=384');
-app.commandLine.appendSwitch('disk-cache-size', String(40 * 1024 * 1024));
-app.commandLine.appendSwitch('media-cache-size', String(24 * 1024 * 1024));
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256 --optimize-for-size');
+app.commandLine.appendSwitch('disk-cache-size', String(24 * 1024 * 1024));
+app.commandLine.appendSwitch('media-cache-size', String(16 * 1024 * 1024));
+app.commandLine.appendSwitch('renderer-process-limit', '3');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -380,6 +381,11 @@ function sanitizeMiniClockIsland(raw) {
     showWaveform: i.showWaveform !== false,
     hoverExpand: i.hoverExpand !== false,
     alwaysOnMinimize: i.alwaysOnMinimize !== false,
+    visibilityMode:
+      i.visibilityMode === 'auto_slim' || i.visibilityMode === 'event_only' ? i.visibilityMode : 'always',
+    hideOnFullscreen: i.hideOnFullscreen !== false,
+    calmMode: Boolean(i.calmMode),
+    smartGhost: Boolean(i.smartGhost),
   };
 }
 
@@ -617,6 +623,7 @@ function sendMiniClockState(force = false) {
   miniClockWindow.webContents.send('mini-clock-state', miniClockState);
 }
 
+let idleTrimTimer = null;
 function syncMainWindowThrottling() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const isHidden = mainWindow.isMinimized() || !mainWindow.isVisible();
@@ -631,6 +638,26 @@ function syncMainWindowThrottling() {
     mainWindow.webContents.setBackgroundThrottling(isHidden && !isBusy && !islandVisibleWithReactions);
   } catch {
     // Ignore
+  }
+  if (isHidden && !isBusy) {
+    if (!idleTrimTimer) {
+      idleTrimTimer = setTimeout(() => {
+        idleTrimTimer = null;
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        const stillHidden = mainWindow.isMinimized() || !mainWindow.isVisible();
+        const stillBusy = Boolean(miniClockState.active) || Boolean(miniClockState.music && miniClockState.music.playing);
+        if (!stillHidden || stillBusy) return;
+        try {
+          mainWindow.webContents.clearHistory();
+          session.defaultSession.flushStorageData();
+        } catch {
+          // Ignore
+        }
+      }, 60_000);
+    }
+  } else if (idleTrimTimer) {
+    clearTimeout(idleTrimTimer);
+    idleTrimTimer = null;
   }
 }
 
@@ -722,13 +749,98 @@ function ensureMiniClockWindow() {
   return miniClockWindow;
 }
 
+let miniClockHiddenByFullscreen = false;
+let fullscreenWatchTimer = null;
+let fullscreenCheckBusy = false;
+
+function stopFullscreenWatcher() {
+  if (fullscreenWatchTimer) {
+    clearInterval(fullscreenWatchTimer);
+    fullscreenWatchTimer = null;
+  }
+  miniClockHiddenByFullscreen = false;
+}
+
+function checkForegroundFullscreenWin32() {
+  if (process.platform !== 'win32' || fullscreenCheckBusy) return;
+  if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+  if (miniClockState.island?.hideOnFullscreen === false) {
+    if (miniClockHiddenByFullscreen) {
+      miniClockHiddenByFullscreen = false;
+      if (!miniClockWindow.isVisible()) miniClockWindow.showInactive();
+    }
+    return;
+  }
+  fullscreenCheckBusy = true;
+  const psCmd = [
+    'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public class Win32FS { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L,T,R,B; } [StructLayout(LayoutKind.Sequential)] public struct MON { public int cb; public RECT rcMon; public RECT rcWork; public uint fl; } [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint fl); [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MON i); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int m); }\';',
+    '$h = [Win32FS]::GetForegroundWindow(); if ($h -eq [IntPtr]::Zero) { Write-Output "NO"; exit 0 }',
+    '$cls = New-Object System.Text.StringBuilder 64; [void][Win32FS]::GetClassName($h, $cls, 64); $cn = $cls.ToString();',
+    'if ($cn -eq "Progman" -or $cn -eq "WorkerW" -or $cn -eq "Shell_TrayWnd") { Write-Output "NO"; exit 0 }',
+    '$pidOut = 0; [void][Win32FS]::GetWindowThreadProcessId($h, [ref]$pidOut);',
+    '$pname = ""; if ($pidOut -gt 0) { $pname = (Get-Process -Id $pidOut -ErrorAction SilentlyContinue).ProcessName }',
+    'if ($pname -and $pname.ToLowerInvariant() -eq "lockin") { Write-Output "NO"; exit 0 }',
+    '$r = New-Object Win32FS+RECT; if (-not [Win32FS]::GetWindowRect($h, [ref]$r)) { Write-Output "NO"; exit 0 }',
+    '$mon = [Win32FS]::MonitorFromWindow($h, 2); $mi = New-Object Win32FS+MON; $mi.cb = [System.Runtime.InteropServices.Marshal]::SizeOf([type][Win32FS+MON]);',
+    'if (-not [Win32FS]::GetMonitorInfo($mon, [ref]$mi)) { Write-Output "NO"; exit 0 }',
+    '$fs = ($r.L -le $mi.rcMon.L + 1) -and ($r.T -le $mi.rcMon.T + 1) -and ($r.R -ge $mi.rcMon.R - 1) -and ($r.B -ge $mi.rcMon.B - 1);',
+    'if ($fs) { Write-Output "YES" } else { Write-Output "NO" }',
+  ].join(' ');
+  const proc = spawn(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCmd],
+    { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+  );
+  let out = '';
+  const killer = setTimeout(() => {
+    try { proc.kill(); } catch {}
+    fullscreenCheckBusy = false;
+  }, 1800);
+  proc.stdout?.on('data', (d) => { out += d.toString('utf8'); });
+  proc.on('exit', () => {
+    clearTimeout(killer);
+    fullscreenCheckBusy = false;
+    if (!miniClockWindow || miniClockWindow.isDestroyed()) return;
+    if (miniClockState.island?.hideOnFullscreen === false) return;
+    const isFs = out.trim() === 'YES';
+    if (isFs) {
+      if (miniClockWindow.isVisible()) {
+        miniClockHiddenByFullscreen = true;
+        miniClockWindow.hide();
+      }
+    } else if (miniClockHiddenByFullscreen) {
+      miniClockHiddenByFullscreen = false;
+      const mainHidden = !mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized() || !mainWindow.isVisible();
+      if (mainHidden && !miniClockWindow.isVisible()) {
+        miniClockWindow.showInactive();
+      }
+    }
+  });
+}
+
+function syncFullscreenWatcher() {
+  if (process.platform !== 'win32') return;
+  const shouldWatch = Boolean(
+    miniClockWindow &&
+      !miniClockWindow.isDestroyed() &&
+      miniClockState.island?.hideOnFullscreen !== false
+  );
+  if (!shouldWatch) {
+    stopFullscreenWatcher();
+    return;
+  }
+  if (!fullscreenWatchTimer) {
+    fullscreenWatchTimer = setInterval(checkForegroundFullscreenWin32, 2500);
+  }
+}
+
 function showMiniClock() {
   if (miniClockIdleDestroyTimer) {
     clearTimeout(miniClockIdleDestroyTimer);
     miniClockIdleDestroyTimer = null;
   }
   const win = ensureMiniClockWindow();
-  if (!win.isVisible()) {
+  if (!win.isVisible() && !miniClockHiddenByFullscreen) {
     win.showInactive();
   }
   sendMiniClockState(true);
@@ -744,9 +856,11 @@ function showMiniClock() {
     // Ignore
   }
   syncMainWindowThrottling();
+  syncFullscreenWatcher();
 }
 
 function hideMiniClock() {
+  stopFullscreenWatcher();
   if (miniClockTempShowTimer) {
     clearTimeout(miniClockTempShowTimer);
     miniClockTempShowTimer = null;
@@ -766,7 +880,7 @@ function hideMiniClock() {
   }
   miniClockIdleDestroyTimer = setTimeout(() => {
     miniClockIdleDestroyTimer = null;
-    if (miniClockWindow && !miniClockWindow.isDestroyed() && !miniClockWindow.isVisible()) {
+    if (miniClockWindow && !miniClockWindow.isDestroyed() && !miniClockWindow.isVisible() && !miniClockHiddenByFullscreen) {
       try {
         miniClockWindow.destroy();
       } catch {

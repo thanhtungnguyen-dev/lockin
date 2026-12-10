@@ -7,6 +7,7 @@ import type { AppLanguage } from '../types';
 export type MiniClockStatusMode = 'fun' | 'calm' | 'custom' | 'off';
 export type IslandLayoutId = 'alcove_split' | 'music_stage' | 'cinema_bar';
 export type IslandAnchorId = 'top_center' | 'below_tabs' | 'bottom_center' | 'bottom_right';
+export type IslandVisibilityMode = 'always' | 'auto_slim' | 'event_only';
 export type IslandReactionKind =
   | 'focus_complete'
   | 'focus_start'
@@ -81,6 +82,14 @@ export interface MiniClockPrefs {
   hoverExpand: boolean;
   /** Always show Dynamic Island when app is minimized (even when Focus is idle). */
   alwaysOnMinimize: boolean;
+  /** Anti-clutter visibility behavior: always visible, 8s auto-slim notch, or event-only. */
+  visibilityMode: IslandVisibilityMode;
+  /** Automatically hide Dynamic Island while a fullscreen app/video/game is active. */
+  hideOnFullscreen: boolean;
+  /** Calm Mode: dim to ~55% opacity, pause EQ waveform & hide scrolling lyrics while unhovered. */
+  calmMode: boolean;
+  /** Smart Ghost: quick cursor passes dim to ~18% and click through; hover 250ms opens controls. */
+  smartGhost: boolean;
 }
 
 export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
@@ -104,6 +113,10 @@ export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   showWaveform: true,
   hoverExpand: true,
   alwaysOnMinimize: true,
+  visibilityMode: 'always',
+  hideOnFullscreen: true,
+  calmMode: false,
+  smartGhost: false,
 };
 
 export const MINI_CLOCK_CUSTOM_MAX = 48;
@@ -117,6 +130,7 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
   const accent = p?.accent;
   const bgPreset = p?.bgPreset;
   const rawTransp = Number(p?.transparency);
+  const visibilityMode = p?.visibilityMode;
   const reactionStyle = p?.reactionStyle;
   const reactionFrequency = p?.reactionFrequency;
   const transparency = Number.isFinite(rawTransp)
@@ -163,6 +177,11 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
     showWaveform: p?.showWaveform ?? DEFAULT_MINI_CLOCK_PREFS.showWaveform,
     hoverExpand: p?.hoverExpand ?? DEFAULT_MINI_CLOCK_PREFS.hoverExpand,
     alwaysOnMinimize: p?.alwaysOnMinimize ?? DEFAULT_MINI_CLOCK_PREFS.alwaysOnMinimize,
+    visibilityMode:
+      visibilityMode === 'auto_slim' || visibilityMode === 'event_only' ? visibilityMode : 'always',
+    hideOnFullscreen: p?.hideOnFullscreen !== false,
+    calmMode: Boolean(p?.calmMode),
+    smartGhost: Boolean(p?.smartGhost),
   };
 }
 

@@ -27,6 +27,7 @@ import {
   type IslandReactionStyle,
   type IslandSizeId,
   type IslandStyleId,
+  type IslandVisibilityMode,
   type MiniClockPrefs,
   type MiniClockStatusMode,
 } from '../lib/mini-clock-status';
@@ -42,6 +43,12 @@ import { ToggleSwitch } from './ToggleSwitch';
 const MODES: MiniClockStatusMode[] = ['fun', 'calm', 'custom', 'off'];
 const LAYOUTS: IslandLayoutId[] = ['alcove_split', 'music_stage', 'cinema_bar'];
 const ANCHORS: IslandAnchorId[] = ['top_center', 'below_tabs', 'bottom_center', 'bottom_right'];
+const VISIBILITY_MODES: IslandVisibilityMode[] = ['always', 'auto_slim', 'event_only'];
+function visibilityLabel(v: IslandVisibilityMode, en: boolean) {
+  if (v === 'auto_slim') return en ? 'Auto-Slim 8s' : 'Vạch mảnh 8s';
+  if (v === 'event_only') return en ? 'Event-Only' : 'Chỉ hiện sự kiện';
+  return en ? 'Always' : 'Luôn hiện';
+}
 
 function anchorLabel(a: IslandAnchorId, en: boolean) {
   switch (a) {
@@ -1364,6 +1371,100 @@ export function MiniClockSettings({
           checked={prefs.hideInScreenshots}
           label={en ? 'Hide in screenshots & screen sharing' : 'Ẩn khi chụp / quay màn hình'}
           onChange={(next) => save({ hideInScreenshots: next })}
+        />
+      </div>
+
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <span className="settings-label" id="island-visibility-label">
+            {en ? 'Anti-clutter visibility' : 'Chế độ chống vướng mắt'}
+          </span>
+          <p className="settings-hint">
+            {en
+              ? 'Auto-Slim collapses into a sleek 7px hairline progress bar after 8s; Event-Only stays hidden until hover or alerts.'
+              : 'Vạch mảnh 8s thu gọn thành thanh tiến độ siêu mảnh; Chỉ hiện sự kiện ẩn hẳn cho tới khi di chuột hoặc có thông báo.'}
+          </p>
+        </div>
+        <div className="segmented-track" role="radiogroup" aria-labelledby="island-visibility-label">
+          {VISIBILITY_MODES.map((vm) => {
+            const active = prefs.visibilityMode === vm;
+            return (
+              <button
+                key={vm}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`segmented-btn${active ? ' is-active' : ''}`}
+                onClick={() => save({ visibilityMode: vm })}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="settings-island-visibility-pill"
+                    className="segmented-pill"
+                    transition={MOTION_SPRING}
+                  />
+                )}
+                <span className="segmented-label">{visibilityLabel(vm, en)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <label htmlFor="toggle-island-hide-fullscreen" className="settings-label">
+            {en ? 'Auto-hide in Fullscreen' : 'Tự ẩn khi xem Fullscreen'}
+          </label>
+          <p className="settings-hint">
+            {en
+              ? 'Hides Dynamic Island automatically during fullscreen lectures, videos, slides, or games.'
+              : 'Tự động ẩn hoàn toàn khi bạn mở video bài giảng, thuyết trình, F11 hoặc game toàn màn hình.'}
+          </p>
+        </div>
+        <ToggleSwitch
+          id="toggle-island-hide-fullscreen"
+          checked={prefs.hideOnFullscreen}
+          label={en ? 'Auto-hide in Fullscreen' : 'Tự ẩn khi xem Fullscreen'}
+          onChange={(next) => save({ hideOnFullscreen: next })}
+        />
+      </div>
+
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <label htmlFor="toggle-island-calm-mode" className="settings-label">
+            {en ? 'Calm Mode during Deep Focus' : 'Tĩnh lặng mắt khi Deep Focus'}
+          </label>
+          <p className="settings-hint">
+            {en
+              ? 'Dims to 55% opacity, pauses continuous waveform bars, and hides scrolling lyrics until hovered.'
+              : 'Khi không di chuột vào, đảo tự giảm độ sáng (~55%), tắt sóng nhạc nhảy và ẩn chữ chạy dài để khỏi hút mắt.'}
+          </p>
+        </div>
+        <ToggleSwitch
+          id="toggle-island-calm-mode"
+          checked={prefs.calmMode}
+          label={en ? 'Calm Mode during Deep Focus' : 'Tĩnh lặng mắt khi Deep Focus'}
+          onChange={(next) => save({ calmMode: next })}
+        />
+      </div>
+
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <label htmlFor="toggle-island-smart-ghost" className="settings-label">
+            {en ? 'Smart Ghost hover-intent' : 'Né chuột thông minh (Smart Ghost)'}
+          </label>
+          <p className="settings-hint">
+            {en
+              ? 'Quick cursor passes dim to 18% and click through to browser tabs; hover 250ms to open controls.'
+              : 'Lướt chuột nhanh qua mép trên để chọn tab Chrome sẽ tự mờ 18% & bấm xuyên qua; dừng chuột 250ms mới mở bảng điều khiển.'}
+          </p>
+        </div>
+        <ToggleSwitch
+          id="toggle-island-smart-ghost"
+          checked={prefs.smartGhost}
+          label={en ? 'Smart Ghost hover-intent' : 'Né chuột thông minh (Smart Ghost)'}
+          onChange={(next) => save({ smartGhost: next })}
         />
       </div>
 

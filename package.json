@@ -1,7 +1,7 @@
 {
   "name": "lockin",
   "private": true,
-  "version": "1.2.24",
+  "version": "1.2.26",
   "description": "LockIn - Focus, Plan & Spaced Study",
   "author": "Thanh Tung Nguyen",
   "main": "electron/main.cjs",
@@ -51,9 +51,13 @@
   "build": {
     "appId": "com.ntung.ontap",
     "productName": "LockIn",
+    "compression": "maximum",
+    "npmRebuild": false,
     "files": [
       "dist/**",
       "electron/**",
+      "!electron/**/*.py",
+      "!node_modules/**",
       "build/icon.png",
       "build/icon.ico",
       "package.json"

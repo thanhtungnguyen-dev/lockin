@@ -215,7 +215,7 @@ test('Multi-monitor support and RAM reduction invariants hold', () => {
   assert.ok(main.includes('minWidth: 960') && main.includes('minHeight: 620'), 'expected secondary-display friendly min bounds');
   assert.ok(main.includes('MINI_CLOCK_IDLE_DESTROY_MS'), 'expected idle destroy for hidden miniClockWindow');
   assert.ok(main.includes('syncMainWindowThrottling'), 'expected smart background throttling when hidden & idle');
-  assert.ok(main.includes('--max-old-space-size=384') && main.includes('disk-cache-size'), 'expected Chromium memory caps');
+  assert.ok(main.includes('--max-old-space-size=256') && main.includes('disk-cache-size'), 'expected Chromium memory caps');
 
   const appTsx = fs.readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
   assert.ok(!appTsx.includes("Boolean(state.settings.youtubeUrl?.trim())) && !focusRoomEver"), 'FocusRoom must not eagerly mount on youtubeUrl');
@@ -559,6 +559,29 @@ test('v1.2.23: arm-magnifying-glass.webp exists & wired to focus_patrol', () => 
   assert.ok(fs.existsSync(magPath) && fs.statSync(magPath).size > 2048, 'expected arm-magnifying-glass.webp (>2 KB)');
   const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
   assert.ok(html.includes("focus_patrol: 'island-3d/arm-magnifying-glass.webp'"), 'expected focus_patrol wired to arm-magnifying-glass.webp');
+});
+
+test('v1.2.26: zero-clutter visibilityMode (auto_slim/event_only), hideOnFullscreen, calmMode, smartGhost, 4-tier springs & slide-up lyrics', () => {
+  const autoSlim = resolveMiniClockPrefs({ visibilityMode: 'auto_slim', hideOnFullscreen: false, calmMode: true, smartGhost: true });
+  assert.equal(autoSlim.visibilityMode, 'auto_slim');
+  assert.equal(autoSlim.hideOnFullscreen, false);
+  assert.equal(autoSlim.calmMode, true);
+  assert.equal(autoSlim.smartGhost, true);
+
+  const eventOnly = resolveMiniClockPrefs({ visibilityMode: 'event_only' });
+  assert.equal(eventOnly.visibilityMode, 'event_only');
+  assert.equal(eventOnly.hideOnFullscreen, true);
+  assert.equal(eventOnly.calmMode, false);
+  assert.equal(eventOnly.smartGhost, false);
+
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(html.includes('SPRING_PRESETS'), 'expected 4-tier SPRING_PRESETS');
+  assert.ok(html.includes('is-stealth') && html.includes('is-event-hidden'), 'expected stealth & event-hidden classes');
+  assert.ok(html.includes('is-calm') && html.includes('is-smart-ghost'), 'expected calmMode & smartGhost classes');
+  assert.ok(html.includes('diLyricSlideUp'), 'expected diLyricSlideUp vertical lyric animation');
+
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes('syncFullscreenWatcher'), 'expected Win32 fullscreen auto-hide watcher');
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);
