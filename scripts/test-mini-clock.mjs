@@ -554,4 +554,11 @@ test('v1.2.20: Pixar 3D clay Blender Mochi bases & showtime-mochi-base layer wir
   assert.ok(html.includes('showtime-mochi-base') && html.includes('MOCHI_BASES_3D'), 'expected showtime-mochi-base and MOCHI_BASES_3D in mini-clock.html');
 });
 
+test('v1.2.23: arm-magnifying-glass.webp exists & wired to focus_patrol', () => {
+  const magPath = path.join(root, 'electron', 'island-3d', 'arm-magnifying-glass.webp');
+  assert.ok(fs.existsSync(magPath) && fs.statSync(magPath).size > 2048, 'expected arm-magnifying-glass.webp (>2 KB)');
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(html.includes("focus_patrol: 'island-3d/arm-magnifying-glass.webp'"), 'expected focus_patrol wired to arm-magnifying-glass.webp');
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

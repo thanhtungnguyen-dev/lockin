@@ -2051,114 +2051,113 @@
 
     .island.is-showtime {
       overflow: hidden;
-      border-width: 1.25px;
+      border-width: 2px;
+      position: relative;
     }
 
-    .island.is-showtime[data-reaction='focus_complete'] {
-      border-color: rgba(251, 191, 36, 0.86);
-      background-color: rgba(48, 34, 10, 0.94);
-      background-image:
-        radial-gradient(240px 130px at 88% 58%, rgba(251, 191, 36, 0.34) 0%, transparent 72%),
-        radial-gradient(220px 120px at 16% 52%, rgba(251, 191, 36, 0.24) 0%, transparent 72%),
-        linear-gradient(180deg, rgba(254, 243, 199, 0.16) 0%, rgba(48, 34, 10, 0.35) 100%);
-      box-shadow:
-        0 0 0 1px rgba(253, 224, 71, 0.42),
-        inset 0 1px 0 rgba(254, 249, 195, 0.65),
-        0 18px 38px -8px rgba(0, 0, 0, 0.56),
-        0 0 34px -4px rgba(245, 158, 11, 0.46);
-    }
-
+    .island.is-showtime[data-reaction='focus_complete'],
     .island.is-showtime[data-reaction='streak_up'] {
-      border-color: rgba(253, 224, 71, 0.88);
-      background-color: rgba(46, 30, 14, 0.94);
+      border-color: rgba(251, 191, 36, 0.92);
+      background-color: rgba(30, 22, 10, 0.96);
       background-image:
-        radial-gradient(240px 130px at 88% 58%, rgba(250, 204, 21, 0.36) 0%, transparent 72%),
-        radial-gradient(220px 130px at 16% 52%, rgba(168, 85, 247, 0.26) 0%, transparent 72%),
-        linear-gradient(180deg, rgba(254, 243, 199, 0.16) 0%, rgba(30, 20, 42, 0.36) 100%);
+        radial-gradient(96px 4px at 50% 0%, rgba(255, 251, 235, 0.60) 0%, transparent 72%),
+        radial-gradient(96px 4px at 50% 100%, rgba(254, 240, 138, 0.50) 0%, transparent 72%),
+        radial-gradient(220px 130px at 88% 54%, rgba(245, 158, 11, 0.34) 0%, transparent 72%),
+        radial-gradient(220px 120px at 14% 52%, rgba(251, 191, 36, 0.28) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(254, 243, 199, 0.14) 0%, rgba(26, 18, 8, 0.45) 100%);
       box-shadow:
-        0 0 0 1px rgba(253, 224, 71, 0.44),
-        inset 0 1px 0 rgba(254, 249, 195, 0.65),
-        0 18px 38px -8px rgba(0, 0, 0, 0.58),
-        0 0 36px -4px rgba(250, 204, 21, 0.48);
+        0 0 0 1px rgba(253, 224, 71, 0.48),
+        inset 0 1.5px 0 rgba(254, 249, 195, 0.85),
+        inset 0 -1.5px 0 rgba(251, 191, 36, 0.55),
+        0 18px 36px -8px rgba(0, 0, 0, 0.58),
+        0 0 28px -2px rgba(245, 158, 11, 0.52);
     }
 
     .island.is-showtime[data-reaction='shield_blocked'] {
-      border-color: rgba(248, 113, 113, 0.88);
-      background-color: rgba(58, 12, 18, 0.94);
+      border-color: rgba(248, 113, 113, 0.94);
+      background-color: rgba(42, 10, 14, 0.96);
       background-image:
-        radial-gradient(220px 130px at 18% 52%, rgba(244, 63, 94, 0.32) 0%, transparent 72%),
-        radial-gradient(220px 130px at 84% 58%, rgba(225, 29, 72, 0.24) 0%, transparent 72%),
-        linear-gradient(180deg, rgba(254, 205, 211, 0.14) 0%, rgba(88, 12, 22, 0.42) 100%);
+        radial-gradient(96px 4px at 50% 0%, rgba(254, 226, 226, 0.58) 0%, transparent 72%),
+        radial-gradient(96px 4px at 50% 100%, rgba(252, 165, 165, 0.46) 0%, transparent 72%),
+        radial-gradient(220px 130px at 16% 52%, rgba(239, 68, 68, 0.34) 0%, transparent 72%),
+        radial-gradient(220px 130px at 86% 54%, rgba(220, 38, 38, 0.28) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(254, 205, 211, 0.12) 0%, rgba(58, 10, 16, 0.45) 100%);
       box-shadow:
-        0 0 0 1px rgba(251, 113, 133, 0.42),
-        inset 0 1px 0 rgba(254, 205, 211, 0.52),
-        0 18px 38px -8px rgba(0, 0, 0, 0.56),
-        0 0 32px -4px rgba(244, 63, 94, 0.44);
+        0 0 0 1px rgba(251, 113, 133, 0.48),
+        inset 0 1.5px 0 rgba(254, 205, 211, 0.82),
+        inset 0 -1.5px 0 rgba(248, 113, 113, 0.50),
+        0 18px 36px -8px rgba(0, 0, 0, 0.58),
+        0 0 28px -2px rgba(239, 68, 68, 0.52);
     }
 
     .island.is-showtime[data-reaction='focus_patrol'] {
-      border-color: rgba(56, 189, 248, 0.86);
-      background-color: rgba(10, 36, 50, 0.94);
+      border-color: rgba(56, 189, 248, 0.94);
+      background-color: rgba(10, 28, 38, 0.96);
       background-image:
-        radial-gradient(220px 130px at 18% 52%, rgba(56, 189, 248, 0.30) 0%, transparent 72%),
-        radial-gradient(220px 130px at 84% 58%, rgba(14, 165, 233, 0.24) 0%, transparent 72%),
-        linear-gradient(180deg, rgba(224, 242, 254, 0.14) 0%, rgba(10, 36, 50, 0.40) 100%);
+        radial-gradient(96px 4px at 50% 0%, rgba(224, 242, 254, 0.60) 0%, transparent 72%),
+        radial-gradient(96px 4px at 50% 100%, rgba(125, 211, 252, 0.48) 0%, transparent 72%),
+        radial-gradient(220px 130px at 16% 52%, rgba(56, 189, 248, 0.32) 0%, transparent 72%),
+        radial-gradient(220px 130px at 86% 54%, rgba(14, 165, 233, 0.28) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(224, 242, 254, 0.14) 0%, rgba(10, 28, 38, 0.45) 100%);
       box-shadow:
-        0 0 0 1px rgba(56, 189, 248, 0.38),
-        inset 0 1px 0 rgba(186, 230, 253, 0.55),
-        0 18px 38px -8px rgba(0, 0, 0, 0.54),
-        0 0 32px -4px rgba(56, 189, 248, 0.42);
+        0 0 0 1px rgba(56, 189, 248, 0.46),
+        inset 0 1.5px 0 rgba(224, 242, 254, 0.85),
+        inset 0 -1.5px 0 rgba(56, 189, 248, 0.52),
+        0 18px 36px -8px rgba(0, 0, 0, 0.56),
+        0 0 28px -2px rgba(56, 189, 248, 0.50);
     }
 
-    .island.is-showtime[data-reaction='idle_curious'] {
-      border-color: rgba(192, 132, 252, 0.86);
-      background-color: rgba(30, 20, 56, 0.94);
-      background-image:
-        radial-gradient(220px 130px at 18% 52%, rgba(192, 132, 252, 0.28) 0%, transparent 72%),
-        radial-gradient(220px 130px at 84% 58%, rgba(139, 92, 246, 0.26) 0%, transparent 72%),
-        linear-gradient(180deg, rgba(243, 232, 255, 0.14) 0%, rgba(30, 20, 56, 0.38) 100%);
-      box-shadow:
-        0 0 0 1px rgba(192, 132, 252, 0.38),
-        inset 0 1px 0 rgba(233, 213, 255, 0.52),
-        0 18px 38px -8px rgba(0, 0, 0, 0.54),
-        0 0 32px -4px rgba(168, 85, 247, 0.40);
-    }
-
+    .island.is-showtime[data-reaction='idle_curious'],
     .island.is-showtime[data-reaction='paused_reminder'] {
-      border-color: rgba(167, 139, 250, 0.80);
-      background-color: rgba(28, 22, 54, 0.94);
+      border-color: rgba(192, 132, 252, 0.92);
+      background-color: rgba(24, 15, 42, 0.96);
       background-image:
-        radial-gradient(240px 130px at 82% 70%, rgba(139, 92, 246, 0.28) 0%, transparent 72%),
-        linear-gradient(180deg, rgba(237, 233, 254, 0.12) 0%, rgba(30, 27, 75, 0.38) 100%);
+        radial-gradient(96px 4px at 50% 0%, rgba(243, 232, 255, 0.58) 0%, transparent 72%),
+        radial-gradient(96px 4px at 50% 100%, rgba(216, 180, 254, 0.46) 0%, transparent 72%),
+        radial-gradient(220px 130px at 16% 52%, rgba(192, 132, 252, 0.30) 0%, transparent 72%),
+        radial-gradient(220px 130px at 86% 54%, rgba(139, 92, 246, 0.28) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(243, 232, 255, 0.14) 0%, rgba(24, 15, 42, 0.45) 100%);
+      box-shadow:
+        0 0 0 1px rgba(192, 132, 252, 0.46),
+        inset 0 1.5px 0 rgba(243, 232, 255, 0.82),
+        inset 0 -1.5px 0 rgba(192, 132, 252, 0.52),
+        0 18px 36px -8px rgba(0, 0, 0, 0.56),
+        0 0 28px -2px rgba(168, 85, 247, 0.48);
     }
 
     .island.is-showtime[data-reaction='break_done'] {
-      border-color: rgba(52, 211, 153, 0.86);
-      background-color: rgba(10, 42, 30, 0.94);
+      border-color: rgba(52, 211, 153, 0.92);
+      background-color: rgba(10, 34, 24, 0.96);
       background-image:
-        radial-gradient(240px 130px at 18% 52%, rgba(52, 211, 153, 0.28) 0%, transparent 72%),
-        radial-gradient(240px 130px at 82% 70%, rgba(16, 185, 129, 0.28) 0%, transparent 72%),
-        linear-gradient(180deg, rgba(209, 250, 229, 0.14) 0%, rgba(6, 78, 59, 0.38) 100%);
+        radial-gradient(96px 4px at 50% 0%, rgba(209, 250, 229, 0.58) 0%, transparent 72%),
+        radial-gradient(96px 4px at 50% 100%, rgba(110, 231, 183, 0.46) 0%, transparent 72%),
+        radial-gradient(220px 130px at 16% 52%, rgba(52, 211, 153, 0.30) 0%, transparent 72%),
+        radial-gradient(220px 130px at 86% 54%, rgba(16, 185, 129, 0.28) 0%, transparent 72%),
+        linear-gradient(180deg, rgba(209, 250, 229, 0.14) 0%, rgba(8, 34, 24, 0.45) 100%);
       box-shadow:
-        0 0 0 1px rgba(52, 211, 153, 0.38),
-        inset 0 1px 0 rgba(167, 243, 208, 0.52),
-        0 18px 38px -8px rgba(0, 0, 0, 0.54),
-        0 0 32px -4px rgba(16, 185, 129, 0.40);
+        0 0 0 1px rgba(52, 211, 153, 0.46),
+        inset 0 1.5px 0 rgba(209, 250, 229, 0.82),
+        inset 0 -1.5px 0 rgba(52, 211, 153, 0.50),
+        0 18px 36px -8px rgba(0, 0, 0, 0.56),
+        0 0 28px -2px rgba(16, 185, 129, 0.48);
     }
 
     .island.is-showtime[data-reaction='music_vibe'] {
-      border-color: rgba(244, 114, 182, 0.88);
-      background-color: rgba(36, 12, 54, 0.94);
+      border-color: rgba(232, 121, 249, 0.92);
+      background-color: rgba(18, 12, 34, 0.96);
       background-image:
-        radial-gradient(220px 130px at 18% 52%, rgba(236, 72, 153, 0.36) 0%, transparent 72%),
-        radial-gradient(220px 130px at 86% 58%, rgba(56, 189, 248, 0.34) 0%, transparent 72%),
-        linear-gradient(180deg, rgba(251, 207, 232, 0.15) 0%, rgba(24, 16, 48, 0.40) 100%);
+        radial-gradient(96px 4px at 42% 0%, rgba(253, 244, 255, 0.60) 0%, transparent 72%),
+        radial-gradient(96px 4px at 62% 100%, rgba(165, 243, 252, 0.52) 0%, transparent 72%),
+        radial-gradient(220px 130px at 16% 52%, rgba(236, 72, 153, 0.38) 0%, transparent 72%),
+        radial-gradient(220px 130px at 86% 54%, rgba(34, 211, 238, 0.36) 0%, transparent 72%),
+        linear-gradient(90deg, rgba(42, 10, 56, 0.72) 0%, rgba(16, 14, 34, 0.65) 52%, rgba(8, 32, 42, 0.72) 100%);
       box-shadow:
-        0 0 0 1px rgba(244, 114, 182, 0.44),
-        inset 0 1px 0 rgba(186, 230, 253, 0.55),
-        0 18px 38px -8px rgba(0, 0, 0, 0.56),
-        -6px 0 30px -4px rgba(236, 72, 153, 0.45),
-        6px 0 30px -4px rgba(56, 189, 248, 0.40);
+        0 0 0 1px rgba(103, 232, 249, 0.42),
+        inset 0 1.5px 0 rgba(245, 208, 254, 0.85),
+        inset 0 -1.5px 0 rgba(103, 232, 249, 0.60),
+        0 18px 36px -8px rgba(0, 0, 0, 0.58),
+        -8px 0 32px -2px rgba(236, 72, 153, 0.54),
+        8px 0 32px -2px rgba(34, 211, 238, 0.52);
     }
 
     .island.is-showtime[data-style='liquid_clear']:not(.has-bg) {
@@ -2174,7 +2173,7 @@
       display: none;
       align-items: center;
       gap: 12px;
-      padding: 12px 22px 12px 18px;
+      padding: 10px 98px 10px 16px;
       z-index: 6;
       pointer-events: none;
     }
@@ -2417,20 +2416,20 @@
       display: none;
     }
 
-    /* Outer Protruding 3D Arm / Prop sprouting OUTSIDE #island into desktop air */
+    /* Outer Protruding 3D Arm / Prop nestled cleanly inside right cap */
     .showtime-arm-outer {
       position: absolute;
-      top: 12px;
-      left: 480px;
-      width: 124px;
-      height: 124px;
-      z-index: 4;
+      top: 6px;
+      left: 440px;
+      width: 96px;
+      height: 106px;
+      z-index: 12;
       pointer-events: none;
       opacity: 0;
       visibility: hidden;
       display: flex;
       align-items: center;
-      justify-content: flex-start;
+      justify-content: center;
       transition: opacity 220ms ease;
     }
 
@@ -2442,19 +2441,19 @@
     .showtime-arm-motion {
       position: relative;
       z-index: 1;
-      width: 124px;
-      height: 124px;
+      width: 94px;
+      height: 104px;
       display: flex;
       align-items: center;
       justify-content: center;
     }
 
     .showtime-arm-img {
-      width: 124px;
-      height: 124px;
+      width: 94px;
+      height: 104px;
       object-fit: contain;
       display: none;
-      filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.52));
+      filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.48));
       user-select: none;
       -webkit-user-drag: none;
       transform-origin: 50% 50%;
@@ -2843,7 +2842,7 @@
         halfway: 'island-3d/arm-energy-bolt.webp',
         last_minute: 'island-3d/arm-energy-bolt.webp',
         music_vibe: 'island-3d/arm-glowstick.webp',
-        focus_patrol: null,
+        focus_patrol: 'island-3d/arm-magnifying-glass.webp',
       };
       const FACE_BINOCULARS_3D = 'island-3d/face-binoculars.webp';
       const MOCHI_BASES_3D = {
@@ -2997,7 +2996,7 @@
 
       function fireShowtimeConfetti(kind, immediate = false) {
         stopShowtimeConfetti();
-        if (prefersReducedMotion() || (kind !== 'focus_complete' && kind !== 'streak_up' && kind !== 'music_vibe')) return;
+        if (prefersReducedMotion() || (kind !== 'focus_complete' && kind !== 'streak_up')) return;
         const paperColors = ['#fbbf24', '#fb7185', '#38bdf8', '#34d399', '#c084fc', '#fde047', '#f97316'];
         const sparkColors = ['#fde047', '#fbbf24', '#ffffff', '#fb923c'];
         const launchCannons = () => {
@@ -3169,50 +3168,58 @@
         const isCheer = kind === 'focus_complete' || kind === 'streak_up';
         if (isCheer || kind === 'music_vibe') {
           const happyWrap = mk('g', { id: 'st-eyes-happy', class: 'st-eyes-happy', opacity: '0' }, root);
-          mk('path', { d: 'M26 38q5-6 10 0', fill: 'none', stroke: kind === 'music_vibe' ? '#0284c7' : '#3b1f16', 'stroke-width': 3.0, 'stroke-linecap': 'round' }, happyWrap);
-          mk('path', { d: 'M52 38q5-6 10 0', fill: 'none', stroke: kind === 'music_vibe' ? '#db2777' : '#3b1f16', 'stroke-width': 3.0, 'stroke-linecap': 'round' }, happyWrap);
+          mk('path', { d: 'M25.5 38q5.5-7 11 0', fill: 'none', stroke: kind === 'music_vibe' ? '#3b1f16' : '#3b1f16', 'stroke-width': 3.2, 'stroke-linecap': 'round' }, happyWrap);
+          mk('path', { d: 'M51.5 38q5.5-7 11 0', fill: 'none', stroke: kind === 'music_vibe' ? '#3b1f16' : '#3b1f16', 'stroke-width': 3.2, 'stroke-linecap': 'round' }, happyWrap);
         }
 
         if (kind === 'music_vibe') {
-          mk('path', { id: 'st-mouth', d: 'M39 44q5 7 10 0Z', fill: '#fb7185', stroke: '#3b1f16', 'stroke-width': 1.6, 'stroke-linejoin': 'round' }, root);
+          mk('path', { id: 'st-mouth', d: 'M39.5 44.5q4.5 5.2 9 0', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, root);
         } else if (kind === 'shield_blocked') {
-          mk('path', { id: 'st-brow-l', d: 'M24 30 37 33.5', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, root);
-          mk('path', { id: 'st-brow-r', d: 'M64 30 51 33.5', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.8, 'stroke-linecap': 'round' }, root);
-          mk('path', { id: 'st-mouth', d: 'M40 48q4-3 8 0', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.4, 'stroke-linecap': 'round' }, root);
+          mk('path', { id: 'st-brow-l', d: 'M22 29.5 37.5 34.5', fill: 'none', stroke: '#3b1f16', 'stroke-width': 3.4, 'stroke-linecap': 'round' }, root);
+          mk('path', { id: 'st-brow-r', d: 'M66 29.5 50.5 34.5', fill: 'none', stroke: '#3b1f16', 'stroke-width': 3.4, 'stroke-linecap': 'round' }, root);
+          mk('path', { id: 'st-mouth', d: 'M39.5 48.5q4.5-3.8 9 0', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.6, 'stroke-linecap': 'round' }, root);
         } else if (kind === 'focus_patrol') {
-          mk('ellipse', { id: 'st-mouth', cx: 44, cy: 50, rx: 2.3, ry: 2.8, fill: '#fb7185', stroke: '#3b1f16', 'stroke-width': 1.3 }, root);
+          mk('ellipse', { id: 'st-mouth', cx: 44, cy: 50.5, rx: 2.3, ry: 2.8, fill: '#fb7185', stroke: '#3b1f16', 'stroke-width': 1.4 }, root);
         } else if (kind === 'idle_curious') {
-          mk('path', { id: 'st-brow-l', d: 'M25 29q6-3 12 0', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, root);
-          mk('ellipse', { id: 'st-mouth', cx: 44, cy: 46, rx: 2.4, ry: 3.0, fill: '#fb7185', stroke: '#3b1f16', 'stroke-width': 1.3 }, root);
-          const q = mk('text', { x: 70, y: 20, fill: '#fde047', 'font-size': 16, 'font-weight': 900 }, root);
+          mk('path', { id: 'st-brow-l', d: 'M25 28.5q6-3.2 12 0', fill: 'none', stroke: '#3b1f16', 'stroke-width': 2.4, 'stroke-linecap': 'round' }, root);
+          mk('ellipse', { id: 'st-mouth', cx: 44, cy: 46.5, rx: 2.5, ry: 3.1, fill: '#fb7185', stroke: '#3b1f16', 'stroke-width': 1.4 }, root);
+          const q = mk('text', { x: 69, y: 20, fill: '#facc15', stroke: '#92400e', 'stroke-width': 0.5, 'font-size': 17, 'font-weight': 900 }, root);
           q.textContent = '?';
         } else {
           mk('path', {
             id: 'st-mouth',
-            d: isCheer ? 'M38 43q6 8 12 0Z' : 'M38 43q6 7 12 0Z',
-            fill: '#fb7185',
+            d: isCheer ? 'M37.5 42.5q6.5 9.5 13 0Z' : 'M38 43q6 8 12 0Z',
+            fill: '#e11d48',
             stroke: '#3b1f16',
-            'stroke-width': 1.7,
+            'stroke-width': 1.8,
             'stroke-linecap': 'round',
             'stroke-linejoin': 'round'
+          }, root);
+          mk('path', {
+            d: isCheer ? 'M40.5 46.2q3.5 3.6 7 0q-3.5-1.5-7 0Z' : 'M41 46q3 2.8 6 0q-3-1.2-6 0Z',
+            fill: '#fda4af'
           }, root);
         }
 
         const accents = mk('g', { id: 'st-accents' }, root);
         if (isCheer) {
-          mk('path', { d: 'M11 16l1.4 3.4 3.4 1.4-3.4 1.4L11 25.6l-1.4-3.4-3.4-1.4 3.4-1.4Z', fill: '#fde047' }, accents);
-          mk('path', { d: 'M76 14l1.1 2.7 2.7 1.1-2.7 1.1-1.1 2.7-1.1-2.7-2.7-1.1 2.7-1.1Z', fill: '#fef08a' }, accents);
+          mk('path', { d: 'M11 16l1.5 3.5 3.5 1.5-3.5 1.5L11 26l-1.5-3.5L6 21l3.5-1.5Z', fill: '#fde047' }, accents);
+          mk('path', { d: 'M76 14l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8L72 18l2.8-1.2Z', fill: '#fef08a' }, accents);
+          mk('path', { d: 'M17 11l3-3M69 10l4 3M14 54l4 2M71 53l3-2', fill: 'none', stroke: '#fb7185', 'stroke-width': 2.0, 'stroke-linecap': 'round' }, accents);
+          mk('path', { d: 'M24 9l3 2M61 9l-3 2', fill: 'none', stroke: '#38bdf8', 'stroke-width': 2.0, 'stroke-linecap': 'round' }, accents);
         } else if (kind === 'music_vibe') {
-          const n1 = mk('text', { x: 6, y: 17, fill: '#38bdf8', 'font-size': 13, 'font-weight': 900 }, accents);
+          const n1 = mk('text', { x: 4, y: 17, fill: '#f472b6', 'font-size': 14, 'font-weight': 900 }, accents);
           n1.textContent = '♪';
-          const n2 = mk('text', { x: 74, y: 16, fill: '#fde047', 'font-size': 13, 'font-weight': 900 }, accents);
+          const n2 = mk('text', { x: 73, y: 15, fill: '#a855f7', 'font-size': 14, 'font-weight': 900 }, accents);
           n2.textContent = '♫';
+          const n3 = mk('text', { x: 74, y: 59, fill: '#38bdf8', 'font-size': 13, 'font-weight': 900 }, accents);
+          n3.textContent = '♪';
         } else if (kind === 'shield_blocked') {
           mk('path', {
-            d: 'M68 13q2 3 0 6M72 13q-2 3 0 6M66 16q3 1 6 0M74 16q-3 1 0 0',
+            d: 'M65 11q3 4 0 7M72 11q-3 4 0 7M63 16q4 2 7 0M74 16q-4 2-7 0',
             fill: 'none',
-            stroke: '#fb7185',
-            'stroke-width': 2.2,
+            stroke: '#ef4444',
+            'stroke-width': 2.5,
             'stroke-linecap': 'round'
           }, accents);
         }
@@ -3323,9 +3330,9 @@
             gazeX = Math.sin(elapsedSec * 5.2) * 3.4;
             gazeY = -0.6;
           } else if (grooveCycle < 1.9) {
-            lidL = 0.06;
-            lidR = 1.0;
-            gazeX = 1.6;
+            lidL = 1.0;
+            lidR = 0.06;
+            gazeX = 1.2;
           } else {
             happyAlpha = 1.0;
           }
@@ -4131,11 +4138,9 @@
         if (showtimeArmOuter && island.classList.contains('is-showtime') && showtimeArmOuter.classList.contains('is-visible')) {
           const pillCenter = 300 + shiftX;
           const pillRight = pillCenter + renderW / 2;
-          const pillLeft = pillCenter - renderW / 2;
-          const flipLeft = pillRight + 94 > 596;
-          showtimeArmOuter.classList.toggle('is-arm-left', flipLeft);
-          showtimeArmOuter.style.left = flipLeft ? `${Math.round(pillLeft - 98)}px` : `${Math.round(pillRight - 26)}px`;
-          showtimeArmOuter.style.top = `${Math.round(11 + Math.max(0, (renderH - 124) / 2))}px`;
+          showtimeArmOuter.classList.remove('is-arm-left');
+          showtimeArmOuter.style.left = `${Math.round(pillRight - 96)}px`;
+          showtimeArmOuter.style.top = `${Math.round(11 + (renderH - 106) / 2 - 4)}px`;
         }
 
         // Compact row: smooth fade/scale/blur out across p in [0, 0.36]
