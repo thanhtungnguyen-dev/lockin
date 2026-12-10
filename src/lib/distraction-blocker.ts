@@ -19,6 +19,7 @@ export const DEFAULT_DISTRACTION_RULES: ReadonlyArray<{ pattern: string; label: 
   { pattern: 'league of legends', label: 'League of Legends' },
   { pattern: 'genshin', label: 'Genshin Impact' },
   { pattern: 'youtube shorts', label: 'YouTube Shorts' },
+  { pattern: '#shorts', label: 'YouTube Shorts' },
   { pattern: 'reels', label: 'Reels' },
   { pattern: 'x.com', label: 'X (Twitter)' },
   { pattern: 'twitter', label: 'Twitter' },

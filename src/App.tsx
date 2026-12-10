@@ -1456,7 +1456,7 @@ export function App() {
           hwnd,
           allowSuggestion: decision.allowSuggestion,
           since: nowMs,
-          lastNotified: cur?.lastNotified ?? 0,
+          lastNotified: 0,
           enforced: false,
         };
         if (decision.action === 'hard_block') {
@@ -1501,18 +1501,26 @@ export function App() {
               language === 'en'
                 ? 'Shield minimized window · Streak protected'
                 : 'Lá chắn đã thu nhỏ cửa sổ · Giữ chuỗi an toàn',
-              { durationMs: 3800 }
+              { durationMs: 4200, forceShow: true }
             );
           }
         }
         return;
       }
 
-      if (elapsedMs >= 6000 && nowMs - cur.lastNotified >= 30_000) {
+      if (elapsedMs >= 2000 && (cur.lastNotified === 0 || nowMs - cur.lastNotified >= 25_000)) {
         cur.lastNotified = nowMs;
         setWindowDistractionAlert(cur.label);
         setWindowDistractionSince(cur.since);
         if (state.settings.sound) playFocusNudge();
+        triggerIslandReaction(
+          'shield_blocked',
+          language === 'en' ? `Caught ${cur.label}!` : `Phát hiện ${cur.label}!`,
+          language === 'en'
+            ? 'Focus active · Come back to LockIn!'
+            : 'Đang trong giờ Focus · Quay lại học thôi!',
+          { durationMs: 4200, forceShow: true }
+        );
         pushToast(
           language === 'en'
             ? `Whoa! "${cur.label}" is distracting — come back to LockIn!`

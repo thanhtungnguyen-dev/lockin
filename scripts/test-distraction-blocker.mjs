@@ -237,4 +237,39 @@ test('v1.2.9: native Win32 ShowWindow enforcement & DistractionShield UI wired',
   assert.ok(fs.existsSync(path.join(root, 'src', 'components', 'FocusShieldOverlay.tsx')));
 });
 
+test('v1.2.22: YouTube Shorts blocked in all modes (bare URL, #shorts title) & UIA Ctrl+L + App.tsx nudge reaction wired', () => {
+  for (const mode of ['nudge', 'strict_blocklist', 'strict_allowlist']) {
+    const res = evaluateWindowGuard(
+      { proc: 'chrome', title: 'That elephant - YouTube - Google Chrome', url: 'youtube.com/shorts/KpKgzTyT6ds' },
+      {
+        mode,
+        allowedApps: DEFAULT_ALLOWED_APPS,
+        allowedSites: DEFAULT_ALLOWED_SITES,
+        allowYoutubeStudy: true,
+        customKeywords: [],
+        lang: 'vi',
+      }
+    );
+    assert.equal(res.blocked, true, `mode=${mode} must block bare YouTube Shorts URL even when allowYoutubeStudy is true`);
+    assert.equal(res.label, 'YouTube Shorts');
+  }
+
+  const hashTitle = evaluateWindowGuard(
+    { proc: 'chrome', title: 'Funny dog #shorts - YouTube - Google Chrome', url: '' },
+    { mode: 'nudge', allowedApps: DEFAULT_ALLOWED_APPS, allowedSites: DEFAULT_ALLOWED_SITES, allowYoutubeStudy: true }
+  );
+  assert.equal(hashTitle.blocked, true);
+  assert.equal(hashTitle.label, 'YouTube Shorts');
+
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes('AccessKeyProperty'));
+  assert.ok(mainCjs.includes('"Ctrl+L"'));
+  assert.ok(mainCjs.includes('ControlType.TabItem'));
+  assert.ok(mainCjs.includes('$urlTick % 2'));
+
+  const appTsx = fs.readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
+  assert.ok(appTsx.includes("triggerIslandReaction(\n          'shield_blocked'") || appTsx.includes("triggerIslandReaction('shield_blocked'"));
+  assert.ok(appTsx.includes('{ durationMs: 4200, forceShow: true }'));
+});
+
 console.log(`\nAll ${passed} distraction-blocker tests passed.`);

@@ -2544,8 +2544,17 @@ app.whenReady().then(async () => {
 
   // Lightweight persistent Windows foreground window watcher (only runs during active Focus)
   let windowGuardProc = null;
+  let windowGuardWanted = false;
+  let windowGuardRestartTimer = null;
+  let windowGuardRestarts = 0;
   let lastWindowKey = '';
   function stopWindowGuard() {
+    windowGuardWanted = false;
+    windowGuardRestarts = 0;
+    if (windowGuardRestartTimer) {
+      clearTimeout(windowGuardRestartTimer);
+      windowGuardRestartTimer = null;
+    }
     if (windowGuardProc) {
       try {
         windowGuardProc.kill();
@@ -2558,7 +2567,13 @@ app.whenReady().then(async () => {
   }
 
   function startWindowGuard() {
-    if (process.platform !== 'win32' || windowGuardProc) return;
+    if (process.platform !== 'win32') return;
+    windowGuardWanted = true;
+    if (windowGuardRestartTimer) {
+      clearTimeout(windowGuardRestartTimer);
+      windowGuardRestartTimer = null;
+    }
+    if (windowGuardProc) return;
     const psScript = [
       '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8;',
       "Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes -TypeDefinition @'",
@@ -2576,43 +2591,75 @@ app.whenReady().then(async () => {
       '      var aid = (el.Current.AutomationId ?? "").ToLowerInvariant();',
       '      var name = (el.Current.Name ?? "").ToLowerInvariant();',
       '      var ak = (el.Current.AccessKey ?? "").ToLowerInvariant();',
+      '      if (ak.Contains("ctrl+l") || ak.Contains("alt+d")) return true;',
       '      if (aid.Contains("urlbar") || aid.Contains("address") || aid.Contains("omnibox")) return true;',
       '      if (ak.Contains("l") && (name.Contains("address") || name.Contains("url") || name.Contains("search") || name.Contains("địa chỉ") || name.Contains("tìm"))) return true;',
       '      if (name.Contains("address and search") || name.Contains("địa chỉ và tìm kiếm") || name.Contains("address bar") || name.Contains("thanh địa chỉ")) return true;',
       '    } catch {}',
-      '    if (val.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || val.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return true;',
+      '    if (val.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || val.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || val.StartsWith("localhost", StringComparison.OrdinalIgnoreCase)) return true;',
       '    return val.Length >= 4 && val.Length <= 512 && val.Contains(".") && !val.Contains(" ");',
+      '  }',
+      '  private static string ReadEditUrl(AutomationElement el) {',
+      '    if (el == null) return "";',
+      '    try {',
+      '      object patObj = null;',
+      '      if (el.TryGetCurrentPattern(ValuePattern.Pattern, out patObj)) {',
+      '        var vp = patObj as ValuePattern;',
+      '        if (vp != null) {',
+      '          var val = (vp.Current.Value ?? "").Trim();',
+      '          if (val.Length > 0 && LooksLikeAddressBar(el, val)) return val;',
+      '        }',
+      '      }',
+      '    } catch {}',
+      '    return "";',
       '  }',
       '  public static string GetBrowserUrl(IntPtr hwnd) {',
       '    try {',
       '      var root = AutomationElement.FromHandle(hwnd);',
       '      if (root == null) return "";',
+      '      try {',
+      '        var ctrlLCond = new AndCondition(',
+      '          new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),',
+      '          new PropertyCondition(AutomationElement.AccessKeyProperty, "Ctrl+L")',
+      '        );',
+      '        var omni = root.FindFirst(TreeScope.Descendants, ctrlLCond);',
+      '        if (omni != null) {',
+      '          var u = ReadEditUrl(omni);',
+      '          if (u.Length > 0) return u;',
+      '        }',
+      '      } catch {}',
+      '      try {',
+      '        var aidCond = new OrCondition(',
+      '          new PropertyCondition(AutomationElement.AutomationIdProperty, "addressEditBox"),',
+      '          new PropertyCondition(AutomationElement.AutomationIdProperty, "urlbar-input"),',
+      '          new PropertyCondition(AutomationElement.AutomationIdProperty, "OmniboxViewViews")',
+      '        );',
+      '        var addr = root.FindFirst(TreeScope.Descendants, aidCond);',
+      '        if (addr != null) {',
+      '          var u = ReadEditUrl(addr);',
+      '          if (u.Length > 0) return u;',
+      '        }',
+      '      } catch {}',
       '      var walker = TreeWalker.ControlViewWalker;',
       '      var q = new Queue<KeyValuePair<AutomationElement, int>>();',
       '      q.Enqueue(new KeyValuePair<AutomationElement, int>(root, 0));',
       '      int visited = 0;',
-      '      while (q.Count > 0 && visited < 180) {',
+      '      while (q.Count > 0 && visited < 600) {',
       '        var item = q.Dequeue();',
       '        var el = item.Key;',
       '        int depth = item.Value;',
       '        visited++;',
       '        ControlType ct = null;',
       '        try { ct = el.Current.ControlType; } catch { continue; }',
-      '        if (ct == ControlType.Document) continue;',
-      '        if (ct == ControlType.Edit) {',
-      '          object patObj = null;',
-      '          if (el.TryGetCurrentPattern(ValuePattern.Pattern, out patObj)) {',
-      '            var vp = patObj as ValuePattern;',
-      '            if (vp != null) {',
-      '              var val = (vp.Current.Value ?? "").Trim();',
-      '              if (val.Length > 0 && LooksLikeAddressBar(el, val)) return val;',
-      '            }',
-      '          }',
+      '        if (ct == ControlType.Document || ct == ControlType.Tab || ct == ControlType.TabItem || ct == ControlType.List || ct == ControlType.ListItem || ct == ControlType.DataGrid || ct == ControlType.Table || ct == ControlType.Tree || ct == ControlType.MenuBar || ct == ControlType.StatusBar || ct == ControlType.ScrollBar) continue;',
+      '        if (ct == ControlType.Edit || ct == ControlType.ComboBox) {',
+      '          var u = ReadEditUrl(el);',
+      '          if (u.Length > 0) return u;',
       '        }',
-      '        if (depth >= 8) continue;',
+      '        if (depth >= 18) continue;',
       '        AutomationElement child = null;',
       '        try { child = walker.GetFirstChild(el); } catch { child = null; }',
-      '        while (child != null && visited + q.Count < 220) {',
+      '        while (child != null && visited + q.Count < 800) {',
       '          q.Enqueue(new KeyValuePair<AutomationElement, int>(child, depth + 1));',
       '          try { child = walker.GetNextSibling(child); } catch { break; }',
       '        }',
@@ -2623,7 +2670,7 @@ app.whenReady().then(async () => {
       '}',
       "'@;",
       '$browsers = @("chrome","msedge","brave","firefox","opera","vivaldi","browser","coccoc","arc","waterfox","zen");',
-      '$lastHwnd = [IntPtr]::Zero; $lastTitle = ""; $lastUrl = "";',
+      '$lastHwnd = [IntPtr]::Zero; $lastTitle = ""; $lastUrl = ""; $urlTick = 0;',
       'while ($true) {',
       '  try {',
       '    $h = [Win32FG]::GetForegroundWindow();',
@@ -2638,11 +2685,14 @@ app.whenReady().then(async () => {
       '      $url = "";',
       '      $pl = if ($pname) { $pname.ToLowerInvariant() } else { "" };',
       '      if ($browsers -contains $pl) {',
-      '        if ($h -ne $lastHwnd -or $title -ne $lastTitle -or [string]::IsNullOrEmpty($lastUrl)) {',
+      '        $urlTick++;',
+      '        if ($h -ne $lastHwnd -or $title -ne $lastTitle -or [string]::IsNullOrEmpty($lastUrl) -or ($urlTick % 2 -eq 0)) {',
       '          $url = [Win32FG]::GetBrowserUrl($h);',
       '        } else {',
       '          $url = $lastUrl;',
       '        }',
+      '      } else {',
+      '        $urlTick = 0;',
       '      }',
       '      $lastHwnd = $h; $lastTitle = $title; $lastUrl = $url;',
       '      $cProc = ($pname -replace "[\\r\\n\\t]+", " ");',
@@ -2684,6 +2734,13 @@ app.whenReady().then(async () => {
       });
       windowGuardProc.on('exit', () => {
         windowGuardProc = null;
+        if (windowGuardWanted && windowGuardRestarts < 5) {
+          windowGuardRestarts += 1;
+          windowGuardRestartTimer = setTimeout(() => {
+            windowGuardRestartTimer = null;
+            if (windowGuardWanted) startWindowGuard();
+          }, 3000);
+        }
       });
     } catch {
       windowGuardProc = null;
