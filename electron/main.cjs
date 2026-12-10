@@ -773,13 +773,16 @@ function checkForegroundFullscreenWin32() {
   }
   fullscreenCheckBusy = true;
   const psCmd = [
-    'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public class Win32FS { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L,T,R,B; } [StructLayout(LayoutKind.Sequential)] public struct MON { public int cb; public RECT rcMon; public RECT rcWork; public uint fl; } [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint fl); [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MON i); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int m); }\';',
+    'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public class Win32FS { [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L,T,R,B; } [StructLayout(LayoutKind.Sequential)] public struct MON { public int cb; public RECT rcMon; public RECT rcWork; public uint fl; } [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r); [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint fl); [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, ref MON i); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int m); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int nIndex); [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int pquns); }\';',
+    '$uns = 0; if ([Win32FS]::SHQueryUserNotificationState([ref]$uns) -eq 0 -and ($uns -eq 3 -or $uns -eq 4)) { Write-Output "YES"; exit 0 }',
     '$h = [Win32FS]::GetForegroundWindow(); if ($h -eq [IntPtr]::Zero) { Write-Output "NO"; exit 0 }',
     '$cls = New-Object System.Text.StringBuilder 64; [void][Win32FS]::GetClassName($h, $cls, 64); $cn = $cls.ToString();',
     'if ($cn -eq "Progman" -or $cn -eq "WorkerW" -or $cn -eq "Shell_TrayWnd") { Write-Output "NO"; exit 0 }',
     '$pidOut = 0; [void][Win32FS]::GetWindowThreadProcessId($h, [ref]$pidOut);',
     '$pname = ""; if ($pidOut -gt 0) { $pname = (Get-Process -Id $pidOut -ErrorAction SilentlyContinue).ProcessName }',
     'if ($pname -and $pname.ToLowerInvariant() -eq "lockin") { Write-Output "NO"; exit 0 }',
+    '$style = [Win32FS]::GetWindowLong($h, -16);',
+    'if (($style -band 0x00C00000) -eq 0x00C00000) { Write-Output "NO"; exit 0 }',
     '$r = New-Object Win32FS+RECT; if (-not [Win32FS]::GetWindowRect($h, [ref]$r)) { Write-Output "NO"; exit 0 }',
     '$mon = [Win32FS]::MonitorFromWindow($h, 2); $mi = New-Object Win32FS+MON; $mi.cb = [System.Runtime.InteropServices.Marshal]::SizeOf([type][Win32FS+MON]);',
     'if (-not [Win32FS]::GetMonitorInfo($mon, [ref]$mi)) { Write-Output "NO"; exit 0 }',

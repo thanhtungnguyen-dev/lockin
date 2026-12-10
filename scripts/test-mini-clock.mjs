@@ -582,6 +582,8 @@ test('v1.2.26: zero-clutter visibilityMode (auto_slim/event_only), hideOnFullscr
 
   const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
   assert.ok(mainCjs.includes('syncFullscreenWatcher'), 'expected Win32 fullscreen auto-hide watcher');
+  assert.ok(mainCjs.includes('SHQueryUserNotificationState'), 'expected SHQueryUserNotificationState check');
+  assert.ok(mainCjs.includes('GetWindowLong') && mainCjs.includes('0x00C00000'), 'expected WS_CAPTION guard so maximized windows do not hide Dynamic Island');
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);
