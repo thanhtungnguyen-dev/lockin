@@ -1,7 +1,27 @@
-import { ArrowLeft, ArrowRight, Check, Layers, SlidersHorizontal, Sparkles } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Brain,
+  CalendarDays,
+  Check,
+  Database,
+  Keyboard,
+  Layers,
+  LayoutGrid,
+  Palette,
+  PictureInPicture2,
+  Route,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  Timer,
+  Trophy,
+  Volume2,
+  type LucideIcon,
+} from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { MOTION_EASE, MOTION_SPRING } from '../motion';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { MOTION_EASE } from '../motion';
 import '../styles/onboarding-tour.css';
 import type { AppLanguage, NavView, Settings, SettingsCategory, ThemeMode } from '../types';
 
@@ -29,6 +49,8 @@ interface TourStepSpec {
   id: string;
   chapter: TourChapter;
   view: NavView;
+  accent: string;
+  icon: LucideIcon;
   boardKind?: BoardKind;
   rankSection?: RankSection;
   settingsCategory?: SettingsCategory;
@@ -39,10 +61,19 @@ interface TourStepSpec {
   titleEn: string;
   descVi: string;
   descEn: string;
+  highlightsVi: readonly string[];
+  highlightsEn: readonly string[];
   tipsVi: readonly string[];
   tipsEn: readonly string[];
   subTabs?: readonly TourSubTabSpec[];
 }
+
+const TOUR_SPRING = {
+  type: 'spring' as const,
+  stiffness: 300,
+  damping: 32,
+  mass: 0.88,
+};
 
 const TOUR_STEPS: readonly TourStepSpec[] = [
   // Chapter 1 — Tính năng chính / Core Features (Steps 1–6)
@@ -50,6 +81,8 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     id: 'board-plan',
     chapter: 'core',
     view: 'board',
+    accent: '#6366f1',
+    icon: LayoutGrid,
     boardKind: 'plan',
     selectors: ['.board-switcher-bar', '[data-nav="board"]'],
     flowVi: '1. Kế hoạch',
@@ -57,16 +90,18 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     titleVi: 'Bảng Kế hoạch & Đếm ngược kỳ thi',
     titleEn: 'Plan Board & Exam Countdown',
     descVi:
-      'Quản lý công việc theo cột Kanban trực quan, kéo-thả trạng thái và theo dõi ngày thi quan trọng ngay trên bảng chính.',
+      'Tổ chức công việc theo cột Kanban trực quan, gắn mức ưu tiên, kéo-thả trạng thái và ghim ngày thi quan trọng ngay trên đầu bảng.',
     descEn:
-      'Organize tasks in Kanban columns, drag cards across stages, and keep upcoming exam dates in sight.',
+      'Organize tasks in visual Kanban columns, tag priorities, drag cards across stages, and pin upcoming exam dates at the top.',
+    highlightsVi: ['Kanban 3 cột', 'Đếm ngược kỳ thi', 'Ctrl+K tìm nhanh'],
+    highlightsEn: ['3-Column Kanban', 'Exam Countdown', 'Ctrl+K Palette'],
     tipsVi: [
-      'Kéo-thả thẻ giữa Chờ làm / Đang làm / Đã xong hoặc gắn mức ưu tiên.',
+      'Kéo-thả thẻ giữa Chờ làm / Đang làm / Đã xong hoặc gắn nhãn ưu tiên.',
       'Nhấn Ctrl+K để mở Command Palette tìm nhanh thẻ, việc và chuyển màn hình.',
       'Chọn nhanh Ngôn ngữ & Giao diện Sáng/Tối ngay bên dưới trước khi đi tiếp.',
     ],
     tipsEn: [
-      'Drag task cards across columns or tag top priorities at a glance.',
+      'Drag task cards across To Do / Doing / Done or tag top priorities.',
       'Press Ctrl+K to open the Command Palette for instant search and navigation.',
       'Pick your preferred Language & Light/Dark theme below before continuing.',
     ],
@@ -75,95 +110,117 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     id: 'board-memory',
     chapter: 'core',
     view: 'board',
+    accent: '#8b5cf6',
+    icon: Brain,
     boardKind: 'memory',
     selectors: ['[data-testid="board-tab-memory"]', '.board-switcher-bar', '[data-nav="board"]'],
     flowVi: '2. Ghi nhớ',
     flowEn: '2. Memory',
-    titleVi: 'Thẻ Ghi nhớ & Lặp lại ngắt quãng',
-    titleEn: 'Memory Cards & Spaced Repetition',
+    titleVi: 'Thẻ Ghi nhớ & Đường cong quên',
+    titleEn: 'Memory Cards & Forgetting Curve',
     descVi:
-      'Mỗi thẻ tự động lên lịch ôn sau 1 → 3 → 7 → 15 ngày để giữ kiến thức lâu dài mà không học dồn.',
+      'Mỗi thẻ tự động tính lịch ôn tối ưu sau 1 → 3 → 7 → 15 ngày kèm biểu đồ độ bền trí nhớ để học ít mà nhớ lâu.',
     descEn:
-      'Cards automatically schedule reviews at 1 → 3 → 7 → 15 day intervals so knowledge sticks without cramming.',
+      'Each flashcard schedules reviews at 1 → 3 → 7 → 15 days with a live Forgetting Curve retention meter so knowledge sticks.',
+    highlightsVi: ['Lịch 1-3-7-15 ngày', 'Nhập hàng loạt', 'Ôn tập nhanh'],
+    highlightsEn: ['1-3-7-15 Spaced', 'Bulk Import', 'Quick Review'],
     tipsVi: [
-      'Nhấn "Nhập hàng loạt" để dán danh sách hoặc nhập file nhiều thẻ cùng lúc.',
+      'Dùng "Nhập hàng loạt" để dán danh sách hoặc nạp nhiều thẻ cùng lúc từ file.',
       'Mở Ôn tập nhanh (Quick Review) để lật thẻ và chấm Nhớ / Dễ / Quên.',
+      'Theo dõi tỷ lệ ghi nhớ từng bộ thẻ để kịp ôn trước khi quên.',
     ],
     tipsEn: [
       'Use "Bulk import" to paste or load dozens of flashcards in one go.',
       'Launch Quick Review to flip due cards and grade Remember, Easy, or Forgot.',
+      'Watch each deck retention bar to catch fading topics before they drop.',
     ],
   },
   {
     id: 'learning',
     chapter: 'core',
     view: 'learning',
+    accent: '#0ea5e9',
+    icon: Route,
     selectors: ['.learning-hero', '.learning-shell', '[data-nav="learning"]'],
     flowVi: '3. Lộ trình',
     flowEn: '3. Learning',
     titleVi: 'Lộ trình học & Nhiệm vụ mỗi ngày',
     titleEn: 'Learning Path & Daily Missions',
     descVi:
-      'Đặt mục tiêu theo tuần hoặc kỳ thi — LockIn tự chia thành từng bước nhỏ mỗi ngày và đồng bộ thẳng sang Kế hoạch & Lịch.',
+      'Đặt mục tiêu theo tuần hoặc kỳ thi — LockIn tự chia thành từng chặng nhỏ mỗi ngày và đồng bộ thẳng sang Kế hoạch & Lịch.',
     descEn:
-      'Create weekly or exam goals and let LockIn split them into daily missions synced to your Plan & Calendar.',
+      'Create weekly or exam goals and let LockIn split them into daily missions synced directly to your Plan Board & Calendar.',
+    highlightsVi: ['Chia nhỏ mục tiêu', 'Tự chấm 4 mức', 'Tạo thẻ 1 chạm'],
+    highlightsEn: ['Goal Breakdown', '4-Level Rating', '1-Click Flashcard'],
     tipsVi: [
       'Tự đánh giá mức độ hiểu sau mỗi buổi (Yếu / Cần hỗ trợ / Tốt / Rất vững).',
-      'Tạo ngay Thẻ Ghi nhớ 1-3-7-15 ngày chỉ với 1 bấm từ chủ đề đang học.',
+      'Chuyển ngay chủ đề đang học thành Thẻ Ghi nhớ 1-3-7-15 ngày chỉ với 1 bấm.',
     ],
     tipsEn: [
       'Self-rate each topic outcome (Weak / Assisted / Solid / Mastery).',
-      'Convert any learning topic into a 1-3-7-15 day Memory Card with one click.',
+      'Convert any study topic into a 1-3-7-15 day Memory Card with one click.',
     ],
   },
   {
     id: 'calendar',
     chapter: 'core',
     view: 'calendar',
+    accent: '#10b981',
+    icon: CalendarDays,
     selectors: ['.calendar-header', '.calendar-main', '[data-nav="calendar"]'],
     flowVi: '4. Lịch ôn',
     flowEn: '4. Calendar',
     titleVi: 'Lịch ôn tập, Kỳ thi & Báo cáo tuần',
     titleEn: 'Review Calendar, Exams & Weekly Report',
     descVi:
-      'Xem mật độ thẻ đến hạn từng ngày trong tháng, dải đếm ngược kỳ thi và biểu đồ tổng kết hiệu suất học mỗi tuần.',
+      'Theo dõi mật độ thẻ đến hạn từng ngày trong tháng, dải đếm ngược kỳ thi, chuỗi Streak và biểu đồ giờ học vàng trong tuần.',
     descEn:
-      'Inspect daily due-review density, track Exam Countdowns, and review your Weekly Focus & Retention report.',
+      'Inspect daily due-review heatmaps, Exam Countdowns, active study Streaks, and your Golden Focus Hours report.',
+    highlightsVi: ['Heatmap 26 tuần', 'Chuỗi Streak', 'Báo cáo tuần'],
+    highlightsEn: ['26-Week Heatmap', 'Study Streak', 'Weekly Report'],
     tipsVi: [
-      'Bấm vào bất kỳ ngày nào để xem chi tiết thẻ ôn và nhiệm vụ lộ trình ngày đó.',
-      'Theo dõi chuỗi ngày học liên tiếp (Streak) và tổng giờ tập trung.',
+      'Bấm vào bất kỳ ngày nào trên lịch để xem chi tiết thẻ ôn và nhiệm vụ ngày đó.',
+      'Xem Báo cáo tuần để biết khung giờ bạn tập trung hiệu quả nhất.',
     ],
     tipsEn: [
-      'Click any date cell to inspect due flashcards and scheduled study steps.',
-      'Monitor your active study Streak and weekly focus time breakdown.',
+      'Click any date cell to inspect due flashcards and scheduled study tasks.',
+      'Open the Weekly Report to discover your highest-focus study hours.',
     ],
   },
   {
     id: 'focus',
     chapter: 'core',
     view: 'focus',
+    accent: '#f59e0b',
+    icon: Timer,
     selectors: ['.focus-ring-stage', '.focus-room-right', '[data-nav="focus"]'],
     flowVi: '5. Phòng Focus',
     flowEn: '5. Focus Room',
-    titleVi: 'Phòng Tập trung & Dynamic Island',
-    titleEn: 'Focus Room & Floating Dynamic Island',
+    titleVi: 'Phòng Tập trung, Nhạc & Dynamic Island',
+    titleEn: 'Focus Room, Music & Dynamic Island',
     descVi:
-      'Đồng hồ Pomodoro toàn màn hình kèm trình phát nhạc YouTube, lời bài hát khớp nhịp hiển thị trên đảo nổi và chế độ nghỉ giải lao.',
+      'Đồng hồ Pomodoro toàn màn hình kèm trình phát nhạc YouTube, lời bài hát khớp nhịp lên đảo nổi, ghi chú nhanh và Quỹ giờ nghỉ.',
     descEn:
-      'Distraction-free Pomodoro timer with YouTube music, live synced lyrics on the floating Dynamic Island, and timed breaks.',
+      'Distraction-free Pomodoro timer with YouTube music, live synced lyrics on the floating Dynamic Island, quick notes, and Leisure Bank.',
+    highlightsVi: ['Nhạc & Lời khớp nhịp', 'Ghi chú Focus', 'Chế độ thi & Nghỉ'],
+    highlightsEn: ['Synced Lyrics', 'Focus Note', 'Exam & Leisure'],
     tipsVi: [
       'Bật "Chế độ thi" (Exam Mode) khi cần tắt toàn bộ hiệu ứng động và chỉ giữ đồng hồ.',
-      'Hết giờ Focus có thể nghỉ có hẹn giờ (Leisure) hoặc ghi nhanh cảm nhận buổi học.',
+      'Ghi chú Focus luôn hiển thị trên Đảo nổi khi không bật nhạc.',
+      'Hoàn thành phiên Focus để tích phút vào Quỹ nghỉ (Leisure Bank) có hẹn giờ.',
     ],
     tipsEn: [
       'Toggle Exam Mode for a zero-distraction monochrome timer experience.',
-      'Take timed Leisure breaks or log a quick session reflection right after finishing.',
+      'Your Focus Note stays visible on the Dynamic Island whenever music is off.',
+      'Earn timed Leisure minutes on every completed Focus block.',
     ],
   },
   {
     id: 'rank',
     chapter: 'core',
     view: 'rank',
+    accent: '#ec4899',
+    icon: Trophy,
     rankSection: 'shop',
     selectors: ['.rank-section-switch', '.collection-scroll', '[data-nav="rank"]'],
     flowVi: '6. Hạng & 3D',
@@ -171,15 +228,17 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     titleVi: 'Hạng LockIn, Cửa hàng 3D & Đua Top',
     titleEn: 'Rank Progression, 3D Shop & Leaderboard',
     descVi:
-      'Tích XP từ mỗi phiên tập trung và thẻ ôn để thăng hạng, mở khóa thú cưng 3D, khung viền hồ sơ và đua Top mỗi ngày.',
+      'Tích XP từ mỗi phút tập trung và thẻ ôn để thăng hạng, mở khóa thú cưng 3D, khung viền hồ sơ và đua Top mỗi ngày.',
     descEn:
-      'Earn XP from focus minutes and reviews to climb ranks, unlock 3D pets & frames, and compete daily.',
+      'Earn XP from focus minutes and reviews to climb ranks, unlock 3D companions & frames, and race the Daily Leaderboard.',
+    highlightsVi: ['Thăng hạng XP', 'Thú cưng 3D', 'Đua Top mỗi ngày'],
+    highlightsEn: ['XP Ranks', '3D Pets & Frames', 'Daily Race'],
     tipsVi: [
-      'Thử bấm 3 mục xem trước bên dưới: Hồ sơ hạng / Cửa hàng 3D / Bảng xếp hạng ngày.',
-      'Đua cùng 10 bạn học ảo vui nhộn hoặc đua vượt kỷ lục 7 ngày của chính bạn.',
+      'Bấm 3 tab bên dưới để xem trực tiếp: Hồ sơ hạng / Cửa hàng 3D / Bảng xếp hạng.',
+      'Đua cùng 10 bạn học ảo hoặc tự vượt kỷ lục 7 ngày của chính bạn.',
     ],
     tipsEn: [
-      'Click the live tabs below to preview Rank Profile, 3D Shop, and Daily Leaderboard.',
+      'Use the tabs below to preview Rank Profile, 3D Shop, and Daily Leaderboard.',
       'Race 10 playful study bots or challenge your own 7-day personal best.',
     ],
     subTabs: [
@@ -189,45 +248,57 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     ],
   },
 
-  // Chapter 2 — Cài đặt chi tiết / Settings Deep-Dive (Steps 7–12, all 9 Settings tabs)
+  // Chapter 2 — Cài đặt chi tiết / Settings Deep-Dive (Steps 7–12, tinh gọn 5 nhóm Cài đặt)
   {
     id: 'settings-account-bg',
     chapter: 'settings',
     view: 'settings',
+    accent: '#a855f7',
+    icon: Palette,
     settingsCategory: 'background',
-    selectors: ['[data-testid="settings-appearance-card"]', '.settings-panel-stage .settings-card', '[data-testid="settings-tab-background"]'],
+    selectors: ['[data-testid="settings-appearance-card"]', '.settings-panel-stage .settings-card', '.settings-nav'],
     flowVi: '7. Hồ sơ & Nền',
-    flowEn: '7. Account & Theme',
-    titleVi: 'Cài đặt: Tài khoản, Nền & Study Scenes',
-    titleEn: 'Settings: Account, Background & Study Scenes',
+    flowEn: '7. Theme & VFX',
+    titleVi: 'Cài đặt: Tài khoản, Nền kính & Hiệu năng',
+    titleEn: 'Settings: Profile, Glass Theme & VFX',
     descVi:
-      'Tùy biến tên, ảnh đại diện ở mục Tài khoản; chỉnh Sáng/Tối, độ mờ kính (Glassmorphism), ảnh/video nền và bộ Study Scenes 1 chạm.',
+      'Đổi tên, ảnh đại diện; chọn Sáng/Tối, độ mờ kính (Glassmorphism), ảnh/video nền, Study Scenes 1 chạm và mức đồ họa GPU.',
     descEn:
-      'Customize your profile avatar & language in Account, then tune Light/Dark glass, custom wallpapers, and 1-click Study Scenes.',
+      'Customize your avatar & language, tune Light/Dark Glassmorphism, photo/video wallpapers, 1-click Study Scenes, and GPU tier.',
+    highlightsVi: ['Study Scenes 1 chạm', 'Độ mờ kính', '3 mức GPU'],
+    highlightsEn: ['1-Click Scenes', 'Glass Blur', '3 GPU Profiles'],
     tipsVi: [
-      'Bấm "Tài khoản" hoặc "Nền & Kính" bên dưới để xem ngay từng tab thực tế.',
       'Study Scenes lưu trọn bộ nền + ánh sáng + âm thanh môi trường để đổi khung cảnh tức thì.',
+      'Chọn "Tiết kiệm pin / Cân bằng / Tối đa" phù hợp cấu hình máy của bạn.',
     ],
     tipsEn: [
-      'Switch between "Account" and "Background" below to inspect both live tabs.',
-      'Study Scenes bundle theme, glass blur, wallpaper, and ambient audio into 1-click presets.',
+      'Study Scenes bundle wallpaper, glass tint, and ambient audio into 1-click presets.',
+      'Choose Battery Saver, Balanced, or Max VFX to match your hardware.',
     ],
     subTabs: [
       {
-        id: 'tab-account',
-        labelVi: 'Tab Tài khoản',
-        labelEn: 'Account tab',
-        kind: 'settings',
-        value: 'account',
-        selectors: ['.settings-panel-stage .settings-card', '[data-testid="settings-tab-account"]'],
-      },
-      {
         id: 'tab-background',
-        labelVi: 'Tab Nền & Kính',
-        labelEn: 'Background tab',
+        labelVi: 'Giao diện & Nền',
+        labelEn: 'Theme & BG',
         kind: 'settings',
         value: 'background',
-        selectors: ['[data-testid="settings-appearance-card"]', '[data-testid="settings-tab-background"]'],
+        selectors: ['[data-testid="settings-appearance-card"]', '.settings-panel-stage .settings-card'],
+      },
+      {
+        id: 'tab-account',
+        labelVi: 'Hồ sơ & Ngôn ngữ',
+        labelEn: 'Profile & Lang',
+        kind: 'settings',
+        value: 'account',
+        selectors: ['.settings-panel-stage .settings-card'],
+      },
+      {
+        id: 'tab-effects',
+        labelVi: 'Hiệu ứng GPU',
+        labelEn: 'GPU Effects',
+        kind: 'settings',
+        value: 'effects',
+        selectors: ['[data-testid="settings-performance-card"]', '.settings-panel-stage .settings-card'],
       },
     ],
   },
@@ -235,70 +306,64 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     id: 'settings-island-effects',
     chapter: 'settings',
     view: 'settings',
+    accent: '#38bdf8',
+    icon: PictureInPicture2,
     settingsCategory: 'island',
     selectors: ['.settings-panel-stage .settings-card', '[data-testid="settings-tab-island"]'],
-    flowVi: '8. Đảo & Hiệu ứng',
-    flowEn: '8. Island & VFX',
-    titleVi: 'Cài đặt: Dynamic Island & Hiệu ứng đồ họa',
-    titleEn: 'Settings: Dynamic Island & Visual Effects',
+    flowVi: '8. Dynamic Island',
+    flowEn: '8. Island',
+    titleVi: 'Cài đặt: Dynamic Island & Biểu cảm 3D',
+    titleEn: 'Settings: Dynamic Island & 3D Expressions',
     descVi:
-      'Chỉnh vị trí, kích thước, ẩn khi chụp màn hình, lời nhạc & ghi chú nhanh trên Đảo nổi; kiểm soát hiệu năng GPU & Thú cưng Focus.',
+      'Tùy chỉnh vị trí Đảo nổi, bật giữ phím Alt xuyên chuột để không vướng tab trình duyệt, và bật 6 biểu cảm Mochi Pixar-3D sinh động.',
     descEn:
-      'Configure Dynamic Island placement, lyrics, quick notes & screenshot privacy, plus GPU Performance Profiles & Focus Pet.',
+      'Configure Island anchor presets, Alt-key click-through so browser tabs stay clickable, and 6 animated Pixar-3D Mochi expressions.',
+    highlightsVi: ['6 biểu cảm Pixar-3D', 'Giữ Alt xuyên chuột', 'Xem trước trực tiếp'],
+    highlightsEn: ['6 Pixar-3D Moods', 'Alt Click-Through', 'Live Preview'],
     tipsVi: [
-      'Dynamic Island tự động theo dõi phiên Focus và thu gọn thông minh khi không phát nhạc.',
-      'Chọn "Tiết kiệm pin / Cân bằng / Tối đa" ở tab Hiệu ứng tùy cấu hình máy.',
+      'Khi mở nhiều tab trình duyệt, giữ phím Alt để bấm xuyên qua Đảo nổi hoặc đổi vị trí góc dưới.',
+      'Bấm các nút xem trước trong tab này để thử ngay 6 biểu cảm Mochi 3D (Like, Ống nhòm, Quẩy nhạc, STOP, Hỏi thăm, Trà sữa).',
     ],
     tipsEn: [
-      'Dynamic Island displays your active timer, live lyrics, and 1-click quick notes.',
-      'Pick Battery Saver, Balanced, or Max effects in the Effects tab to match your PC.',
-    ],
-    subTabs: [
-      {
-        id: 'tab-island',
-        labelVi: 'Dynamic Island',
-        labelEn: 'Dynamic Island',
-        kind: 'settings',
-        value: 'island',
-        selectors: ['.settings-panel-stage .settings-card', '[data-testid="settings-tab-island"]'],
-      },
-      {
-        id: 'tab-effects',
-        labelVi: 'Tab Hiệu ứng',
-        labelEn: 'Effects tab',
-        kind: 'settings',
-        value: 'effects',
-        selectors: ['[data-testid="settings-performance-card"]', '.settings-panel-stage .settings-card', '[data-testid="settings-tab-effects"]'],
-      },
+      'Hold Alt to click straight through the Island when switching browser tabs, or move its anchor.',
+      'Test any of the 6 Pixar-3D Mochi Showtime reactions directly with the preview chips.',
     ],
   },
   {
     id: 'settings-focus-ai',
     chapter: 'settings',
     view: 'settings',
+    accent: '#f43f5e',
+    icon: ShieldCheck,
     settingsCategory: 'focus',
     selectors: ['.settings-panel-stage .settings-card', '[data-testid="settings-tab-focus"]'],
-    flowVi: '9. Tập trung & AI',
-    flowEn: '9. Focus & AI',
-    titleVi: 'Cài đặt: Tập trung, Chặn xao nhãng & Camera AI',
-    titleEn: 'Settings: Focus Guard AI, Window Blocker & Gestures',
+    flowVi: '9. Chặn & AI',
+    flowEn: '9. Shield & AI',
+    titleVi: 'Cài đặt: Lá chắn sao nhãng & Camera AI',
+    titleEn: 'Settings: Distraction Shield & Camera AI',
     descVi:
-      'Đặt mục tiêu phút học/ngày, chặn cửa sổ gây xao nhãng, bật Camera AI nhắc cầm điện thoại / sai tư thế (chạy 100% cục bộ trên máy).',
+      'Khóa sao nhãng thông minh với 3 cấp độ (Nhắc nhở / Chặn web-app / Khóa cứng Allowlist), tự bắt YouTube Shorts · TikTok · Reels, kèm Camera AI cục bộ.',
     descEn:
-      'Set daily focus goals, block distracting windows, and enable on-device Camera Focus Guard AI (zero recording or network upload).',
+      'Smart Distraction Shield with 3 modes (Nudge / Blocklist / Strict Allowlist) catching YouTube Shorts, TikTok & Reels, plus local Camera AI.',
+    highlightsVi: ['Chặn Shorts & TikTok', 'Allowlist Web/App', 'Camera AI 100% offline'],
+    highlightsEn: ['Shorts & TikTok Catch', 'Web/App Allowlist', 'Offline Camera AI'],
     tipsVi: [
-      'Chọn hồ sơ học phù hợp: Học giấy (tắt báo cúi đầu), Màn hình, hoặc Kỷ luật cao.',
-      'Hỗ trợ điều khiển bằng cử chỉ tay (giơ tay tạm dừng / qua bài) khi đang bật camera.',
+      'Tùy chỉnh danh sách Website và Ứng dụng desktop được phép mở trong lúc Focus.',
+      'Ở chế độ Khóa cứng, cửa sổ sao nhãng tự thu nhỏ sau vài giây đếm ngược và bật cảnh báo trên Đảo nổi.',
+      'Camera AI nhắc cầm điện thoại / sai tư thế chạy 100% trên máy, không ghi hình.',
     ],
     tipsEn: [
-      'Pick a Study Profile: Paper Study (allows looking down), Screen, or Strict.',
-      'Optional Hand Gestures let you pause or control sessions touch-free.',
+      'Whitelist specific study websites and desktop apps allowed during active Focus.',
+      'Strict modes automatically minimize distracting windows after a brief countdown.',
+      'Camera AI for phone/posture runs 100% on-device with zero recording or upload.',
     ],
   },
   {
     id: 'settings-audio',
     chapter: 'settings',
     view: 'settings',
+    accent: '#14b8a6',
+    icon: Volume2,
     settingsCategory: 'audio',
     selectors: ['[data-testid="settings-ambient-card"]', '.settings-panel-stage .settings-card', '[data-testid="settings-tab-audio"]'],
     flowVi: '10. Âm thanh',
@@ -306,56 +371,62 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     titleVi: 'Cài đặt: Ambient Studio đa lớp & Giọng nhắc',
     titleEn: 'Settings: Multi-Layer Ambient Studio & Voice',
     descVi:
-      'Tự phối âm thanh mưa rơi, quán cà phê, lò sưởi, sóng biển hoàn toàn offline; bật chuông báo hoàn thành và giọng nói khích lệ.',
+      'Tự phối tiếng mưa, quán cà phê, lò sưởi, sóng biển, white/brown noise rõ nét hoàn toàn offline kèm hình ảnh sinh động và giọng nhắc.',
     descEn:
-      'Mix offline rain, cafe murmur, fireplace, waves, and brown noise; toggle completion chimes and session voice prompts.',
+      'Mix distinct offline rain, cafe murmur, fireplace, ocean waves, and brown noise with lively visuals, chimes, and voice prompts.',
+    highlightsVi: ['Phối âm đa lớp', '100% Offline', 'Chuông & Giọng nhắc'],
+    highlightsEn: ['Multi-Layer Mix', '100% Offline', 'Chimes & Voice'],
     tipsVi: [
-      'Âm thanh Ambient dùng Web Audio tổng hợp tại chỗ nên không tốn mạng hay quảng cáo.',
-      'Bạn có thể chỉnh riêng âm lượng tổng và thử trực tiếp ngay trong bảng Ambient Studio.',
+      'Kéo thanh âm lượng từng lớp để tạo không gian học riêng, không tốn mạng hay quảng cáo.',
+      'Chỉnh âm lượng tổng và thử trực tiếp ngay trong bảng Ambient Studio.',
     ],
     tipsEn: [
-      'Ambient soundscapes are synthesized 100% offline—no ads or buffering.',
-      'Dial in individual layer sliders and master volume right inside Ambient Studio.',
+      'Blend multiple ambient layers together with zero buffering or ads.',
+      'Adjust master volume and preview completion chimes right inside Ambient Studio.',
     ],
   },
   {
     id: 'settings-shortcuts-notify',
     chapter: 'settings',
     view: 'settings',
-    settingsCategory: 'shortcuts',
-    selectors: ['.settings-panel-stage .settings-card', '[data-testid="settings-tab-shortcuts"]'],
+    accent: '#6366f1',
+    icon: Keyboard,
+    settingsCategory: 'data',
+    selectors: ['.settings-panel-stage .settings-card', '.settings-nav'],
     flowVi: '11. Phím tắt & Giờ',
-    flowEn: '11. Shortcuts & Time',
+    flowEn: '11. Hotkeys & Time',
     titleVi: 'Cài đặt: Phím tắt toàn cục, Múi giờ & Nhắc học',
     titleEn: 'Settings: Global Hotkeys, Timezone & Reminders',
     descVi:
       'Gán phím tắt Windows hoạt động kể cả khi ẩn app (Ctrl+Alt+P/I/N); cấu hình múi giờ tự động, giờ nhắc sáng/tối và giới hạn thẻ ôn/ngày.',
     descEn:
-      'Customize system-wide Windows hotkeys (Ctrl+Alt+P/I/N), timezone, morning/evening reminders, and daily card review caps.',
+      'Customize system-wide Windows hotkeys (Ctrl+Alt+P/I/N), timezone, morning/evening reminders, and daily flashcard review caps.',
+    highlightsVi: ['Ctrl+Alt+P/I/N', 'Giới hạn thẻ/ngày', 'Nhắc sáng & tối'],
+    highlightsEn: ['Ctrl+Alt+P/I/N', 'Daily Review Cap', 'Daily Reminders'],
     tipsVi: [
-      'Bấm từng thẻ bên dưới để chuyển nhanh giữa Phím tắt và Thông báo & Giờ.',
-      'Đặt "Giới hạn thẻ ôn mỗi ngày" để tránh quá tải khi có quá nhiều thẻ đến hạn.',
+      'Dùng Ctrl+Alt+P để tạm dừng/tiếp tục Focus hoặc Ctrl+Alt+N để ghi chú nhanh mọi lúc.',
+      'Đặt "Giới hạn thẻ ôn mỗi ngày" để tránh quá tải khi có nhiều thẻ đến hạn.',
     ],
     tipsEn: [
-      'Switch below between live Shortcuts and Notifications & Timezone tabs.',
-      'Set a Daily Review Cap to keep daily flashcard queues manageable.',
+      'Use Ctrl+Alt+P to pause/resume Focus or Ctrl+Alt+N for instant quick notes anywhere.',
+      'Set a Daily Review Cap to keep daily flashcard queues comfortable.',
     ],
     subTabs: [
       {
         id: 'tab-shortcuts',
-        labelVi: 'Tab Phím tắt',
-        labelEn: 'Shortcuts tab',
+        labelVi: 'Phím tắt toàn cục',
+        labelEn: 'Global Hotkeys',
         kind: 'settings',
         value: 'shortcuts',
-        selectors: ['.settings-panel-stage .settings-card', '[data-testid="settings-tab-shortcuts"]'],
+        selectors: ['.settings-panel-stage .settings-card'],
       },
       {
         id: 'tab-notifications',
-        labelVi: 'Tab Thông báo & Giờ',
-        labelEn: 'Notifications tab',
+        labelVi: 'Thông báo & Múi giờ',
+        labelEn: 'Alerts & Timezone',
         kind: 'settings',
         value: 'notifications',
-        selectors: ['.settings-panel-stage .settings-card', '[data-testid="settings-tab-notifications"]'],
+        selectors: ['.settings-panel-stage .settings-card'],
       },
     ],
   },
@@ -363,23 +434,27 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     id: 'settings-data',
     chapter: 'settings',
     view: 'settings',
+    accent: '#22c55e',
+    icon: Database,
     settingsCategory: 'data',
-    selectors: ['.settings-panel-stage .settings-card', '[data-testid="settings-tab-data"]'],
-    flowVi: '12. Dữ liệu',
-    flowEn: '12. Data & Sync',
-    titleVi: 'Cài đặt: Sao lưu tự động, Đồng bộ thư mục & Khởi động',
-    titleEn: 'Settings: Auto-Backups, Folder Sync & Startup',
+    selectors: ['.settings-panel-stage .settings-card', '.settings-nav'],
+    flowVi: '12. Hệ thống',
+    flowEn: '12. System & Backup',
+    titleVi: 'Cài đặt: Sao lưu, Đồng bộ & Xem lại hướng dẫn',
+    titleEn: 'Settings: Auto-Backup, Folder Sync & Replay',
     descVi:
-      'Toàn bộ dữ liệu lưu offline 100% trên máy. Bật khởi động cùng Windows, thu nhỏ xuống khay, khôi phục Auto-Backup hoặc đồng bộ qua OneDrive/Google Drive.',
+      'Toàn bộ dữ liệu lưu offline 100% trên máy. Bật khởi động cùng Windows, thu nhỏ xuống khay, khôi phục Auto-Backup hoặc đồng bộ qua OneDrive/Drive.',
     descEn:
       'Your study data stays 100% offline. Configure Windows Startup, Close to Tray, Auto-Backups, and optional OneDrive/Drive folder sync.',
+    highlightsVi: ['Auto-Backup cục bộ', 'Đồng bộ OneDrive/Drive', 'Xem lại hướng dẫn'],
+    highlightsEn: ['Local Auto-Backup', 'OneDrive/Drive Sync', 'Replay Tour'],
     tipsVi: [
       'Xuất/Nhập file JSON bất cứ lúc nào hoặc khôi phục bản sao lưu tự động mới nhất.',
-      'Muốn xem lại hướng dẫn này bất kỳ lúc nào: vào Cài đặt → Dữ liệu → Xem lại hướng dẫn.',
+      'Muốn xem lại hướng dẫn này bất kỳ lúc nào: vào Cài đặt → Hệ thống → Xem lại hướng dẫn.',
     ],
     tipsEn: [
       'Export/Import JSON backups anytime or restore recent local Auto-Backups.',
-      'Need a refresher later? Open Settings → Data → Replay walkthrough anytime.',
+      'Need a refresher later? Open Settings → System → Replay walkthrough anytime.',
     ],
   },
 ];
@@ -396,21 +471,27 @@ export interface OnboardingTourProps {
   onComplete: () => void;
 }
 
-function resolveTargetRect(selectors: readonly string[], clampHeight: boolean): TourRect {
-  const maxH = clampHeight ? Math.min(360, Math.max(200, window.innerHeight - 180)) : window.innerHeight - 16;
+function findMatchingTarget(selectors: readonly string[]): HTMLElement | null {
   for (const sel of selectors) {
     const el = document.querySelector(sel) as HTMLElement | null;
     if (!el) continue;
     const r = el.getBoundingClientRect();
+    if (r.width > 12 && r.height > 12) return el;
+  }
+  return null;
+}
+
+function measureElementRect(el: HTMLElement | null, clampHeight: boolean): TourRect {
+  const maxH = clampHeight ? Math.min(360, Math.max(200, window.innerHeight - 180)) : window.innerHeight - 16;
+  if (el) {
+    const r = el.getBoundingClientRect();
     if (r.width > 12 && r.height > 12) {
       const pad = 8;
-      const rawW = Math.round(r.width + pad * 2);
-      const rawH = Math.round(r.height + pad * 2);
       return {
         left: Math.max(6, Math.round(r.left - pad)),
         top: Math.max(6, Math.round(r.top - pad)),
-        width: Math.min(window.innerWidth - 12, rawW),
-        height: Math.min(maxH, rawH),
+        width: Math.min(window.innerWidth - 12, Math.round(r.width + pad * 2)),
+        height: Math.min(maxH, Math.round(r.height + pad * 2)),
       };
     }
   }
@@ -422,15 +503,19 @@ function resolveTargetRect(selectors: readonly string[], clampHeight: boolean): 
   };
 }
 
+function rectsEqual(a: TourRect, b: TourRect): boolean {
+  return a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
+}
+
 function computeCardPosition(
   rect: TourRect,
   cardHeight: number,
   preferCorner: 'auto' | 'bottom-left'
 ): { left: number; top: number } {
-  const cardW = Math.min(436, window.innerWidth - 32);
-  const cardH = Math.max(240, Math.min(cardHeight, window.innerHeight - 96));
+  const cardW = Math.min(460, window.innerWidth - 32);
+  const cardH = Math.max(250, Math.min(cardHeight, window.innerHeight - 96));
   const gap = 16;
-  const bottomMargin = 68;
+  const bottomMargin = 70;
 
   if (preferCorner === 'bottom-left') {
     const belowTop = rect.top + rect.height + gap;
@@ -452,28 +537,24 @@ function computeCardPosition(
     };
   }
 
-  // Prefer right of target
   if (rect.left + rect.width + gap + cardW <= window.innerWidth - 16) {
     return {
       left: rect.left + rect.width + gap,
       top: Math.max(52, Math.min(window.innerHeight - cardH - bottomMargin, rect.top + 4)),
     };
   }
-  // Try left of target
   if (rect.left - gap - cardW >= 16) {
     return {
       left: rect.left - gap - cardW,
       top: Math.max(52, Math.min(window.innerHeight - cardH - bottomMargin, rect.top + 4)),
     };
   }
-  // Try below target
   if (rect.top + rect.height + gap + cardH <= window.innerHeight - bottomMargin) {
     return {
       left: Math.max(16, Math.min(window.innerWidth - cardW - 16, rect.left)),
       top: rect.top + rect.height + gap,
     };
   }
-  // Fallback anchored bottom-left so top/right stays visible
   return {
     left: Math.max(16, Math.round((window.innerWidth - cardW) / 2)),
     top: Math.max(54, window.innerHeight - cardH - bottomMargin),
@@ -497,13 +578,14 @@ export const OnboardingTour = memo(function OnboardingTour({
   const [stepIdx, setStepIdx] = useState(0);
   const [direction, setDirection] = useState(1);
   const [activeSubTabId, setActiveSubTabId] = useState<string | null>(null);
-  const [cardHeight, setCardHeight] = useState(340);
+  const [cardHeight, setCardHeight] = useState(360);
   const [rect, setRect] = useState<TourRect>(() =>
-    resolveTargetRect(TOUR_STEPS[0].selectors, false)
+    measureElementRect(findMatchingTarget(TOUR_STEPS[0].selectors), false)
   );
 
   const en = language === 'en';
   const step = TOUR_STEPS[stepIdx] ?? TOUR_STEPS[0];
+  const StepIcon = step.icon;
 
   const applyStepTarget = useCallback(
     (nextStep: TourStepSpec, subTab?: TourSubTabSpec) => {
@@ -555,7 +637,6 @@ export const OnboardingTour = memo(function OnboardingTour({
     else goToStep(stepIdx + 1);
   }, [stepIdx, goToStep, onComplete]);
 
-  // Sync view on open
   useEffect(() => {
     if (!open) return;
     const first = TOUR_STEPS[0];
@@ -570,25 +651,55 @@ export const OnboardingTour = memo(function OnboardingTour({
     return matched?.selectors ?? step.selectors;
   }, [step, activeSubTabId]);
 
-  // Measure spotlight target after lazy view/tab mount settles & on resize
+  // Unified rAF target-settle watcher + ResizeObserver (prevents multi-timeout spotlight double-jumping)
   useEffect(() => {
     if (!open) return;
     const clampHeight = step.chapter === 'settings';
-    const measure = () => setRect(resolveTargetRect(activeSelectors, clampHeight));
-    measure();
-    const t1 = window.setTimeout(measure, 90);
-    const t2 = window.setTimeout(measure, 240);
-    const t3 = window.setTimeout(measure, 450);
-    window.addEventListener('resize', measure);
+    let rafId = 0;
+    let frames = 0;
+    let ro: ResizeObserver | null = null;
+    let observedEl: HTMLElement | null = null;
+
+    const commitRect = (el: HTMLElement | null) => {
+      const next = measureElementRect(el, clampHeight);
+      setRect((prev) => (rectsEqual(prev, next) ? prev : next));
+    };
+
+    const attachObserver = (el: HTMLElement | null) => {
+      if (!el || el === observedEl || typeof ResizeObserver === 'undefined') return;
+      ro?.disconnect();
+      observedEl = el;
+      ro = new ResizeObserver(() => commitRect(observedEl));
+      ro.observe(el);
+    };
+
+    const pollTarget = () => {
+      const target = findMatchingTarget(activeSelectors);
+      if (target) {
+        commitRect(target);
+        attachObserver(target);
+        return;
+      }
+      frames += 1;
+      if (frames < 18) {
+        rafId = window.requestAnimationFrame(pollTarget);
+      } else {
+        commitRect(null);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(pollTarget);
+    const onResize = () => commitRect(findMatchingTarget(activeSelectors));
+    window.addEventListener('resize', onResize);
+
     return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-      window.removeEventListener('resize', measure);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', onResize);
     };
   }, [open, activeSelectors, step.chapter]);
 
-  // Measure actual card height so viewport clamping never clips buttons
+  // Measure actual card height so viewport clamping never clips action buttons
   useEffect(() => {
     if (!open || !cardRef.current) return;
     const el = cardRef.current;
@@ -632,19 +743,19 @@ export const OnboardingTour = memo(function OnboardingTour({
   if (!open) return null;
 
   const isLast = stepIdx === TOUR_STEPS.length - 1;
-  const spotTransition = prefersReduced
-    ? { duration: 0.01 }
-    : { type: 'spring' as const, stiffness: 260, damping: 30, mass: 0.9 };
+  const spotTransition = prefersReduced ? { duration: 0.01 } : TOUR_SPRING;
   const chapterSteps = TOUR_STEPS.map((st, idx) => ({ st, idx })).filter(
     ({ st }) => st.chapter === step.chapter
   );
   const firstSettingsIdx = TOUR_STEPS.findIndex((s) => s.chapter === 'settings');
   const backdropFill =
     theme === 'light' ? 'rgba(15, 23, 42, 0.44)' : 'rgba(8, 10, 18, 0.58)';
+  const rootStyle = { '--tour-accent': step.accent } as CSSProperties;
 
   return (
     <motion.div
       className="tour-root"
+      style={rootStyle}
       role="dialog"
       aria-modal="true"
       aria-labelledby="tour-step-title"
@@ -719,7 +830,7 @@ export const OnboardingTour = memo(function OnboardingTour({
             className="tour-progress-fill"
             initial={false}
             animate={{ scaleX: (stepIdx + 1) / TOUR_STEPS.length }}
-            transition={prefersReduced ? { duration: 0.01 } : MOTION_SPRING}
+            transition={spotTransition}
           />
         </div>
 
@@ -764,15 +875,27 @@ export const OnboardingTour = memo(function OnboardingTour({
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`${step.id}-${language}`}
-              initial={prefersReduced ? false : { opacity: 0, x: direction * 20 }}
+              initial={prefersReduced ? false : { opacity: 0, x: direction * 18 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: direction * -20 }}
+              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: direction * -18 }}
               transition={{ duration: prefersReduced ? 0.01 : 0.2, ease: MOTION_EASE }}
             >
-              <h2 id="tour-step-title" className="tour-title">
-                {en ? step.titleEn : step.titleVi}
-              </h2>
+              <div className="tour-header-row">
+                <span className="tour-icon-badge" aria-hidden="true">
+                  <StepIcon size={18} strokeWidth={2.1} />
+                </span>
+                <h2 id="tour-step-title" className="tour-title">
+                  {en ? step.titleEn : step.titleVi}
+                </h2>
+              </div>
               <p className="tour-desc">{en ? step.descEn : step.descVi}</p>
+              <div className="tour-highlights-row">
+                {(en ? step.highlightsEn : step.highlightsVi).map((chip) => (
+                  <span key={chip} className="tour-highlight-chip">
+                    {chip}
+                  </span>
+                ))}
+              </div>
               <ul className="tour-tips-list">
                 {(en ? step.tipsEn : step.tipsVi).map((tip, i) => (
                   <motion.li
@@ -782,7 +905,7 @@ export const OnboardingTour = memo(function OnboardingTour({
                     animate={{ opacity: 1, y: 0 }}
                     transition={{
                       duration: prefersReduced ? 0.01 : 0.18,
-                      delay: prefersReduced ? 0 : 0.04 + i * 0.04,
+                      delay: prefersReduced ? 0 : 0.04 + i * 0.035,
                       ease: MOTION_EASE,
                     }}
                   >
@@ -880,7 +1003,7 @@ export const OnboardingTour = memo(function OnboardingTour({
                     <motion.span
                       layoutId="tour-active-dot"
                       className="tour-dot-pill"
-                      transition={prefersReduced ? { duration: 0.01 } : MOTION_SPRING}
+                      transition={spotTransition}
                     />
                   )}
                 </button>
@@ -950,7 +1073,7 @@ export const OnboardingTour = memo(function OnboardingTour({
                 <motion.span
                   layoutId="tour-flow-pill"
                   className="tour-flow-pill"
-                  transition={prefersReduced ? { duration: 0.01 } : MOTION_SPRING}
+                  transition={spotTransition}
                 />
               )}
               {en ? st.flowEn : st.flowVi}

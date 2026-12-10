@@ -1,6 +1,7 @@
-/* Motion Spotlight Onboarding Tour (12-step 2-chapter interactive walkthrough + Settings deep-dive) */
+/* Motion Spotlight Onboarding Tour (12-step 2-chapter interactive walkthrough + unified spring motion) */
 
 .tour-root {
+  --tour-accent: #6366f1;
   position: fixed;
   inset: 0;
   z-index: 1200;
@@ -23,31 +24,56 @@
   left: 0;
   border-radius: 16px;
   pointer-events: none;
-  border: 1.5px solid rgba(129, 140, 248, 0.88);
+  border: 1.5px solid color-mix(in srgb, var(--tour-accent) 88%, #ffffff 12%);
   box-shadow:
-    0 0 0 4px rgba(99, 102, 241, 0.24),
-    0 12px 34px -8px rgba(79, 70, 229, 0.48);
+    0 0 0 4px color-mix(in srgb, var(--tour-accent) 24%, transparent),
+    0 14px 36px -8px color-mix(in srgb, var(--tour-accent) 46%, transparent);
   will-change: transform, width, height;
+  transition: border-color 260ms ease, box-shadow 260ms ease;
+}
+
+.tour-spotlight-ring::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 19px;
+  border: 1.5px solid color-mix(in srgb, var(--tour-accent) 55%, transparent);
+  pointer-events: none;
+  animation: tourRingPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes tourRingPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.012);
+  }
 }
 
 .tour-card {
   position: fixed;
   top: 0;
   left: 0;
-  width: min(436px, calc(100vw - 32px));
+  width: min(460px, calc(100vw - 32px));
   padding: 18px 20px 15px;
   border-radius: 20px;
   overflow: hidden;
-  background: rgba(20, 22, 34, 0.94);
+  background: rgba(18, 20, 32, 0.95);
   color: #f4f6fb;
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow:
     0 24px 60px -16px rgba(4, 6, 16, 0.74),
+    0 0 0 1px color-mix(in srgb, var(--tour-accent) 16%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(22px) saturate(160%);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
   pointer-events: auto;
   will-change: transform, opacity;
+  transition: box-shadow 260ms ease;
 }
 
 [data-theme='light'] .tour-card {
@@ -56,6 +82,7 @@
   border-color: rgba(28, 25, 23, 0.12);
   box-shadow:
     0 24px 60px -16px rgba(28, 25, 23, 0.24),
+    0 0 0 1px color-mix(in srgb, var(--tour-accent) 16%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
@@ -72,7 +99,8 @@
   width: 100%;
   height: 100%;
   transform-origin: left center;
-  background: linear-gradient(90deg, #6366f1 0%, #38bdf8 100%);
+  background: linear-gradient(90deg, var(--tour-accent) 0%, color-mix(in srgb, var(--tour-accent) 55%, #ffffff 45%) 100%);
+  transition: background 260ms ease;
 }
 
 .tour-card-top {
@@ -99,15 +127,16 @@
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: #c7d2fe;
-  background: rgba(99, 102, 241, 0.22);
-  border: 1px solid rgba(129, 140, 248, 0.34);
+  color: color-mix(in srgb, var(--tour-accent) 32%, #ffffff 68%);
+  background: color-mix(in srgb, var(--tour-accent) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tour-accent) 42%, transparent);
+  transition: color 260ms ease, background-color 260ms ease, border-color 260ms ease;
 }
 
 [data-theme='light'] .tour-step-pill {
-  color: #4338ca;
-  background: rgba(99, 102, 241, 0.12);
-  border-color: rgba(99, 102, 241, 0.24);
+  color: color-mix(in srgb, var(--tour-accent) 82%, #0f172a 18%);
+  background: color-mix(in srgb, var(--tour-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--tour-accent) 28%, transparent);
 }
 
 .tour-chapter-pill {
@@ -171,12 +200,39 @@
 
 .tour-body-wrap {
   overflow: hidden;
-  min-height: 112px;
+  min-height: 132px;
+}
+
+.tour-header-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.tour-icon-badge {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, var(--tour-accent) 28%, #ffffff 72%);
+  background: color-mix(in srgb, var(--tour-accent) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tour-accent) 44%, transparent);
+  transition: color 260ms ease, background-color 260ms ease, border-color 260ms ease;
+}
+
+[data-theme='light'] .tour-icon-badge {
+  color: color-mix(in srgb, var(--tour-accent) 85%, #0f172a 15%);
+  background: color-mix(in srgb, var(--tour-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--tour-accent) 30%, transparent);
 }
 
 .tour-title {
-  margin: 0 0 6px;
-  font-size: 16.5px;
+  margin: 0;
+  font-size: 16px;
   font-weight: 750;
   letter-spacing: -0.02em;
   line-height: 1.28;
@@ -191,6 +247,32 @@
 
 [data-theme='light'] .tour-desc {
   color: #57534e;
+}
+
+.tour-highlights-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.tour-highlight-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  color: color-mix(in srgb, var(--tour-accent) 25%, #ffffff 75%);
+  background: color-mix(in srgb, var(--tour-accent) 16%, rgba(255, 255, 255, 0.04));
+  border: 1px solid color-mix(in srgb, var(--tour-accent) 32%, transparent);
+  transition: color 260ms ease, background-color 260ms ease, border-color 260ms ease;
+}
+
+[data-theme='light'] .tour-highlight-chip {
+  color: color-mix(in srgb, var(--tour-accent) 84%, #0f172a 16%);
+  background: color-mix(in srgb, var(--tour-accent) 10%, rgba(28, 25, 23, 0.02));
+  border-color: color-mix(in srgb, var(--tour-accent) 26%, transparent);
 }
 
 .tour-tips-list {
@@ -229,13 +311,9 @@
   height: 6px;
   margin-top: 6px;
   border-radius: 999px;
-  background: #818cf8;
-  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.2);
-}
-
-[data-theme='light'] .tour-tip-bullet {
-  background: #4f46e5;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+  background: var(--tour-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tour-accent) 22%, transparent);
+  transition: background-color 260ms ease, box-shadow 260ms ease;
 }
 
 .tour-prefs-row {
@@ -279,7 +357,7 @@
 }
 
 .tour-chip.is-active {
-  background: rgba(99, 102, 241, 0.9);
+  background: var(--tour-accent);
   color: #fff;
 }
 
@@ -316,9 +394,9 @@
 
 .tour-subtab-btn {
   appearance: none;
-  border: 1px solid rgba(129, 140, 248, 0.28);
-  background: rgba(99, 102, 241, 0.12);
-  color: #c7d2fe;
+  border: 1px solid color-mix(in srgb, var(--tour-accent) 34%, transparent);
+  background: color-mix(in srgb, var(--tour-accent) 14%, transparent);
+  color: color-mix(in srgb, var(--tour-accent) 28%, #ffffff 72%);
   border-radius: 999px;
   padding: 4px 10px;
   font: inherit;
@@ -329,29 +407,29 @@
 }
 
 .tour-subtab-btn:hover {
-  background: rgba(99, 102, 241, 0.24);
+  background: color-mix(in srgb, var(--tour-accent) 26%, transparent);
   color: #fff;
 }
 
 .tour-subtab-btn.is-active {
-  background: #6366f1;
-  border-color: #818cf8;
+  background: var(--tour-accent);
+  border-color: color-mix(in srgb, var(--tour-accent) 80%, #ffffff 20%);
   color: #fff;
 }
 
 [data-theme='light'] .tour-subtab-btn {
-  color: #4338ca;
-  background: rgba(99, 102, 241, 0.08);
-  border-color: rgba(99, 102, 241, 0.24);
+  color: color-mix(in srgb, var(--tour-accent) 84%, #0f172a 16%);
+  background: color-mix(in srgb, var(--tour-accent) 10%, transparent);
+  border-color: color-mix(in srgb, var(--tour-accent) 26%, transparent);
 }
 
 [data-theme='light'] .tour-subtab-btn:hover {
-  background: rgba(99, 102, 241, 0.16);
+  background: color-mix(in srgb, var(--tour-accent) 18%, transparent);
 }
 
 [data-theme='light'] .tour-subtab-btn.is-active {
-  background: #4f46e5;
-  border-color: #4f46e5;
+  background: var(--tour-accent);
+  border-color: var(--tour-accent);
   color: #fff;
 }
 
@@ -397,7 +475,8 @@
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: #818cf8;
+  background: var(--tour-accent);
+  transition: background-color 260ms ease;
 }
 
 .tour-kbd-hint {
@@ -465,8 +544,8 @@
 }
 
 .tour-flow-chapter-btn.is-active {
-  background: rgba(56, 189, 248, 0.22);
-  color: #e0f2fe;
+  background: color-mix(in srgb, var(--tour-accent) 26%, transparent);
+  color: #f8fafc;
 }
 
 [data-theme='light'] .tour-flow-chapter-btn {
@@ -475,8 +554,8 @@
 }
 
 [data-theme='light'] .tour-flow-chapter-btn.is-active {
-  background: rgba(14, 165, 233, 0.16);
-  color: #0369a1;
+  background: color-mix(in srgb, var(--tour-accent) 16%, transparent);
+  color: color-mix(in srgb, var(--tour-accent) 84%, #0f172a 16%);
 }
 
 .tour-flow-divider {
@@ -517,7 +596,7 @@
 }
 
 [data-theme='light'] .tour-flow-item.is-active {
-  color: #3730a3;
+  color: color-mix(in srgb, var(--tour-accent) 84%, #0f172a 16%);
 }
 
 .tour-flow-pill {
@@ -525,13 +604,14 @@
   inset: 0;
   z-index: -1;
   border-radius: 999px;
-  background: rgba(99, 102, 241, 0.34);
-  border: 1px solid rgba(129, 140, 248, 0.42);
+  background: color-mix(in srgb, var(--tour-accent) 34%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tour-accent) 50%, transparent);
+  transition: background-color 260ms ease, border-color 260ms ease;
 }
 
 [data-theme='light'] .tour-flow-pill {
-  background: rgba(99, 102, 241, 0.14);
-  border-color: rgba(99, 102, 241, 0.3);
+  background: color-mix(in srgb, var(--tour-accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--tour-accent) 32%, transparent);
 }
 
 .tour-skip-btn:focus-visible,
@@ -540,7 +620,7 @@
 .tour-dot-btn:focus-visible,
 .tour-flow-chapter-btn:focus-visible,
 .tour-flow-item:focus-visible {
-  outline: 2px solid #818cf8;
+  outline: 2px solid var(--tour-accent);
   outline-offset: 2px;
 }
 
@@ -551,11 +631,22 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tour-spotlight-ring,
+  .tour-spotlight-ring::after,
+  .tour-card,
+  .tour-progress-fill,
+  .tour-icon-badge,
+  .tour-step-pill,
+  .tour-highlight-chip,
+  .tour-tip-bullet,
   .tour-skip-btn,
   .tour-chip,
   .tour-subtab-btn,
   .tour-dot-btn,
-  .tour-flow-chapter-btn {
+  .tour-dot-pill,
+  .tour-flow-chapter-btn,
+  .tour-flow-pill {
     transition: none;
+    animation: none;
   }
 }
