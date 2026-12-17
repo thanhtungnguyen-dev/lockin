@@ -2,8 +2,8 @@
  * Settings -> Focus & Audio -> "Dynamic Island Studio":
  * Live interactive preview + full customization (style, size, accent, custom wallpaper, transparency, verse, waveform, status line).
  */
-import { ImagePlus, Music, Pause, PictureInPicture2, Play, SkipBack, SkipForward, Sparkles, Trash2 } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
+import { ChevronDown, ImagePlus, Music, Pause, PictureInPicture2, Play, SkipBack, SkipForward, Sparkles, Trash2 } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   useEffect,
   useLayoutEffect,
@@ -361,6 +361,98 @@ async function compressIslandWallpaper(file: File): Promise<string | null> {
   });
 }
 
+interface IslandInstantPreset {
+  id: 'minimal' | 'standard' | 'music_chill' | 'ultra_quiet';
+  viLabel: string;
+  enLabel: string;
+  viDesc: string;
+  enDesc: string;
+  patch: Partial<MiniClockPrefs>;
+}
+
+const ISLAND_INSTANT_PRESETS: IslandInstantPreset[] = [
+  {
+    id: 'minimal',
+    viLabel: 'Tối giản',
+    enLabel: 'Minimal',
+    viDesc: 'Gọn nhẹ, tự thu mảnh, ít xao nhãng',
+    enDesc: 'Compact, auto-slim, zero clutter',
+    patch: {
+      style: 'obsidian',
+      layout: 'alcove_split',
+      size: 'compact',
+      visibilityMode: 'auto_slim',
+      ledMode: 'off',
+      reactionsEnabled: true,
+      reactionStyle: 'minimal',
+      calmMode: true,
+      showCompactLyrics: false,
+      showWaveform: false,
+    },
+  },
+  {
+    id: 'standard',
+    viLabel: 'Tiêu chuẩn',
+    enLabel: 'Standard',
+    viDesc: 'Cân bằng, hiển thị đủ đồng hồ & phản hồi',
+    enDesc: 'Balanced timer, lyrics & lively reactions',
+    patch: {
+      style: 'dark_glass',
+      layout: 'alcove_split',
+      size: 'standard',
+      visibilityMode: 'always',
+      ledMode: 'off',
+      reactionsEnabled: true,
+      reactionStyle: 'lively',
+      calmMode: false,
+      showCompactLyrics: true,
+      showWaveform: true,
+    },
+  },
+  {
+    id: 'music_chill',
+    viLabel: 'Chill Nhạc',
+    enLabel: 'Chill Music',
+    viDesc: 'Sân khấu nhạc rộng, viền Aurora & lời bài hát',
+    enDesc: 'Wide music stage, aurora edge & live lyrics',
+    patch: {
+      style: 'aurora_edge',
+      layout: 'music_stage',
+      size: 'wide',
+      visibilityMode: 'always',
+      ledMode: 'aurora',
+      ledSpeed: 'slow',
+      ledGlow: 'normal',
+      reactionsEnabled: true,
+      reactionStyle: 'lively',
+      calmMode: false,
+      showCompactLyrics: true,
+      showWaveform: true,
+    },
+  },
+  {
+    id: 'ultra_quiet',
+    viLabel: 'Siêu Yên Tĩnh',
+    enLabel: 'Ultra Quiet',
+    viDesc: 'Chỉ hiện khi có sự kiện, ẩn khi toàn màn hình',
+    enDesc: 'Event-only, milestones & smart ghost',
+    patch: {
+      style: 'dark_glass',
+      layout: 'alcove_split',
+      size: 'compact',
+      visibilityMode: 'event_only',
+      ledMode: 'off',
+      reactionsEnabled: true,
+      reactionStyle: 'milestones',
+      calmMode: true,
+      smartGhost: true,
+      hideOnFullscreen: true,
+      showCompactLyrics: false,
+      showWaveform: false,
+    },
+  },
+];
+
 export function MiniClockSettings({
   settings,
   lang,
@@ -380,6 +472,7 @@ export function MiniClockSettings({
   const [draft, setDraft] = useState(prefs.customStatus);
   const [seed, setSeed] = useState(0);
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [previewReaction, setPreviewReaction] = useState<IslandReactionKind | null>(null);
   const previewReactionTimerRef = useRef<number | null>(null);
   const [stageWidth, setStageWidth] = useState(520);
@@ -600,6 +693,30 @@ export function MiniClockSettings({
       <div className="settings-card-head">
         <PictureInPicture2 size={17} strokeWidth={2} aria-hidden="true" />
         <h3 id="sec-mini-clock">Dynamic Island Studio</h3>
+      </div>
+
+      <div className="mcp-presets-strip" data-testid="island-instant-presets" role="group" aria-label={en ? '1-click presets' : 'Mẫu cài nhanh 1 chạm'}>
+        {ISLAND_INSTANT_PRESETS.map((preset) => {
+          const isActive =
+            prefs.style === preset.patch.style &&
+            prefs.layout === preset.patch.layout &&
+            prefs.visibilityMode === preset.patch.visibilityMode &&
+            prefs.calmMode === preset.patch.calmMode;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              className={`mcp-preset-pill${isActive ? ' is-active' : ''}`}
+              aria-pressed={isActive}
+              data-testid={`island-preset-${preset.id}`}
+              title={en ? preset.enDesc : preset.viDesc}
+              onClick={() => save(preset.patch)}
+            >
+              <span className="mcp-preset-title">{en ? preset.enLabel : preset.viLabel}</span>
+              <span className="mcp-preset-desc">{en ? preset.enDesc : preset.viDesc}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div
@@ -1310,10 +1427,35 @@ export function MiniClockSettings({
         </div>
       </div>
 
-      <details className="settings-subpanel">
-        <summary className="settings-label" style={{ cursor: 'pointer', listStyle: 'none', padding: '4px 0' }}>
-          {en ? '▸ Advanced & Behavior Options' : '▸ Tùy chỉnh nâng cao & Hành vi'}
-        </summary>
+      <div className="mc-advanced-collapsible">
+        <button
+          type="button"
+          className="mc-advanced-trigger"
+          aria-expanded={advancedOpen}
+          data-testid="mc-advanced-trigger"
+          onClick={() => setAdvancedOpen((v) => !v)}
+        >
+          <span className="settings-label">
+            {en ? 'Advanced & Behavior Options' : 'Tùy chỉnh nâng cao & Hành vi'}
+          </span>
+          <ChevronDown
+            size={16}
+            strokeWidth={2}
+            className={`mc-advanced-chevron${advancedOpen ? ' is-open' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+
+        <AnimatePresence initial={false}>
+          {advancedOpen && (
+            <motion.div
+              key="mc-advanced-body"
+              className="mc-advanced-body"
+              initial={reduced ? false : { opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+              transition={reduced ? { duration: 0.05 } : { duration: 0.2, ease: MOTION_EASE }}
+            >
 
       <div className="settings-row">
         <div className="settings-row-info">
@@ -1680,7 +1822,10 @@ export function MiniClockSettings({
           />
         </div>
       )}
-      </details>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </section>
   );
 }

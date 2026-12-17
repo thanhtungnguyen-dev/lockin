@@ -149,15 +149,22 @@ export function CollectionStudio({
   const passport = useRef<SVGSVGElement>(null);
   const holoStage = useRef<HTMLDivElement>(null);
   const holoRaf = useRef(0);
+  const cardRaf = useRef(0);
   const receipt = findItem(r.lastDrop);
   const quiet = still || r.exam;
 
   useEffect(() => {
-    if (phase !== "shaking" && phase !== "burst") return;
-    const id = setTimeout(
-      () => setPhase(phase === "shaking" ? "burst" : "reveal"),
-      quiet ? 0 : phase === "shaking" ? 1500 : 380,
-    );
+    if (phase !== "shaking" && phase !== "burst" && phase !== "levitate") return;
+    const next =
+      phase === "shaking" ? "burst" : phase === "burst" ? "levitate" : "reveal";
+    const delay = quiet
+      ? 0
+      : phase === "shaking"
+        ? 1100
+        : phase === "burst"
+          ? 480
+          : 850;
+    const id = setTimeout(() => setPhase(next), delay);
     return () => clearTimeout(id);
   }, [phase, quiet]);
 
@@ -205,10 +212,13 @@ export function CollectionStudio({
     speak("chest_reward");
   }, [phase, receipt, quiet]);
 
-  useEffect(() => () => cancelAnimationFrame(holoRaf.current), []);
+  useEffect(() => () => {
+    cancelAnimationFrame(holoRaf.current);
+    cancelAnimationFrame(cardRaf.current);
+  }, []);
 
   function open() {
-    if (!r.chests || phase === "shaking" || phase === "burst") return;
+    if (!r.chests || phase === "shaking" || phase === "burst" || phase === "levitate") return;
     dispatch({
       type: "COLLECTION_OPEN",
       roll: Math.random(),
@@ -217,6 +227,32 @@ export function CollectionStudio({
     });
     setPhase("shaking");
     if (!quiet) playCollectSound("shake");
+  }
+
+  function handleCardTilt(e: PointerEvent<HTMLElement>) {
+    if (quiet) return;
+    const el = e.currentTarget;
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    cancelAnimationFrame(cardRaf.current);
+    cardRaf.current = requestAnimationFrame(() => {
+      const box = el.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      const px = Math.max(0, Math.min(1, (clientX - box.left) / box.width));
+      const py = Math.max(0, Math.min(1, (clientY - box.top) / box.height));
+      el.style.setProperty("--card-mx", `${(px * 100).toFixed(1)}%`);
+      el.style.setProperty("--card-my", `${(py * 100).toFixed(1)}%`);
+      el.style.setProperty("--card-rx", `${((0.5 - py) * 10).toFixed(2)}deg`);
+      el.style.setProperty("--card-ry", `${((px - 0.5) * 12).toFixed(2)}deg`);
+    });
+  }
+
+  function resetCardTilt(e: PointerEvent<HTMLElement>) {
+    const el = e.currentTarget;
+    el.style.removeProperty("--card-mx");
+    el.style.removeProperty("--card-my");
+    el.style.removeProperty("--card-rx");
+    el.style.removeProperty("--card-ry");
   }
 
   function handleHoloMove(e: PointerEvent<HTMLDivElement>) {
@@ -265,6 +301,7 @@ export function CollectionStudio({
 
   const renderArtwork = (i: Item) => {
     if (i.group === "frame") {
+      const frame3dUrl = getShop3dAssetUrl("frame", i.id);
       return (
         <span className="collect-discord-frame-stage" aria-hidden="true">
           <span className="collect-discord-avatar-disc">
@@ -273,6 +310,17 @@ export function CollectionStudio({
             </svg>
           </span>
           <AvatarFrameOverlay frame={i.id} />
+          {frame3dUrl && (
+            <img
+              src={frame3dUrl}
+              alt=""
+              aria-hidden="true"
+              width={44}
+              height={44}
+              decoding="async"
+              className="collect-3d-prop collect-3d-prop--layer"
+            />
+          )}
         </span>
       );
     }
@@ -313,12 +361,32 @@ export function CollectionStudio({
         </svg>
       );
     }
+    const supply3dUrl = getShop3dAssetUrl("supply", i.id);
+    if (supply3dUrl) {
+      return (
+        <img
+          src={supply3dUrl}
+          alt=""
+          aria-hidden="true"
+          width={72}
+          height={72}
+          decoding="async"
+          className="collect-3d-prop"
+        />
+      );
+    }
     return <SupplyIcon id={i.id} />;
   };
 
   const frame = equipped.frame;
   const effect = equipped.effect;
   const pet = findItem(equipped.pet);
+  const passportPropUrl =
+    (previewItem && previewItem.group !== "effect"
+      ? getShop3dAssetUrl(previewItem.group, previewItem.id)
+      : null) ??
+    (pet ? getShop3dAssetUrl("pet", pet.id) : null) ??
+    (frame ? getShop3dAssetUrl("frame", frame) : null);
 
   const renderItem = (i: Item) => {
     const owned = r.owned.includes(i.id);
@@ -332,7 +400,10 @@ export function CollectionStudio({
         data-rarity={i.rarity}
         data-wearing={wearing}
         style={{ "--rarity-color": colors[i.rarity] } as Record<string, string>}
+        onPointerMove={handleCardTilt}
+        onPointerLeave={resetCardTilt}
       >
+        <span className="collect-card-sheen" aria-hidden="true" />
         {i.rarity === "Legendary" && (
           <span className="collect-rim" aria-hidden="true">
             <span />
@@ -396,7 +467,10 @@ export function CollectionStudio({
         className="collect-featured-card"
         data-rarity={i.rarity}
         style={{ "--rarity-color": colors[i.rarity] } as Record<string, string>}
+        onPointerMove={handleCardTilt}
+        onPointerLeave={resetCardTilt}
       >
+        <span className="collect-card-sheen" aria-hidden="true" />
         <span className="collect-rim" aria-hidden="true">
           <span />
         </span>
@@ -492,6 +566,7 @@ export function CollectionStudio({
                 <span />
               </span>
             )}
+            <span className="collect-chest-burst-ring" aria-hidden="true" />
             <span className="collect-chest-icon" aria-hidden="true">
               {chest3dUrl && (
                 <img
@@ -519,14 +594,14 @@ export function CollectionStudio({
             </div>
             <button
               className="btn btn-primary"
-              disabled={!r.chests || phase === "shaking" || phase === "burst"}
+              disabled={!r.chests || phase === "shaking" || phase === "burst" || phase === "levitate"}
               onClick={open}
             >
               {t("Mở rương", "Open chest")}
             </button>
           </div>
 
-          {receipt && (phase === "reveal" || phase === "idle") && (
+          {receipt && (phase === "reveal" || phase === "idle" || phase === "levitate") && (
             <p
               className="collect-reveal"
               role="status"
@@ -702,6 +777,17 @@ export function CollectionStudio({
               <span className="passport-preview-pill">
                 <Sparkles size={11} /> {t("Đang xem thử", "Previewing")}: {previewItem[en ? "en" : "vi"]}
               </span>
+            )}
+            {passportPropUrl && (
+              <img
+                src={passportPropUrl}
+                alt=""
+                aria-hidden="true"
+                width={52}
+                height={52}
+                decoding="async"
+                className="passport-3d-prop"
+              />
             )}
             <div className="passport-aurora" aria-hidden="true" />
             <div className="passport-holo-sheen" aria-hidden="true" />

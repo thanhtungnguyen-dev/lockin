@@ -502,3 +502,28 @@
   .btn-primary::before {
   background-color: oklch(47% 0.185 33);
 }
+
+/* ---------- WebGL atmospheric shader layer + CSS context-lost fallback ---------- */
+.shader-scene-layer,
+.shader-scene-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.shader-scene-fallback[data-shader='rainy_glass'] {
+  background: radial-gradient(circle at 25% 25%, oklch(55% 0.12 240 / 0.14), transparent 55%),
+    radial-gradient(circle at 75% 70%, oklch(68% 0.13 55 / 0.1), transparent 50%);
+}
+
+.shader-scene-fallback[data-shader='fluid_aurora'] {
+  background: radial-gradient(ellipse at 30% 25%, oklch(68% 0.14 185 / 0.18), transparent 60%),
+    radial-gradient(ellipse at 72% 70%, oklch(60% 0.16 285 / 0.16), transparent 58%);
+}
+
+.shader-scene-fallback[data-shader='warm_hearth'] {
+  background: radial-gradient(ellipse at 25% 15%, oklch(85% 0.12 75 / 0.2), transparent 58%),
+    radial-gradient(circle at 75% 80%, oklch(78% 0.11 45 / 0.12), transparent 50%);
+}

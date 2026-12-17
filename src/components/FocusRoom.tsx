@@ -18,12 +18,14 @@ import {
   Coffee,
   EyeOff,
   Gauge,
+  Maximize2,
   Minimize2,
   Moon,
   PiggyBank,
   Music,
   PictureInPicture2,
   Play,
+  Repeat,
   RotateCcw,
   Shield,
   Shrink,
@@ -31,6 +33,7 @@ import {
   Target,
   Timer,
   TriangleAlert,
+  X,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -154,6 +157,10 @@ interface FocusRoomProps {
   onOpenLearning?: () => void;
   onSaveReflection?: (sessionId: string, reflection: string) => void;
   rankVfxStyle?: string;
+  /** Incrementing nonce to enter Pure Zen / Cinema Focus Mode externally (e.g. Command Palette). */
+  zenRequestNonce?: number;
+  /** Optional intention override applied from Command Palette natural parsing. */
+  intentionOverride?: { text: string; nonce: number } | null;
 }
 
 function FocusRoomImpl({
@@ -192,6 +199,8 @@ function FocusRoomImpl({
   onOpenLearning,
   onSaveReflection,
   rankVfxStyle = 'metallic-spark',
+  zenRequestNonce = 0,
+  intentionOverride = null,
 }: FocusRoomProps) {
   const prefersReduced = useReducedMotion();
   const dialGradId = useId().replace(/:/g, '');
@@ -216,6 +225,33 @@ function FocusRoomImpl({
   const [intention, setIntention] = useState<string>(() =>
     loadStoredIntention(activeSession?.id ?? null)
   );
+  const [appliedIntentionNonce, setAppliedIntentionNonce] = useState<number | undefined>(
+    intentionOverride?.nonce
+  );
+  if (intentionOverride && intentionOverride.nonce !== appliedIntentionNonce) {
+    setAppliedIntentionNonce(intentionOverride.nonce);
+    setIntention(intentionOverride.text);
+    saveStoredIntention(activeSession?.id ?? null, intentionOverride.text);
+  }
+  const [zenMode, setZenMode] = useState(false);
+  const [appliedZenNonce, setAppliedZenNonce] = useState(zenRequestNonce);
+  if (zenRequestNonce !== appliedZenNonce) {
+    setAppliedZenNonce(zenRequestNonce);
+    if (zenRequestNonce > 0) setZenMode(true);
+  }
+  const [autoChain, setAutoChain] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('lockin:focus-auto-chain:v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [autoChainCountdown, setAutoChainCountdown] = useState<{
+    target: 'break' | 'focus';
+    remainingSec: number;
+  } | null>(null);
+  const manualStopRef = useRef(false);
+  const prevAutoChainSessionRef = useRef<{ id: string; phase: string; status: string } | null>(null);
   const [soundTab, setSoundTab] = useState<'ambient' | 'youtube'>(() =>
     state.settings.youtubeUrl?.trim() ? 'youtube' : 'ambient'
   );
@@ -306,11 +342,80 @@ function FocusRoomImpl({
     activeSession && activeSession.phase === 'focus' && activeSession.status === 'active'
   );
 
-  // Room keyboard shortcuts: Space = start/pause/resume, M = mute/unmute ambient
+  const handleToggleAutoChain = useCallback(() => {
+    setAutoChain((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('lockin:focus-auto-chain:v1', next ? 'true' : 'false');
+      } catch {
+        // Ignore storage errors
+      }
+      if (!next) setAutoChainCountdown(null);
+      return next;
+    });
+  }, []);
+
+  // Auto-Chain Pomodoro Cycle: Focus -> (5s) -> Break -> (5s) -> Focus
+  useEffect(() => {
+    const prev = prevAutoChainSessionRef.current;
+    const cur = activeSession
+      ? { id: activeSession.id, phase: activeSession.phase, status: activeSession.status }
+      : null;
+    prevAutoChainSessionRef.current = cur;
+
+    if (!autoChain) {
+      setAutoChainCountdown(null);
+      return;
+    }
+
+    if (cur && cur.status === 'break-offer' && prev?.status !== 'break-offer') {
+      manualStopRef.current = false;
+      setAutoChainCountdown({ target: 'break', remainingSec: 5 });
+      return;
+    }
+
+    if (!cur && prev && prev.phase === 'break' && prev.status === 'active' && !manualStopRef.current) {
+      setAutoChainCountdown({ target: 'focus', remainingSec: 5 });
+      return;
+    }
+
+    if (cur && cur.status === 'active') {
+      manualStopRef.current = false;
+      setAutoChainCountdown(null);
+    }
+  }, [autoChain, activeSession]);
+
+  useEffect(() => {
+    if (!autoChainCountdown) return;
+    if (autoChainCountdown.remainingSec <= 0) {
+      const target = autoChainCountdown.target;
+      setAutoChainCountdown(null);
+      if (target === 'break') {
+        onStartBreak();
+      } else {
+        ensureAudio();
+        onStart(preset, selectedTaskId || undefined);
+      }
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAutoChainCountdown((prev) =>
+        prev ? { ...prev, remainingSec: prev.remainingSec - 1 } : null
+      );
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [autoChainCountdown, onStartBreak, onStart, preset, selectedTaskId]);
+
+  // Room keyboard shortcuts: Space = start/pause/resume, M = mute/unmute ambient, Z = Pure Zen, Esc = exit Zen
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && zenMode) {
+        e.preventDefault();
+        setZenMode(false);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -333,12 +438,16 @@ function FocusRoomImpl({
       } else if (e.code === 'KeyM') {
         e.preventDefault();
         handleToggleAmbientMute();
+      } else if (e.code === 'KeyZ') {
+        e.preventDefault();
+        setZenMode((v) => !v);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     open,
+    zenMode,
     activeSession,
     isRunning,
     isPaused,
@@ -710,8 +819,9 @@ function FocusRoomImpl({
 
   return (
     <motion.section
-      className={`focus-room-overlay${open ? ' is-open' : ' is-hidden'}${isRunning && !isPaused ? ' is-focus-running' : ''}`}
+      className={`focus-room-overlay${open ? ' is-open' : ' is-hidden'}${isRunning && !isPaused ? ' is-focus-running' : ''}${zenMode ? ' is-pure-zen' : ''}`}
       data-scene={scene}
+      data-zen={zenMode ? 'true' : 'false'}
       data-scene-animating={sceneAnimating ? 'true' : 'false'}
       aria-label={s.focus.badge}
       aria-hidden={!open || undefined}
@@ -864,6 +974,30 @@ function FocusRoomImpl({
               <span>{s.focus.floatClock}</span>
             </button>
           )}
+          <button
+            type="button"
+            className={`btn btn-ghost focus-zen-toggle-btn${zenMode ? ' is-active' : ''}`}
+            onClick={() => setZenMode((v) => !v)}
+            aria-pressed={zenMode}
+            title={
+              lang === 'en'
+                ? zenMode
+                  ? 'Exit Pure Zen (Z or Esc)'
+                  : 'Pure Zen / Cinema Focus Mode (Z)'
+                : zenMode
+                  ? 'Thoát chế độ Zen (Z hoặc Esc)'
+                  : 'Chế độ Pure Zen / Tập trung tối đa (Z)'
+            }
+            data-testid="focus-zen-toggle"
+          >
+            {zenMode ? (
+              <Shrink size={15} strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <Maximize2 size={15} strokeWidth={2} aria-hidden="true" />
+            )}
+            <span>{lang === 'en' ? (zenMode ? 'Exit Zen' : 'Pure Zen') : zenMode ? 'Thoát Zen' : 'Pure Zen'}</span>
+            <kbd className="focus-kbd">Z</kbd>
+          </button>
           <button
             type="button"
             className="btn"
@@ -1072,6 +1206,59 @@ function FocusRoomImpl({
             )}
           </AnimatePresence>
 
+          <div className="focus-autochain-row">
+            <button
+              type="button"
+              className={`focus-autochain-toggle${autoChain ? ' is-active' : ''}`}
+              aria-pressed={autoChain}
+              onClick={handleToggleAutoChain}
+              data-testid="focus-auto-chain-toggle"
+              title={
+                lang === 'en'
+                  ? 'Automatically transition Focus -> Break -> Focus with a 5s countdown'
+                  : 'Tự động nối vòng Focus -> Nghỉ -> Focus với đếm ngược 5 giây'
+              }
+            >
+              <Repeat size={13} strokeWidth={2} aria-hidden="true" />
+              <span>{lang === 'en' ? 'Auto-chain Pomodoro' : 'Tự nối Pomodoro'}</span>
+              <span className="focus-autochain-state">{autoChain ? (lang === 'en' ? 'ON' : 'BẬT') : (lang === 'en' ? 'OFF' : 'TẮT')}</span>
+            </button>
+          </div>
+
+          <AnimatePresence initial={false}>
+            {autoChainCountdown && (
+              <motion.div
+                key={`autochain-${autoChainCountdown.target}`}
+                className="focus-autochain-toast"
+                role="status"
+                data-testid="focus-autochain-toast"
+                initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                transition={quickTransition}
+              >
+                <Repeat size={14} strokeWidth={2} aria-hidden="true" />
+                <span className="focus-autochain-toast-text tabular-nums">
+                  {autoChainCountdown.target === 'break'
+                    ? lang === 'en'
+                      ? `Starting break in ${autoChainCountdown.remainingSec}s…`
+                      : `Bắt đầu giờ nghỉ sau ${autoChainCountdown.remainingSec}s…`
+                    : lang === 'en'
+                      ? `Next focus round in ${autoChainCountdown.remainingSec}s…`
+                      : `Vào vòng Focus mới sau ${autoChainCountdown.remainingSec}s…`}
+                </span>
+                <button
+                  type="button"
+                  className="focus-autochain-cancel"
+                  onClick={() => setAutoChainCountdown(null)}
+                >
+                  <X size={12} strokeWidth={2.2} aria-hidden="true" />
+                  <span>{lang === 'en' ? 'Cancel' : 'Hủy'}</span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           <div className="focus-task-picker">
             <label htmlFor="focus-task-select">{s.focus.taskLabel}</label>
             {activeSession ? (
@@ -1211,7 +1398,11 @@ function FocusRoomImpl({
                     type="button"
                     className="btn btn-ghost"
                     data-testid="focus-stop-btn"
-                    onClick={onStop}
+                    onClick={() => {
+                      manualStopRef.current = true;
+                      setAutoChainCountdown(null);
+                      onStop();
+                    }}
                   >
                     <Square size={15} strokeWidth={2} aria-hidden="true" />
                     <span>{s.focus.stopBtn}</span>
@@ -1234,7 +1425,11 @@ function FocusRoomImpl({
                     type="button"
                     className="btn btn-ghost"
                     data-testid="focus-stop-btn"
-                    onClick={onStop}
+                    onClick={() => {
+                      manualStopRef.current = true;
+                      setAutoChainCountdown(null);
+                      onStop();
+                    }}
                   >
                     <Square size={15} strokeWidth={2} aria-hidden="true" />
                     <span>{s.focus.stopBtn}</span>

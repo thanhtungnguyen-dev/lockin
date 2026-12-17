@@ -390,9 +390,33 @@
   position: relative;
   border-radius: 22px;
   overflow: hidden;
+  transform-style: preserve-3d;
   transform: perspective(860px) rotateX(var(--rx)) rotateY(var(--ry));
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
   box-shadow: 0 20px 40px -22px oklch(8% 0.04 265 / 0.8);
+}
+
+.collect[data-quiet="false"] .passport-holo-stage:hover {
+  will-change: transform;
+  box-shadow: 0 26px 50px -20px oklch(8% 0.06 265 / 0.9);
+}
+
+.passport-3d-prop {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 3;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  pointer-events: none;
+  transform: translateZ(24px);
+  filter: drop-shadow(0 8px 12px rgba(8, 10, 22, 0.58));
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.collect[data-quiet="false"] .passport-holo-stage:hover .passport-3d-prop {
+  transform: translateZ(34px) scale(1.08) translateY(-2px);
 }
 
 .passport-preview-pill {
@@ -651,7 +675,15 @@
   }
 
   .collect[data-quiet="false"] [data-phase="shaking"] .collect-chest-icon {
-    animation: chest-shake 0.14s ease-in-out infinite alternate;
+    animation: chest-shake 0.12s ease-in-out infinite alternate;
+  }
+
+  .collect[data-quiet="false"] [data-phase="burst"] .collect-chest-icon {
+    animation: chest-burst-pop 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .collect[data-quiet="false"] [data-phase="levitate"] .collect-chest-icon {
+    animation: chest-levitate 850ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .collect[data-quiet="false"] .collect-reveal {

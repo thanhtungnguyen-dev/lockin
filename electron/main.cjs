@@ -10,6 +10,7 @@ const {
   ipcMain,
   nativeImage,
   nativeTheme,
+  powerMonitor,
   screen,
   session,
   shell,
@@ -986,15 +987,39 @@ function createTray() {
   tray = new Tray(img);
   tray.setToolTip('LockIn – Tập trung, Lên kế hoạch & Học lặp lại');
 
+  const sendTrayFocusAction = (action) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('tray-focus-action', action);
+    }
+  };
+
   const menu = Menu.buildFromTemplate([
-    {
-      label: 'Mở LockIn',
-      click: () => showAndNavigate('board'),
-    },
     {
       label: 'Phòng tập trung',
       click: () => showAndNavigate('focus'),
     },
+    {
+      label: 'Mở LockIn',
+      click: () => showAndNavigate('board'),
+    },
+    { type: 'separator' },
+    {
+      label: 'Bắt đầu Focus 25p',
+      click: () => sendTrayFocusAction('start_25'),
+    },
+    {
+      label: 'Bắt đầu Focus 50p',
+      click: () => sendTrayFocusAction('start_50'),
+    },
+    {
+      label: 'Tạm dừng / Tiếp tục',
+      click: () => sendTrayFocusAction('toggle_pause'),
+    },
+    {
+      label: 'Bật/Tắt Yên tĩnh',
+      click: () => sendTrayFocusAction('toggle_quiet'),
+    },
+    { type: 'separator' },
     {
       label: 'Hiện đồng hồ nổi',
       click: () => {
@@ -1021,7 +1046,7 @@ function createTray() {
   ]);
 
   tray.setContextMenu(menu);
-  tray.on('click', () => showAndNavigate('board'));
+  tray.on('click', () => showAndNavigate('focus'));
 }
 
 async function createWindow() {
@@ -3393,6 +3418,36 @@ app.whenReady().then(async () => {
   } catch {
     // Ignore global shortcut conflicts with other apps
   }
+
+  for (const powerEvent of ['suspend', 'resume', 'lock-screen', 'unlock-screen']) {
+    powerMonitor.on(powerEvent, () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('system-power-event', powerEvent);
+      }
+    });
+  }
+
+  const VALID_PROGRESS_MODES = new Set(['none', 'normal', 'indeterminate', 'error', 'paused']);
+  ipcMain.on('set-taskbar-progress', (event, progress, mode) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const rawProgress = Number(progress);
+    const safeProgress = Number.isFinite(rawProgress)
+      ? rawProgress < 0
+        ? -1
+        : Math.min(1, rawProgress)
+      : -1;
+    const safeMode = VALID_PROGRESS_MODES.has(mode) ? mode : undefined;
+    try {
+      if (process.platform === 'win32' && safeMode) {
+        mainWindow.setProgressBar(safeProgress, { mode: safeMode });
+      } else {
+        mainWindow.setProgressBar(safeProgress);
+      }
+    } catch {
+      // Ignore if window is closing or platform rejects mode
+    }
+  });
 
   syncLegacyAutoBackups();
   createTray();

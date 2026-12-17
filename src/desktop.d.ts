@@ -169,6 +169,9 @@ export interface DesktopBridge {
   /** Fires with `true` when the window is minimized or hidden to tray, `false` when it comes back. */
   onWindowVisibility?: (cb: (hidden: boolean) => void) => () => void;
   onNavigate?: (cb: (view: DesktopNavView) => void) => () => void;
+  onSystemPowerEvent?: (cb: (event: 'suspend' | 'resume' | 'lock-screen' | 'unlock-screen') => void) => () => void;
+  onTrayFocusAction?: (cb: (action: 'toggle_pause' | 'start_25' | 'start_50' | 'toggle_quiet') => void) => () => void;
+  setTaskbarProgress?: (progress: number, mode?: 'none' | 'normal' | 'indeterminate' | 'error' | 'paused') => void;
   updateMiniClock?: (payload: MiniClockPayload) => void;
   enterMiniClock?: () => Promise<boolean> | void;
   fetchLyrics?: (query: {

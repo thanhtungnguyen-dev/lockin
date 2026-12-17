@@ -79,6 +79,7 @@ import {
   playSoft,
 } from './lib/sound';
 import { exportBackupJson, type BulkCardDraft } from './lib/backup';
+import { applyStudySceneToSettings, BUILT_IN_SCENES } from './lib/study-scenes';
 import { buildEcosystemPulse, type EcosystemNextStep } from './lib/ecosystem';
 import { getPlanColumnText, PLAN_COLUMNS } from './lib/plan';
 import { planDueReturns } from './lib/review-cap';
@@ -252,6 +253,9 @@ export function App() {
   const [previewDismissedFor, setPreviewDismissedFor] = useState<string | null>(null);
   // Plan is the default board on every launch; Ghi nhớ (spaced repetition) is one flip away.
   const [boardKind, setBoardKind] = useState<BoardKind>('plan');
+  const [zenRequestNonce, setZenRequestNonce] = useState(0);
+  const [intentionOverride, setIntentionOverride] = useState<{ text: string; nonce: number } | null>(null);
+  const powerPausedRef = useRef(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [rewardEvent, setRewardEvent] = useState<RewardEvent | null>(null);
   const [focusWarning, setFocusWarning] = useState<ActiveFocusWarning | null>(null);
@@ -530,6 +534,8 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
+  const settingsRef = useRef(state.settings);
+  settingsRef.current = state.settings;
   // Desktop class + IPC sync + notification click navigation + global hotkeys
   useEffect(() => {
     if (!isDesktop) return;
@@ -553,10 +559,96 @@ export function App() {
         setCmdOpen(true);
       }
     });
+    const desktopBridge =
+      (window as unknown as {
+        lockinDesktop?: {
+          onSystemPowerEvent?: (
+            cb: (event: 'suspend' | 'resume' | 'lock-screen' | 'unlock-screen') => void
+          ) => () => void;
+          onTrayFocusAction?: (
+            cb: (action: 'toggle_pause' | 'start_25' | 'start_50' | 'toggle_quiet') => void
+          ) => () => void;
+        };
+      }).lockinDesktop ??
+      (window.desktop as unknown as {
+        onSystemPowerEvent?: (
+          cb: (event: 'suspend' | 'resume' | 'lock-screen' | 'unlock-screen') => void
+        ) => () => void;
+        onTrayFocusAction?: (
+          cb: (action: 'toggle_pause' | 'start_25' | 'start_50' | 'toggle_quiet') => void
+        ) => () => void;
+      });
+    const unsubPower = desktopBridge?.onSystemPowerEvent?.((event) => {
+      const sess = activeSessionRef.current;
+      if (event === 'lock-screen' || event === 'suspend') {
+        if (sess && sess.status === 'active') {
+          powerPausedRef.current = true;
+          dispatch({ type: 'FOCUS_PAUSE', now: nowRef.current });
+        }
+      } else if (event === 'unlock-screen' || event === 'resume') {
+        if (powerPausedRef.current && sess && sess.status === 'paused') {
+          powerPausedRef.current = false;
+          const en = languageRef.current === 'en';
+          pushToastRef.current(
+            en
+              ? 'Focus timer auto-paused while away. Ready to continue?'
+              : 'Đã tự tạm dừng khi bạn rời máy. Tiếp tục phiên Focus nhé?',
+            COLUMN_MAP.today.hue,
+            {
+              label: en ? 'Resume' : 'Tiếp tục',
+              run: () => dispatch({ type: 'FOCUS_RESUME', now: nowRef.current }),
+            }
+          );
+        }
+      }
+    });
+    const unsubTrayFocus = desktopBridge?.onTrayFocusAction?.((action) => {
+      if (action === 'start_25') {
+        handleFocusStartRef.current?.('25/5');
+        setFocusRoomOpen(true);
+      } else if (action === 'start_50') {
+        handleFocusStartRef.current?.('50/10');
+        setFocusRoomOpen(true);
+      } else if (action === 'toggle_pause') {
+        const sess = activeSessionRef.current;
+        if (sess?.status === 'active') {
+          dispatch({ type: 'FOCUS_PAUSE', now: nowRef.current });
+        } else if (sess?.status === 'paused') {
+          dispatch({ type: 'FOCUS_RESUME', now: nowRef.current });
+        } else {
+          handleFocusStartRef.current?.(lastPresetRef.current);
+          setFocusRoomOpen(true);
+        }
+      } else if (action === 'toggle_quiet') {
+        const cur = settingsRef.current;
+        const nextQuiet = cur.sound !== false;
+        dispatch({
+          type: 'UPDATE_SETTINGS',
+          partial: {
+            sound: !nextQuiet,
+            ...(nextQuiet ? { ambient: { ...cur.ambient, playing: false } } : {}),
+            miniClock: { ...cur.miniClock, calmMode: nextQuiet },
+          },
+        });
+        const en = languageRef.current === 'en';
+        pushToastRef.current(
+          nextQuiet
+            ? en
+              ? 'Quiet mode ON'
+              : 'Đã bật Chế độ Yên tĩnh'
+            : en
+              ? 'Quiet mode OFF'
+              : 'Đã tắt Chế độ Yên tĩnh',
+          COLUMN_MAP.backlog.hue
+        );
+      }
+    });
     return () => {
       document.documentElement.classList.remove('is-desktop');
       unsub?.();
       unsubGlobal?.();
+      unsubPower?.();
+      unsubTrayFocus?.();
     };
   }, [isDesktop]);
 
@@ -1621,6 +1713,25 @@ export function App() {
   const miniStatusSeed = Math.floor(now / 45_000);
   const glassSettings = state.settings.glass;
   const miniClockTick = activeSession && activeSession.status === 'active' ? now : 0;
+  useEffect(() => {
+    const setTaskbarProgress =
+      (window as unknown as {
+        lockinDesktop?: { setTaskbarProgress?: (p: number, m?: 'none' | 'normal' | 'indeterminate' | 'error' | 'paused') => void };
+      }).lockinDesktop?.setTaskbarProgress ??
+      (window.desktop as unknown as {
+        setTaskbarProgress?: (p: number, m?: 'none' | 'normal' | 'indeterminate' | 'error' | 'paused') => void;
+      })?.setTaskbarProgress;
+    if (!setTaskbarProgress) return;
+    if (!activeSession || activeSession.status === 'break-offer') {
+      setTaskbarProgress(-1, 'none');
+      return;
+    }
+    const isBreakPhase = activeSession.phase === 'break';
+    const totalMs = (isBreakPhase ? activeSession.breakMinutes : activeSession.focusMinutes) * 60_000;
+    const remMs = focusRemainingMs(activeSession, miniClockTick || nowRef.current);
+    const progress = Math.max(0, Math.min(1, (totalMs - remMs) / Math.max(1, totalMs)));
+    setTaskbarProgress(progress, activeSession.status === 'paused' ? 'paused' : 'normal');
+  }, [activeSession, miniClockTick]);
   useEffect(() => {
     const updateMiniClock = window.desktop?.updateMiniClock;
     if (!updateMiniClock) return;
@@ -3226,6 +3337,54 @@ export function App() {
     handleFocusStart('25/5');
     setFocusRoomOpen(true);
   }, [handleFocusStart]);
+  const handleStartCustomFocus = useCallback(
+    (minutes: number, intentionText?: string) => {
+      const clamped = Math.max(5, Math.min(180, Math.round(minutes)));
+      const presetKey: FocusPresetKey =
+        clamped === 25 ? '25/5' : clamped === 50 ? '50/10' : clamped === 90 ? '90/15' : 'custom';
+      if (presetKey === 'custom') {
+        dispatch({
+          type: 'UPDATE_SETTINGS',
+          partial: { focusPreset: 'custom', customFocus: clamped },
+        });
+      } else {
+        dispatch({ type: 'UPDATE_SETTINGS', partial: { focusPreset: presetKey } });
+      }
+      if (intentionText && intentionText.trim()) {
+        const clean = intentionText.trim().slice(0, 120);
+        try {
+          window.sessionStorage.setItem(
+            'ontap:focus-intention:v1',
+            JSON.stringify({ sessionId: null, text: clean })
+          );
+        } catch {
+          // Ignore storage issues
+        }
+        setIntentionOverride({ text: clean, nonce: Date.now() });
+      }
+      handleFocusStart(presetKey);
+      setFocusRoomOpen(true);
+    },
+    [handleFocusStart]
+  );
+  const handleTogglePureZen = useCallback(() => {
+    setFocusRoomOpen(true);
+    setZenRequestNonce((n) => n + 1);
+  }, []);
+  const handleApplyStudyScene = useCallback(
+    (sceneId: string) => {
+      const allScenes = [...BUILT_IN_SCENES, ...(state.settings.studyScenes ?? [])];
+      const scene = allScenes.find((sc) => sc.id === sceneId);
+      if (!scene) return;
+      const patch = applyStudySceneToSettings(state.settings, scene);
+      dispatch({ type: 'UPDATE_SETTINGS', partial: patch });
+      pushToast(
+        language === 'en' ? `Scene: ${scene.name}` : `Không gian: ${scene.name}`,
+        COLUMN_MAP.today.hue
+      );
+    },
+    [state.settings, language, pushToast]
+  );
   const handleToggleMiniPause = useCallback(() => {
     const sess = activeSessionRef.current;
     if (!sess) return;
@@ -3933,6 +4092,8 @@ export function App() {
                 onSaveReflection={handleSaveFocusReflection}
                 rankVfxStyle={rankVfxSpec.style}
                 preselect={focusPreselect}
+                zenRequestNonce={zenRequestNonce}
+                intentionOverride={intentionOverride}
               />
             </Suspense>
           )}
@@ -4091,6 +4252,11 @@ export function App() {
             onOpenQuickReview={openQuickReview}
             onOpenWeeklyReport={openWeeklyReport}
             onStartFocus25={handleQuickStart25}
+            onStartCustomFocus={handleStartCustomFocus}
+            onTogglePureZen={handleTogglePureZen}
+            onApplyStudyScene={handleApplyStudyScene}
+            onToggleExam={handleToggleExam}
+            onToggleDynamicIsland={popOutMiniClock}
             onSelectCardSearch={handleSelectCardSearch}
           />
         </Suspense>

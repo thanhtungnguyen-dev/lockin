@@ -332,3 +332,99 @@
 .settings-row.settings-row-stack > .btn {
   align-self: flex-start;
 }
+
+/* ---------- Celebration Shockwave Ring & Tactile Glass Reward Chips ---------- */
+.celebration-shockwave-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  --shockwave-color: oklch(74% 0.17 33 / 0.55);
+  --shockwave-glow: oklch(74% 0.17 33 / 0.28);
+}
+
+.celebration-shockwave-stage.is-goal {
+  --shockwave-color: oklch(74% 0.17 155 / 0.55);
+  --shockwave-glow: oklch(74% 0.17 155 / 0.28);
+}
+
+.celebration-shockwave-stage.is-focus {
+  --shockwave-color: oklch(80% 0.16 70 / 0.58);
+  --shockwave-glow: oklch(80% 0.16 70 / 0.3);
+}
+
+.celebration-shockwave-ring {
+  position: absolute;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  border: 2px solid var(--shockwave-color);
+  box-shadow:
+    0 0 28px var(--shockwave-glow),
+    inset 0 0 20px var(--shockwave-glow);
+  will-change: transform, opacity;
+}
+
+.celebration-shockwave-ring.is-inner {
+  width: 220px;
+  height: 220px;
+  border-width: 1.5px;
+}
+
+.celebration-card .celebration-stats {
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid oklch(100% 0 0 / 0.14);
+  background: oklch(from var(--surface-sunken) l c h / 0.56);
+  backdrop-filter: blur(10px);
+}
+
+.celebration-card .celebration-stat {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid oklch(100% 0 0 / 0.18);
+  background: linear-gradient(
+    180deg,
+    oklch(100% 0 0 / 0.28) 0%,
+    oklch(100% 0 0 / 0.08) 100%
+  );
+  box-shadow:
+    0 1px 2px oklch(10% 0.02 260 / 0.06),
+    inset 0 1px 0 oklch(100% 0 0 / 0.36);
+  cursor: default;
+  transition:
+    border-color var(--dur-quick) var(--ease-standard),
+    box-shadow var(--dur-quick) var(--ease-standard),
+    background-color var(--dur-quick) var(--ease-standard);
+}
+
+:root[data-theme='dark'] .celebration-card .celebration-stat {
+  border-color: oklch(100% 0 0 / 0.12);
+  background: linear-gradient(
+    180deg,
+    oklch(100% 0 0 / 0.1) 0%,
+    oklch(100% 0 0 / 0.03) 100%
+  );
+  box-shadow:
+    0 2px 6px oklch(5% 0.02 260 / 0.24),
+    inset 0 1px 0 oklch(100% 0 0 / 0.14);
+}
+
+:root:not([data-exam='true']) .celebration-card[data-quiet='false'] .celebration-stat:hover {
+  border-color: oklch(100% 0 0 / 0.34);
+  box-shadow:
+    0 4px 12px oklch(10% 0.02 260 / 0.1),
+    inset 0 1px 0 oklch(100% 0 0 / 0.45);
+}
+
+:root[data-exam='true'] .celebration-shockwave-stage {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celebration-shockwave-stage {
+    display: none;
+  }
+}

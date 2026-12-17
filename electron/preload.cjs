@@ -40,6 +40,17 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('navigate', handler);
     return () => ipcRenderer.removeListener('navigate', handler);
   },
+  onSystemPowerEvent: (cb) => {
+    const handler = (_event, powerEvent) => cb(powerEvent);
+    ipcRenderer.on('system-power-event', handler);
+    return () => ipcRenderer.removeListener('system-power-event', handler);
+  },
+  onTrayFocusAction: (cb) => {
+    const handler = (_event, action) => cb(action);
+    ipcRenderer.on('tray-focus-action', handler);
+    return () => ipcRenderer.removeListener('tray-focus-action', handler);
+  },
+  setTaskbarProgress: (progress, mode) => ipcRenderer.send('set-taskbar-progress', progress, mode),
   updateMiniClock: (payload) => ipcRenderer.send('update-mini-clock', payload),
   enterMiniClock: () => ipcRenderer.invoke('enter-mini-clock'),
   fetchLyrics: (query) => ipcRenderer.invoke('fetch-lyrics', query),

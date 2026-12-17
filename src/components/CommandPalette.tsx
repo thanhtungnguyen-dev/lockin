@@ -3,12 +3,18 @@ import {
   BarChart3,
   BookOpen,
   CalendarDays,
+  CloudRain,
+  Coffee,
   GraduationCap,
   Kanban,
   LayoutGrid,
+  Maximize2,
+  Moon,
+  PictureInPicture2,
   Play,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   Timer,
   X,
@@ -28,7 +34,54 @@ export interface CommandPaletteProps {
   onOpenQuickReview: () => void;
   onStartFocus25: () => void;
   onOpenWeeklyReport?: () => void;
+  onStartCustomFocus?: (minutes: number, intention?: string) => void;
+  onTogglePureZen?: () => void;
+  onApplyStudyScene?: (sceneId: string) => void;
+  onToggleExam?: () => void;
+  onToggleDynamicIsland?: () => void;
   onSelectCardSearch: (query: string) => void;
+}
+
+interface ParsedFocusCommand {
+  minutes: number;
+  intention?: string;
+}
+
+function parseNaturalFocusCommand(raw: string): ParsedFocusCommand | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const prefixMatch = trimmed.match(
+    /^(?:focus|pomodoro|pomo|học|hoc|tập trung|tap trung)\s+(\d{1,3})(?:\s*(?:m|min|mins|p|phút|phut))?(?:\s+(?:(?:on|for|về|ve|:|-)\s+)?(.+))?$/i
+  );
+  if (prefixMatch) {
+    const minutes = Number(prefixMatch[1]);
+    if (minutes >= 5 && minutes <= 180) {
+      const intention = prefixMatch[2]?.trim() || undefined;
+      return { minutes, intention };
+    }
+  }
+
+  const numWithText = trimmed.match(
+    /^(\d{1,3})(?:\s*(?:m|min|mins|p|phút|phut))?\s+(?:(?:on|for|về|ve|:|-)\s+)?(.+)$/i
+  );
+  if (numWithText) {
+    const minutes = Number(numWithText[1]);
+    if (minutes >= 5 && minutes <= 180) {
+      const intention = numWithText[2]?.trim() || undefined;
+      return { minutes, intention };
+    }
+  }
+
+  const numWithUnit = trimmed.match(/^(\d{1,3})\s*(?:m|min|mins|p|phút|phut)$/i);
+  if (numWithUnit) {
+    const minutes = Number(numWithUnit[1]);
+    if (minutes >= 5 && minutes <= 180) {
+      return { minutes };
+    }
+  }
+
+  return null;
 }
 
 interface PaletteEntry {
@@ -52,6 +105,11 @@ export function CommandPalette({
   onOpenQuickReview,
   onStartFocus25,
   onOpenWeeklyReport,
+  onStartCustomFocus,
+  onTogglePureZen,
+  onApplyStudyScene,
+  onToggleExam,
+  onToggleDynamicIsland,
   onSelectCardSearch,
 }: CommandPaletteProps) {
   const prefersReduced = Boolean(useReducedMotion());
@@ -71,8 +129,125 @@ export function CommandPalette({
 
   const entries = useMemo<PaletteEntry[]>(() => {
     const q = query.trim().toLowerCase();
+    const parsedFocus = onStartCustomFocus ? parseNaturalFocusCommand(query) : null;
+    const naturalEntries: PaletteEntry[] = parsedFocus
+      ? [
+          {
+            id: 'act-natural-focus',
+            group: 'action',
+            title: parsedFocus.intention
+              ? en
+                ? `Start ${parsedFocus.minutes}m Focus · "${parsedFocus.intention}"`
+                : `Bắt đầu Focus ${parsedFocus.minutes} phút · "${parsedFocus.intention}"`
+              : en
+                ? `Start ${parsedFocus.minutes}m Focus Session`
+                : `Bắt đầu phiên Focus ${parsedFocus.minutes} phút`,
+            subtitle: en ? 'Instant custom session' : 'Phiên tập trung tức thì',
+            shortcut: 'Enter',
+            icon: <Play size={15} strokeWidth={2.2} aria-hidden="true" />,
+            run: () => {
+              onClose();
+              onStartCustomFocus?.(parsedFocus.minutes, parsedFocus.intention);
+            },
+          },
+        ]
+      : [];
 
     const quickActions: PaletteEntry[] = [
+      ...(onTogglePureZen
+        ? [
+            {
+              id: 'act-pure-zen',
+              group: 'action' as const,
+              title: en ? 'Enter Pure Zen / Cinema Focus' : 'Mở Pure Zen / Tập trung tối đa',
+              subtitle: en ? 'Centered timer, Mochi & live backdrop' : 'Ẩn thanh phụ, giữ đồng hồ & Mochi',
+              shortcut: 'Z',
+              icon: <Maximize2 size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onTogglePureZen();
+              },
+            },
+          ]
+        : []),
+      ...(onApplyStudyScene
+        ? [
+            {
+              id: 'act-scene-rainy-night',
+              group: 'action' as const,
+              title: en ? 'Scene: Rainy Night' : 'Không gian: Đêm mưa yên tĩnh (Rainy Night)',
+              subtitle: en ? 'Apply Rainy Night backdrop & rain audio' : 'Áp dụng nền đêm mưa & âm thanh mưa',
+              icon: <CloudRain size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onApplyStudyScene('rainy_night');
+              },
+            },
+            {
+              id: 'act-scene-morning-cafe',
+              group: 'action' as const,
+              title: en ? 'Scene: Morning Cafe' : 'Không gian: Quán cà phê sáng (Morning Cafe)',
+              subtitle: en ? 'Apply Morning Cafe backdrop & cozy ambience' : 'Áp dụng nền quán cà phê ấm áp',
+              icon: <Coffee size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onApplyStudyScene('morning_cafe');
+              },
+            },
+            {
+              id: 'act-scene-midnight-coding',
+              group: 'action' as const,
+              title: en ? 'Scene: Midnight Coding' : 'Không gian: Lập trình nửa đêm (Midnight Coding)',
+              subtitle: en ? 'Apply dark obsidian coding atmosphere' : 'Áp dụng nền tối tập trung lập trình',
+              icon: <Moon size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onApplyStudyScene('midnight_coding');
+              },
+            },
+            {
+              id: 'act-scene-deep-work',
+              group: 'action' as const,
+              title: en ? 'Scene: Deep Work' : 'Không gian: Tập trung sâu (Deep Work)',
+              subtitle: en ? 'Apply Nordic slate deep focus scene' : 'Áp dụng không gian tập trung sâu',
+              icon: <Sparkles size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onApplyStudyScene('deep_work');
+              },
+            },
+          ]
+        : []),
+      ...(onToggleExam
+        ? [
+            {
+              id: 'act-exam-mode',
+              group: 'action' as const,
+              title: en ? 'Toggle Exam Mode' : 'Bật / Tắt Chế độ Thi (Exam Mode)',
+              subtitle: en ? 'Distraction-free quiet mode for tests' : 'Tắt hiệu ứng rực rỡ khi làm bài thi',
+              icon: <ShieldCheck size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onToggleExam();
+              },
+            },
+          ]
+        : []),
+      ...(onToggleDynamicIsland
+        ? [
+            {
+              id: 'act-dynamic-island',
+              group: 'action' as const,
+              title: en ? 'Toggle Dynamic Island' : 'Mở / Thu Dynamic Island',
+              subtitle: en ? 'Pop out floating Dynamic Island pill' : 'Bật cửa sổ Dynamic Island nổi',
+              icon: <PictureInPicture2 size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onToggleDynamicIsland();
+              },
+            },
+          ]
+        : []),
       {
         id: 'act-quick-review',
         group: 'action',
@@ -233,7 +408,7 @@ export function CommandPalette({
         },
       }));
 
-    return [...filteredActions, ...matchingCards, ...matchingPlan];
+    return [...naturalEntries, ...filteredActions, ...matchingCards, ...matchingPlan];
   }, [
     query,
     cards,
@@ -244,6 +419,11 @@ export function CommandPalette({
     onSwitchBoard,
     onOpenQuickReview,
     onStartFocus25,
+    onStartCustomFocus,
+    onTogglePureZen,
+    onApplyStudyScene,
+    onToggleExam,
+    onToggleDynamicIsland,
     onOpenWeeklyReport,
     onSelectCardSearch,
   ]);
@@ -322,8 +502,8 @@ export function CommandPalette({
                 }}
                 placeholder={
                   en
-                    ? 'Search actions, review cards, or plan items…'
-                    : 'Tìm thao tác nhanh, thẻ ôn tập hoặc việc trong Plan…'
+                    ? 'Type "focus 45 on calculus", scenes, cards…'
+                    : 'Nhập "focus 45 giai tich", cảnh học, thẻ ôn…'
                 }
                 aria-label={en ? 'Search commands' : 'Tìm lệnh nhanh'}
                 autoFocus

@@ -134,6 +134,7 @@ function CelebrationOverlayImpl({
 
   const isGoal = mode === 'goal';
   const isFocus = mode === 'focus';
+  const isQuiet = prefersReduced || reduceDecorativeMotion || performanceProfile === 'battery_saver';
   const showPet = petEnabled && (isFocus || (isGoal && focusMinutes !== undefined));
   const goalFormatted = formatGoal(goalMinutes, language);
   const badgeLabel = isGoal
@@ -174,22 +175,42 @@ function CelebrationOverlayImpl({
             mode={mode}
             focusMinutes={focusMinutes}
           />}
+          {!isQuiet && (
+            <div
+              className={`celebration-shockwave-stage${isGoal ? ' is-goal' : ''}${isFocus ? ' is-focus' : ''}`}
+              aria-hidden="true"
+            >
+              <motion.span
+                className="celebration-shockwave-ring is-outer"
+                initial={{ scale: 0.42, opacity: 0.78 }}
+                animate={{ scale: 1.85, opacity: 0 }}
+                transition={{ duration: 0.95, ease: MOTION_EASE }}
+              />
+              <motion.span
+                className="celebration-shockwave-ring is-inner"
+                initial={{ scale: 0.36, opacity: 0.9 }}
+                animate={{ scale: 1.45, opacity: 0 }}
+                transition={{ duration: 0.72, ease: MOTION_EASE, delay: 0.08 }}
+              />
+            </div>
+          )}
           <motion.div
             role="dialog"
             aria-modal="true"
             aria-labelledby="celebrate-title"
             data-testid="celebration-dialog"
             data-celebration-mode={mode}
+            data-quiet={isQuiet ? 'true' : 'false'}
             className={`celebration-card${isGoal ? ' is-goal' : ''}${isFocus ? ' is-focus' : ''}`}
             onClick={(e) => e.stopPropagation()}
             initial={
-              prefersReduced
+              isQuiet
                 ? { opacity: 0 }
-                : { opacity: 0, scale: 0.9, y: 18 }
+                : { opacity: 0, scale: 0.86, y: 22 }
             }
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={
-              prefersReduced
+              isQuiet
                 ? { opacity: 0 }
                 : {
                     opacity: 0,
@@ -198,7 +219,7 @@ function CelebrationOverlayImpl({
                     transition: { duration: 0.22, ease: MOTION_EASE },
                   }
             }
-            transition={prefersReduced ? { duration: 0.15 } : MOTION_SPRING}
+            transition={isQuiet ? { duration: 0.14 } : REWARD_SPRING}
           >
             <motion.div
               className={`celebration-emblem${showPet ? ' has-focus-pet' : ''}`}
@@ -296,12 +317,14 @@ function CelebrationOverlayImpl({
             <div className="celebration-stats">
               <motion.div
                 className="celebration-stat"
-                initial={prefersReduced ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={isQuiet ? false : { opacity: 0, y: 8, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                whileHover={isQuiet ? undefined : { y: -2, scale: 1.02 }}
+                whileTap={isQuiet ? undefined : { scale: 0.98 }}
                 transition={
-                  prefersReduced
+                  isQuiet
                     ? { duration: 0.14 }
-                    : { duration: 0.28, ease: MOTION_EASE, delay: 0.24 }
+                    : { ...MOTION_SPRING, delay: 0.22 }
                 }
               >
                 <CheckCircle2 size={16} strokeWidth={2} aria-hidden="true" />
@@ -309,7 +332,7 @@ function CelebrationOverlayImpl({
                   <AnimatedCount
                     value={reviewedToday}
                     active={open}
-                    reduced={prefersReduced}
+                    reduced={isQuiet}
                     formatter={s.celebration.statReviewed}
                   />
                 </span>
@@ -317,12 +340,14 @@ function CelebrationOverlayImpl({
 
               <motion.div
                 className="celebration-stat"
-                initial={prefersReduced ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={isQuiet ? false : { opacity: 0, y: 8, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                whileHover={isQuiet ? undefined : { y: -2, scale: 1.02 }}
+                whileTap={isQuiet ? undefined : { scale: 0.98 }}
                 transition={
-                  prefersReduced
+                  isQuiet
                     ? { duration: 0.14 }
-                    : { duration: 0.28, ease: MOTION_EASE, delay: 0.3 }
+                    : { ...MOTION_SPRING, delay: 0.28 }
                 }
               >
                 <Timer size={16} strokeWidth={2} aria-hidden="true" />
@@ -331,7 +356,7 @@ function CelebrationOverlayImpl({
                   <AnimatedCount
                     value={liveFocusSec}
                     active={open}
-                    reduced={prefersReduced}
+                    reduced={isQuiet}
                     formatter={(sec) => formatDuration(sec, language)}
                   />
                 </span>
@@ -339,12 +364,14 @@ function CelebrationOverlayImpl({
 
               <motion.div
                 className="celebration-stat"
-                initial={prefersReduced ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={isQuiet ? false : { opacity: 0, y: 8, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                whileHover={isQuiet ? undefined : { y: -2, scale: 1.02 }}
+                whileTap={isQuiet ? undefined : { scale: 0.98 }}
                 transition={
-                  prefersReduced
+                  isQuiet
                     ? { duration: 0.14 }
-                    : { duration: 0.28, ease: MOTION_EASE, delay: 0.36 }
+                    : { ...MOTION_SPRING, delay: 0.34 }
                 }
               >
                 <Flame size={16} strokeWidth={2} aria-hidden="true" />
@@ -352,7 +379,7 @@ function CelebrationOverlayImpl({
                   <AnimatedCount
                     value={streak}
                     active={open}
-                    reduced={prefersReduced}
+                    reduced={isQuiet}
                     formatter={s.celebration.statStreak}
                   />
                 </span>

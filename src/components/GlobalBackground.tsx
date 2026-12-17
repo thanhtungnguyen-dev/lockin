@@ -5,6 +5,8 @@ import { resolveMediaUrl } from '../lib/media-store';
 import { MOTION_EASE } from '../motion';
 import type { BackgroundSettings } from '../types';
 import { interleavedGradientNoise } from '../lib/noise';
+import { resolveSceneShader } from '../lib/scene-shaders';
+import { ShaderSceneLayer } from './ShaderSceneLayer';
 
 let grainUrl: string | null = null;
 
@@ -160,6 +162,8 @@ function GlobalBackgroundImpl({
         ).css
       : undefined;
 
+  const shaderId = resolveSceneShader(background, resolvedTheme);
+
   return (
     <div
       className="global-bg-layer"
@@ -250,6 +254,12 @@ function GlobalBackgroundImpl({
           )
         )}
       </AnimatePresence>
+
+      <ShaderSceneLayer
+        shaderId={shaderId}
+        resolvedTheme={resolvedTheme}
+        paused={background.paused}
+      />
 
       {totalDimming > 0 && (
         <div
