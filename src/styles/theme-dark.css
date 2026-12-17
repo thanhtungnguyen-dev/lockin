@@ -73,11 +73,15 @@ html[data-theme='dark'] .focus-warning-backdrop {
   --fw-accent-ink: oklch(86% 0.1 27);
 }
 
-/* Focus-room timer dial in the (non-scene) dark theme: dim track + ticks instead of pale pink */
-html[data-theme='dark'] .focus-room-overlay[data-scene='off'] .focus-svg-ring line {
+/* Focus-room timer dial in dark theme (all scenes & Dark+Glass): dim translucent track + crisp ticks */
+html[data-theme='dark'] .focus-room-overlay .focus-svg-ring line {
   stroke: oklch(100% 0 0 / 0.22);
 }
 
-html[data-theme='dark'] .focus-room-overlay[data-scene='off'] .focus-svg-ring circle:nth-of-type(1) {
-  stroke: oklch(100% 0 0 / 0.1);
+html[data-theme='dark'] .focus-room-overlay .focus-svg-ring line:nth-of-type(5n + 1) {
+  stroke: oklch(100% 0 0 / 0.38);
+}
+
+html[data-theme='dark'] .focus-room-overlay .focus-svg-ring circle:nth-of-type(1) {
+  stroke: oklch(100% 0 0 / 0.12);
 }

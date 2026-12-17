@@ -5029,6 +5029,7 @@ html.is-focus-immersive .camera-preview.is-room {
   position: relative;
   overflow: hidden;
   isolation: isolate;
+  flex-shrink: 0;
   width: 100%;
   border: 1px solid transparent;
   border-radius: var(--radius-control);

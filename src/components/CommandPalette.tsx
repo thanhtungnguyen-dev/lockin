@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BarChart3,
   BookOpen,
   CalendarDays,
   CloudRain,
   Coffee,
+  Gem,
+  Gift,
   GraduationCap,
   Kanban,
   LayoutGrid,
@@ -18,6 +20,7 @@ import {
   Sparkles,
   Timer,
   X,
+  Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { MOTION_EASE, MOTION_SPRING } from '../motion';
@@ -40,6 +43,10 @@ export interface CommandPaletteProps {
   onToggleExam?: () => void;
   onToggleDynamicIsland?: () => void;
   onSelectCardSearch: (query: string) => void;
+  onOpenCollection?: () => void;
+  onStartStreakSaver?: () => void;
+  onClaimCheckin?: () => void;
+  checkinClaimed?: boolean;
 }
 
 interface ParsedFocusCommand {
@@ -111,11 +118,17 @@ export function CommandPalette({
   onToggleExam,
   onToggleDynamicIsland,
   onSelectCardSearch,
+  onOpenCollection,
+  onStartStreakSaver,
+  onClaimCheckin,
+  checkinClaimed = false,
 }: CommandPaletteProps) {
   const prefersReduced = Boolean(useReducedMotion());
   const en = language === 'en';
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollActiveRef = useRef(false);
 
   // Reset the query each time the palette opens (adjusting state during render, not in an effect).
   const [wasOpen, setWasOpen] = useState(open);
@@ -154,6 +167,57 @@ export function CommandPalette({
       : [];
 
     const quickActions: PaletteEntry[] = [
+      ...(onClaimCheckin
+        ? [
+            {
+              id: 'act-claim-checkin',
+              group: 'action' as const,
+              title: en ? 'Claim Daily Check-in' : 'Nhận quà điểm danh hằng ngày',
+              subtitle: checkinClaimed
+                ? en
+                  ? 'Already claimed today · come back tomorrow'
+                  : 'Hôm nay đã nhận · mai quay lại nhé'
+                : en
+                  ? 'Daily Spark: +15–40 Gems, XP & Mochi Bond'
+                  : 'Tia sáng hằng ngày: +15–40 Gems, XP & gắn kết Mochi',
+              icon: <Gift size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onClaimCheckin();
+              },
+            },
+          ]
+        : []),
+      ...(onStartStreakSaver
+        ? [
+            {
+              id: 'act-streak-saver',
+              group: 'action' as const,
+              title: en ? '5m Streak Saver Focus' : 'Focus 5 phút giữ chuỗi',
+              subtitle: en ? 'Tiny session that keeps your streak alive' : 'Phiên nhỏ để chuỗi ngày không bị đứt',
+              icon: <Zap size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onStartStreakSaver();
+              },
+            },
+          ]
+        : []),
+      ...(onOpenCollection
+        ? [
+            {
+              id: 'act-open-collection',
+              group: 'action' as const,
+              title: en ? 'Open Collection & 3D Mochi' : 'Mở Bộ sưu tập & Mochi 3D',
+              subtitle: en ? 'Shop, chests, quests and your Mochi' : 'Cửa hàng, rương, nhiệm vụ và Mochi của bạn',
+              icon: <Gem size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onOpenCollection();
+              },
+            },
+          ]
+        : []),
       ...(onTogglePureZen
         ? [
             {
@@ -426,6 +490,10 @@ export function CommandPalette({
     onToggleDynamicIsland,
     onOpenWeeklyReport,
     onSelectCardSearch,
+    onOpenCollection,
+    onStartStreakSaver,
+    onClaimCheckin,
+    checkinClaimed,
   ]);
 
   // Keep the highlighted row inside the (filtered) list.
@@ -440,9 +508,11 @@ export function CommandPalette({
         onClose();
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
+        scrollActiveRef.current = true;
         setSelectedIndex((i) => (entries.length > 0 ? (i + 1) % entries.length : 0));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
+        scrollActiveRef.current = true;
         setSelectedIndex((i) =>
           entries.length > 0 ? (i - 1 + entries.length) % entries.length : 0
         );
@@ -457,6 +527,14 @@ export function CommandPalette({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, entries, selectedIndex, onClose]);
+
+  // Keep the keyboard-highlighted row visible while arrowing through a long list.
+  useEffect(() => {
+    if (!open || !scrollActiveRef.current) return;
+    scrollActiveRef.current = false;
+    const el = listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+  }, [open, selectedIndex]);
 
   return (
     <AnimatePresence>
@@ -519,7 +597,7 @@ export function CommandPalette({
               </button>
             </div>
 
-            <div className="command-palette-list" role="listbox">
+            <div className="command-palette-list" role="listbox" ref={listRef}>
               {entries.length === 0 ? (
                 <p className="command-palette-empty">
                   {en ? 'No matching actions or cards.' : 'Không tìm thấy lệnh hoặc thẻ phù hợp.'}

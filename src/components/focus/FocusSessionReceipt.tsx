@@ -1,4 +1,4 @@
-import { Check, Sparkles, X } from 'lucide-react';
+import { BookOpen, Check, Play, Sparkles, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { memo, useState, type FormEvent } from 'react';
 import { MOTION_EASE } from '../../motion';
@@ -11,6 +11,11 @@ interface FocusSessionReceiptProps {
   lastLeisureMin: number;
   onSaveReflection: (sessionId: string, reflection: string) => void;
   onDismiss: () => void;
+  /** Cards due today (drives the Quick Review button). */
+  dueCount?: number;
+  onQuickReview?: () => void;
+  /** Provided only when no session is running, so the next round can start in one click. */
+  onStartNextRound?: () => void;
 }
 
 export const FocusSessionReceipt = memo(function FocusSessionReceipt({
@@ -20,6 +25,9 @@ export const FocusSessionReceipt = memo(function FocusSessionReceipt({
   lastLeisureMin,
   onSaveReflection,
   onDismiss,
+  dueCount = 0,
+  onQuickReview,
+  onStartNextRound,
 }: FocusSessionReceiptProps) {
   const prefersReduced = useReducedMotion();
   const en = language === 'en';
@@ -92,6 +100,33 @@ export const FocusSessionReceipt = memo(function FocusSessionReceipt({
           </span>
         )}
       </div>
+
+      {(onStartNextRound || (onQuickReview && dueCount > 0)) && (
+        <div className="focus-receipt-next" data-testid="focus-receipt-next">
+          {onStartNextRound && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              data-testid="focus-receipt-next-round"
+              onClick={onStartNextRound}
+            >
+              <Play size={13} strokeWidth={2.2} aria-hidden="true" />
+              <span>{en ? 'Start Next Round' : 'Bắt đầu vòng tiếp theo'}</span>
+            </button>
+          )}
+          {onQuickReview && dueCount > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              data-testid="focus-receipt-quick-review"
+              onClick={onQuickReview}
+            >
+              <BookOpen size={13} strokeWidth={2.2} aria-hidden="true" />
+              <span>{en ? `Quick Review (${dueCount})` : `Ôn nhanh (${dueCount})`}</span>
+            </button>
+          )}
+        </div>
+      )}
 
       <form className="focus-receipt-form" onSubmit={handleSubmit}>
         <input

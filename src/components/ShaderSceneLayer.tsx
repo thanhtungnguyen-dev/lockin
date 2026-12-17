@@ -15,13 +15,13 @@ export interface ShaderSceneLayerProps {
 
 function readRootFlags() {
   if (typeof document === 'undefined') {
-    return { batterySaver: false, exam: false, maxDpr: 1.5 };
+    return { batterySaver: false, exam: false, maxDpr: 1.25 };
   }
   const ds = document.documentElement.dataset;
   return {
     batterySaver: ds.perf === 'battery_saver',
     exam: ds.exam === 'true',
-    maxDpr: ds.perf === 'balanced' ? 1.25 : 1.5,
+    maxDpr: ds.perf === 'balanced' ? 1.0 : 1.25,
   };
 }
 

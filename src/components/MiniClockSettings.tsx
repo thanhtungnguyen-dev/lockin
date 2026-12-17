@@ -375,8 +375,8 @@ const ISLAND_INSTANT_PRESETS: IslandInstantPreset[] = [
     id: 'minimal',
     viLabel: 'Tối giản',
     enLabel: 'Minimal',
-    viDesc: 'Gọn nhẹ, tự thu mảnh, ít xao nhãng',
-    enDesc: 'Compact, auto-slim, zero clutter',
+    viDesc: 'Gọn nhẹ, tự thu mảnh',
+    enDesc: 'Compact, auto-slim pill',
     patch: {
       style: 'obsidian',
       layout: 'alcove_split',
@@ -394,8 +394,8 @@ const ISLAND_INSTANT_PRESETS: IslandInstantPreset[] = [
     id: 'standard',
     viLabel: 'Tiêu chuẩn',
     enLabel: 'Standard',
-    viDesc: 'Cân bằng, hiển thị đủ đồng hồ & phản hồi',
-    enDesc: 'Balanced timer, lyrics & lively reactions',
+    viDesc: 'Cân bằng đồng hồ & phản hồi',
+    enDesc: 'Balanced timer & reactions',
     patch: {
       style: 'dark_glass',
       layout: 'alcove_split',
@@ -413,8 +413,8 @@ const ISLAND_INSTANT_PRESETS: IslandInstantPreset[] = [
     id: 'music_chill',
     viLabel: 'Chill Nhạc',
     enLabel: 'Chill Music',
-    viDesc: 'Sân khấu nhạc rộng, viền Aurora & lời bài hát',
-    enDesc: 'Wide music stage, aurora edge & live lyrics',
+    viDesc: 'Sân khấu rộng & viền Aurora',
+    enDesc: 'Wide stage, aurora & lyrics',
     patch: {
       style: 'aurora_edge',
       layout: 'music_stage',
@@ -434,8 +434,8 @@ const ISLAND_INSTANT_PRESETS: IslandInstantPreset[] = [
     id: 'ultra_quiet',
     viLabel: 'Siêu Yên Tĩnh',
     enLabel: 'Ultra Quiet',
-    viDesc: 'Chỉ hiện khi có sự kiện, ẩn khi toàn màn hình',
-    enDesc: 'Event-only, milestones & smart ghost',
+    viDesc: 'Chỉ hiện sự kiện & mốc lớn',
+    enDesc: 'Event-only & milestones',
     patch: {
       style: 'dark_glass',
       layout: 'alcove_split',
@@ -1084,7 +1084,7 @@ export function MiniClockSettings({
             </div>
           </div>
 
-          <div className="settings-row">
+          <div className="settings-row mcp-row-wrap">
             <div className="settings-row-info">
               <span className="settings-label" id="island-reaction-freq-label">
                 {en ? 'Expression frequency' : 'Tần suất xuất hiện'}
@@ -1095,7 +1095,7 @@ export function MiniClockSettings({
                   : 'Ít: chỉ hiện ở các mốc quan trọng (Hoàn thành Focus, Lên chuỗi, Cảnh báo URL), không tự bật làm phiền.'}
               </p>
             </div>
-            <div className="segmented-track" role="radiogroup" aria-labelledby="island-reaction-freq-label">
+            <div className="segmented-track mcp-segmented-nowrap" role="radiogroup" aria-labelledby="island-reaction-freq-label">
               {REACTION_FREQUENCIES.map((freq) => {
                 const active = prefs.reactionFrequency === freq;
                 return (

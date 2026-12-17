@@ -21,6 +21,7 @@ import {
 import { addDays } from './lib/time';
 import { DEFAULT_REVIEW_CAP, reviewCapRemaining } from './lib/review-cap';
 import { freshRewards, readRewards, award, acquire, openChest, settleDay } from './lib/collection';
+import { addMochiBond, claimDailyCheckin, FOCUS_BOND_XP } from './lib/daily-ritual';
 import { isActiveDay, totalReviewsForDay } from './lib/stats';
 import { createSeedPlan, creditPlanFocus, movePlanItem, newPlanId } from './lib/plan';
 import { normalizeExams } from './lib/exam-countdown';
@@ -805,6 +806,7 @@ export type AppAction =
   | { type: 'COLLECTION_OPEN'; roll: number; pick: number; expected: number }
   | { type: 'COLLECTION_BUY'; id: string; today: string }
   | { type: 'COLLECTION_DAY'; today: string }
+  | { type: 'COLLECTION_CHECKIN'; today: string; streak: number }
   | { type: 'COLLECTION_PREF'; pref: 'exam'|'floating'; value: boolean }
   | { type: 'COLLECTION_PACK'; pack: 'playful'|'wood'|'off' }
   | { type: 'FOCUS_RESUME'; now: number }
@@ -1017,6 +1019,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'COLLECTION_DAY': {
       const rewards=settleDay(wallet,action.today,day=>isActiveDay(state,day));
       return rewards===state.rewards?state:{...state,rewards};
+    }
+    case 'COLLECTION_CHECKIN': {
+      const rewards = claimDailyCheckin(wallet, action.today, action.streak);
+      return rewards === wallet ? state : { ...state, rewards };
     }
     case 'COLLECTION_PREF': return {...state,rewards:{...wallet,[action.pref]:action.value}};
     case 'COLLECTION_PACK': return {...state,rewards:{...wallet,pack:action.pack}};
@@ -1392,7 +1398,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         return {
           ...state,
           leisure,
-          rewards: award(wallet,action.today,'focus',target.focusMinutes,target.manuallyPaused),
+          rewards: addMochiBond(award(wallet,action.today,'focus',target.focusMinutes,target.manuallyPaused),FOCUS_BOND_XP),
           plan: planItems === state.plan.items ? state.plan : { ...state.plan, items: planItems },
           focus: {
             ...state.focus,

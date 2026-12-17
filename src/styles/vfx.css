@@ -89,6 +89,10 @@
   outline-offset: 2px;
 }
 
+body:has([data-zen='true']) .vfx-quality-notice {
+  display: none !important;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .vfx-quality-notice {
     animation: vfx-rise var(--dur-base) var(--ease-emphasized) both;
@@ -355,6 +359,20 @@
   --shockwave-glow: oklch(80% 0.16 70 / 0.3);
 }
 
+.celebration-specular-bloom {
+  position: absolute;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    oklch(100% 0 0 / 0.46) 0%,
+    var(--shockwave-glow) 42%,
+    transparent 74%
+  );
+  will-change: transform, opacity;
+}
+
 .celebration-shockwave-ring {
   position: absolute;
   width: 280px;
@@ -371,6 +389,65 @@
   width: 220px;
   height: 220px;
   border-width: 1.5px;
+}
+
+.celebration-shockwave-ring.is-specular {
+  width: 176px;
+  height: 176px;
+  border-width: 1.5px;
+  border-color: oklch(98% 0.03 85 / 0.72);
+  box-shadow:
+    0 0 20px var(--shockwave-color),
+    inset 0 0 14px oklch(100% 0 0 / 0.32);
+}
+
+.celebration-card {
+  overflow: hidden;
+}
+
+.celebration-card-gleam {
+  position: absolute;
+  inset: -40% -60%;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 36%,
+    oklch(100% 0 0 / 0.34) 48%,
+    oklch(100% 0 0 / 0.52) 50%,
+    oklch(100% 0 0 / 0.14) 54%,
+    transparent 64%
+  );
+  transform: translateX(-65%) skewX(-16deg);
+  animation: celebration-card-gleam-sweep 920ms var(--ease-emphasized) 120ms both;
+}
+
+:root[data-theme='dark'] .celebration-card-gleam {
+  background: linear-gradient(
+    115deg,
+    transparent 36%,
+    oklch(100% 0 0 / 0.16) 48%,
+    oklch(100% 0 0 / 0.30) 50%,
+    oklch(100% 0 0 / 0.08) 54%,
+    transparent 64%
+  );
+}
+
+@keyframes celebration-card-gleam-sweep {
+  from {
+    opacity: 0;
+    transform: translateX(-65%) skewX(-16deg);
+  }
+  18% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(65%) skewX(-16deg);
+  }
 }
 
 .celebration-card .celebration-stats {
@@ -419,12 +496,14 @@
     inset 0 1px 0 oklch(100% 0 0 / 0.45);
 }
 
-:root[data-exam='true'] .celebration-shockwave-stage {
+:root[data-exam='true'] .celebration-shockwave-stage,
+:root[data-exam='true'] .celebration-card-gleam {
   display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .celebration-shockwave-stage {
+  .celebration-shockwave-stage,
+  .celebration-card-gleam {
     display: none;
   }
 }

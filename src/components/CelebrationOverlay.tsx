@@ -181,16 +181,28 @@ function CelebrationOverlayImpl({
               aria-hidden="true"
             >
               <motion.span
+                className="celebration-specular-bloom"
+                initial={{ scale: 0.35, opacity: 0.72 }}
+                animate={{ scale: 1.55, opacity: 0 }}
+                transition={{ duration: 0.85, ease: MOTION_EASE }}
+              />
+              <motion.span
                 className="celebration-shockwave-ring is-outer"
                 initial={{ scale: 0.42, opacity: 0.78 }}
-                animate={{ scale: 1.85, opacity: 0 }}
-                transition={{ duration: 0.95, ease: MOTION_EASE }}
+                animate={{ scale: 1.9, opacity: 0 }}
+                transition={{ duration: 0.96, ease: MOTION_EASE }}
               />
               <motion.span
                 className="celebration-shockwave-ring is-inner"
                 initial={{ scale: 0.36, opacity: 0.9 }}
-                animate={{ scale: 1.45, opacity: 0 }}
-                transition={{ duration: 0.72, ease: MOTION_EASE, delay: 0.08 }}
+                animate={{ scale: 1.48, opacity: 0 }}
+                transition={{ duration: 0.74, ease: MOTION_EASE, delay: 0.08 }}
+              />
+              <motion.span
+                className="celebration-shockwave-ring is-specular"
+                initial={{ scale: 0.3, opacity: 0.85 }}
+                animate={{ scale: 1.24, opacity: 0 }}
+                transition={{ duration: 0.58, ease: MOTION_EASE, delay: 0.16 }}
               />
             </div>
           )}
@@ -221,6 +233,7 @@ function CelebrationOverlayImpl({
             }
             transition={isQuiet ? { duration: 0.14 } : REWARD_SPRING}
           >
+            {!isQuiet && <span className="celebration-card-gleam" aria-hidden="true" />}
             <motion.div
               className={`celebration-emblem${showPet ? ' has-focus-pet' : ''}`}
               aria-hidden="true"

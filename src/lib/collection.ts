@@ -112,6 +112,10 @@ export interface Rewards {
   duplicate: number;
   lastXP: number;
   lastGems: number;
+  /** Day (YYYY-MM-DD) the Daily Spark check-in was last claimed. */
+  lastCheckinDay: string;
+  /** Mochi Bond XP from check-ins and finished focus blocks. */
+  mochiBondXp: number;
   exam: boolean;
   floating: boolean;
   pack: "playful" | "wood" | "off";
@@ -137,6 +141,8 @@ export function freshRewards(): Rewards {
     duplicate: 0,
     lastXP: 0,
     lastGems: 0,
+    lastCheckinDay: "",
+    mochiBondXp: 0,
     exam: false,
     floating: true,
     pack: "playful",
@@ -164,6 +170,7 @@ export function readRewards(raw: unknown): Rewards {
     "duplicate",
     "lastXP",
     "lastGems",
+    "mochiBondXp",
   ] as const)
     r[key] = count(x[key]);
   r.pity = Math.min(4, r.pity);
@@ -187,6 +194,7 @@ export function readRewards(raw: unknown): Rewards {
   r.frozen = Array.isArray(x.frozen) ? x.frozen.filter(dayKey) : [];
   r.lastDay = dayKey(x.lastDay) ? x.lastDay : "";
   r.settledWeek = dayKey(x.settledWeek) ? x.settledWeek : "";
+  r.lastCheckinDay = dayKey(x.lastCheckinDay) ? x.lastCheckinDay : "";
   r.lastDrop = cosmetics.find((i) => i.id === x.lastDrop)?.id ?? "";
   r.exam = x.exam === true;
   r.floating = x.floating !== false;

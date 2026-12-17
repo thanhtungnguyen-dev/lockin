@@ -17,7 +17,9 @@
   --pet-tilt-x: 0deg;
   --pet-tilt-y: 0deg;
   --pet-sheen-x: 50%;
-  --pet-sheen-y: 32%;
+  --pet-sheen-y: 30%;
+  --pet-rim-x: 50%;
+  --pet-rim-y: 74%;
 }
 
 .focus-pet[data-interactive='true'] {
@@ -47,15 +49,21 @@
 
 .focus-pet-ao-shadow {
   position: absolute;
-  left: 16%;
-  right: 16%;
-  bottom: 2px;
-  height: 10px;
+  left: 14%;
+  right: 14%;
+  bottom: 1px;
+  height: 11px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(28, 12, 32, 0.34), rgba(28, 12, 32, 0.08) 65%, transparent);
-  filter: blur(1.5px);
+  background: radial-gradient(
+    closest-side,
+    rgba(28, 12, 32, 0.38),
+    rgba(28, 12, 32, 0.12) 62%,
+    transparent
+  );
+  filter: blur(1.6px);
   pointer-events: none;
-  transform: scaleX(calc(1 + var(--pet-squash, 0) * -0.4));
+  transform: scale(calc(1 - var(--pet-squash, 0) * 0.55), calc(1 - var(--pet-squash, 0) * 0.25));
+  transition: transform 140ms ease;
 }
 
 .focus-pet-clay-wrap {
@@ -63,6 +71,7 @@
   inset: 0;
   pointer-events: none;
   opacity: 0;
+  transform-origin: 50% 94%;
   transition: opacity 180ms ease;
 }
 
@@ -79,55 +88,105 @@
   user-select: none;
 }
 
+/* Dual-key pointer parallax sheen: warm overhead key + subtle cool bottom-rim bounce */
 .focus-pet-rim-sheen {
   position: absolute;
   inset: 4% 8% 8%;
   border-radius: 44% 44% 40% 40%;
   pointer-events: none;
-  background: radial-gradient(
-    circle 42px at var(--pet-sheen-x, 50%) var(--pet-sheen-y, 32%),
-    rgba(255, 252, 235, 0.24),
-    rgba(255, 224, 190, 0.06) 55%,
-    transparent 76%
-  );
+  background:
+    radial-gradient(
+      circle 38px at var(--pet-sheen-x, 50%) var(--pet-sheen-y, 30%),
+      rgba(255, 252, 236, 0.28),
+      rgba(255, 224, 190, 0.08) 54%,
+      transparent 76%
+    ),
+    radial-gradient(
+      circle 36px at var(--pet-rim-x, 50%) var(--pet-rim-y, 74%),
+      rgba(147, 197, 253, 0.16),
+      transparent 72%
+    );
   mix-blend-mode: screen;
 }
 
+/* Hide 2D SVG fur silhouette & shadow when 3D Clay Mochi sphere WebP is loaded;
+   keep .focus-pet-svg-face visible and centered on the faceless 3D clay sphere! */
 .focus-pet[data-clay-loaded='true'] .focus-pet-svg-base,
 .focus-pet[data-clay-loaded='true'] .focus-pet-svg-shadow {
   opacity: 0;
+  visibility: hidden;
 }
 
+.focus-pet[data-clay-loaded='true'] .focus-pet-svg-face {
+  transform: translateY(-2px);
+}
+
+/* Multi-ring Lv 2 (tier 1) / Lv 5 (tier 2) / Lv 10 (tier 3) aura halo */
 .focus-pet-halo {
   position: absolute;
   left: 50%;
   top: 48%;
-  width: 96px;
-  height: 96px;
+  width: 98px;
+  height: 98px;
   translate: -50% -50%;
   border-radius: 50%;
   pointer-events: none;
   z-index: 0;
 }
 
+.focus-pet-halo::before,
+.focus-pet-halo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
 .focus-pet-halo[data-tier='1'] {
-  background: radial-gradient(closest-side, rgba(255, 214, 145, 0.22), transparent 74%);
+  background: radial-gradient(closest-side, rgba(255, 214, 145, 0.24), transparent 74%);
+}
+
+.focus-pet-halo[data-tier='1']::before {
+  inset: 10px;
+  border: 1.5px solid rgba(255, 214, 145, 0.34);
 }
 
 .focus-pet-halo[data-tier='2'] {
   background:
-    radial-gradient(closest-side, rgba(255, 206, 120, 0.28), transparent 72%),
-    conic-gradient(from 0deg, transparent 0 210deg, rgba(255, 224, 150, 0.42) 280deg, transparent 360deg);
-  -webkit-mask: radial-gradient(closest-side, rgba(0, 0, 0, 0.35) 58%, #000 72%, transparent 78%);
-  mask: radial-gradient(closest-side, rgba(0, 0, 0, 0.35) 58%, #000 72%, transparent 78%);
+    radial-gradient(closest-side, rgba(255, 206, 120, 0.26), transparent 72%),
+    conic-gradient(from 0deg, transparent 0 200deg, rgba(255, 224, 150, 0.5) 280deg, transparent 360deg);
+  -webkit-mask: radial-gradient(closest-side, rgba(0, 0, 0, 0.38) 56%, #000 71%, transparent 78%);
+  mask: radial-gradient(closest-side, rgba(0, 0, 0, 0.38) 56%, #000 71%, transparent 78%);
+}
+
+.focus-pet-halo[data-tier='2']::before {
+  inset: 7px;
+  border: 1.5px dashed rgba(255, 220, 130, 0.48);
+}
+
+.focus-pet-halo[data-tier='2']::after {
+  inset: -4px;
+  border: 1px solid rgba(255, 204, 112, 0.3);
 }
 
 .focus-pet-halo[data-tier='3'] {
   background:
     radial-gradient(closest-side, rgba(167, 139, 250, 0.28), transparent 72%),
-    conic-gradient(from 0deg, #fcd34d66, #f472b666, #60a5fa66, #34d39966, #fcd34d66);
-  -webkit-mask: radial-gradient(closest-side, rgba(0, 0, 0, 0.3) 56%, #000 71%, transparent 79%);
-  mask: radial-gradient(closest-side, rgba(0, 0, 0, 0.3) 56%, #000 71%, transparent 79%);
+    conic-gradient(from 0deg, #fcd34d77, #f472b677, #60a5fa77, #34d39977, #fcd34d77);
+  -webkit-mask: radial-gradient(closest-side, rgba(0, 0, 0, 0.34) 54%, #000 70%, transparent 79%);
+  mask: radial-gradient(closest-side, rgba(0, 0, 0, 0.34) 54%, #000 70%, transparent 79%);
+}
+
+.focus-pet-halo[data-tier='3']::before {
+  inset: 6px;
+  border: 1.5px solid rgba(244, 114, 182, 0.52);
+  box-shadow: 0 0 12px rgba(167, 139, 250, 0.45);
+}
+
+.focus-pet-halo[data-tier='3']::after {
+  inset: -6px;
+  border: 1.5px dashed rgba(252, 211, 77, 0.55);
 }
 
 .focus-pet-pet-sparkles {
@@ -254,7 +313,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .focus-pet[data-still='false'][data-mood='dropping'] .focus-pet-art {
+  .focus-pet[data-still='false'][data-mood='dropping'] .focus-pet-art,
+  .focus-pet[data-still='false'][data-mood='dropping'] .focus-pet-clay-wrap {
     animation: mochi-drop 720ms linear both;
   }
 
@@ -274,7 +334,8 @@
     animation: mochi-look 4s ease-in-out infinite;
   }
 
-  .focus-pet[data-still='false'][data-mood='pause-hover'] .focus-pet-art {
+  .focus-pet[data-still='false'][data-mood='pause-hover'] .focus-pet-art,
+  .focus-pet[data-still='false'][data-mood='pause-hover'] .focus-pet-clay-wrap {
     animation: mochi-shiver 340ms ease-out;
   }
 
@@ -282,8 +343,14 @@
     animation: mochi-zzz 2.6s ease-in-out infinite;
   }
 
-  .focus-pet[data-still='false']:is([data-mood='idle'], [data-mood='watching']) .focus-pet-art {
+  .focus-pet[data-still='false']:is([data-mood='idle'], [data-mood='watching']) .focus-pet-art,
+  .focus-pet[data-still='false']:is([data-mood='idle'], [data-mood='watching']) .focus-pet-clay-wrap {
     animation: mochi-breathe 3.8s ease-in-out infinite;
+  }
+
+  .focus-pet[data-rig='live'][data-still='false'] .focus-pet-clay-wrap {
+    animation: none;
+    transform: translateY(calc(var(--pet-head-y, 0px) * 0.55)) rotate(calc(var(--pet-head-rot, 0deg) * 0.6));
   }
 
   :root[data-music-vibing='true'] .focus-pet[data-still='false'][data-rig='off']:is([data-mood='idle'], [data-mood='watching']) .focus-pet-head {
@@ -368,13 +435,19 @@
     animation: pet-star-spin 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   }
 
-  .focus-pet[data-still='false'][data-mood='celebrating'] .focus-pet-art {
+  .focus-pet[data-still='false'][data-mood='celebrating'] .focus-pet-art,
+  .focus-pet[data-still='false'][data-mood='celebrating'] .focus-pet-clay-wrap {
     filter: drop-shadow(0 4px 12px #fbbf2470);
     animation: mochi-hop 520ms cubic-bezier(0.22, 1, 0.36, 1) 3;
   }
 
-  .focus-pet[data-still='false'][data-mood='poof'] .focus-pet-art {
+  .focus-pet[data-still='false'][data-mood='poof'] .focus-pet-art,
+  .focus-pet[data-still='false'][data-mood='poof'] .focus-pet-clay-wrap {
     animation: mochi-poof 210ms ease-in both;
+  }
+
+  .focus-pet[data-still='false'] .focus-pet-halo[data-tier='3']::after {
+    animation: mochi-halo-spin 22s linear infinite reverse;
   }
 
   .focus-pet[data-still='false'][data-mood='poof'] .focus-pet-puff {

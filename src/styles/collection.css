@@ -121,13 +121,24 @@
   pointer-events: none;
 }
 
+/* High-contrast emerald pill: >= 5.1:1 WCAG AA in Light theme, luminous mint in Dark theme */
 .collect-quest-pill[data-done="true"] {
-  color: #6ee7b7;
-  border-color: #34d39966;
-  background: #34d39918;
+  color: #047857;
+  border-color: rgba(5, 150, 105, 0.36);
+  background: rgba(16, 185, 129, 0.13);
 }
 
 .collect-quest-pill[data-done="true"]::after {
+  background: #059669;
+}
+
+html[data-theme="dark"] .collect-quest-pill[data-done="true"] {
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(52, 211, 153, 0.14);
+}
+
+html[data-theme="dark"] .collect-quest-pill[data-done="true"]::after {
   background: #34d399;
 }
 
@@ -1111,4 +1122,173 @@
       0 0 calc(var(--music-glow, var(--music-bass, 0)) * 22px) color-mix(in srgb, var(--music-c1, #6366f1) 70%, transparent)
     );
   }
+}
+
+/* ==========================================================================
+   3D Mochi Studio Dressing Room & Interactive WebGL PBR Stage
+   ========================================================================== */
+
+.collect-mochi-room {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 11px;
+  border-radius: 18px;
+  background:
+    radial-gradient(85% 95% at 50% 18%, oklch(74% 0.12 280 / 0.16), transparent 68%),
+    linear-gradient(165deg, oklch(from var(--surface-card) l c h / 0.96), oklch(from var(--surface-sunken) l c h / 0.92));
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 12px 26px -18px oklch(15% 0.04 265 / 0.45);
+}
+
+html[data-theme="dark"] .collect-mochi-room {
+  background:
+    radial-gradient(85% 95% at 50% 16%, oklch(64% 0.18 290 / 0.24), transparent 68%),
+    linear-gradient(165deg, #1b1830, #111322);
+  border-color: oklch(80% 0.08 280 / 0.2);
+}
+
+.collect-mochi-room[data-previewing="true"] {
+  border-color: oklch(72% 0.16 55 / 0.55);
+  box-shadow: 0 14px 30px -16px oklch(72% 0.16 55 / 0.35);
+}
+
+.collect-mochi-room-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.collect-mochi-room-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.collect-mochi-room-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+  background: oklch(from var(--surface-sunken) l c h / 0.85);
+  border: 1px solid var(--border-subtle);
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mochi-3d-stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.mochi-3d-stage--mochi-turntable {
+  height: 204px;
+  border-radius: 14px;
+  background:
+    radial-gradient(65% 65% at 50% 42%, rgba(255, 224, 178, 0.28), transparent 72%),
+    radial-gradient(75% 48% at 50% 92%, rgba(99, 102, 241, 0.14), transparent 74%),
+    linear-gradient(180deg, rgba(248, 250, 252, 0.72), rgba(241, 245, 249, 0.92));
+  border: 1px solid oklch(55% 0.04 265 / 0.12);
+  cursor: grab;
+}
+
+html[data-theme="dark"] .mochi-3d-stage--mochi-turntable {
+  background:
+    radial-gradient(62% 62% at 50% 40%, rgba(255, 198, 130, 0.16), transparent 70%),
+    radial-gradient(78% 48% at 50% 92%, rgba(129, 140, 248, 0.2), transparent 74%),
+    linear-gradient(180deg, rgba(22, 24, 46, 0.75), rgba(12, 14, 28, 0.92));
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.mochi-3d-stage--mochi-turntable:active {
+  cursor: grabbing;
+}
+
+.mochi-3d-stage--chest-3d {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.mochi-3d-stage--chest-3d:active {
+  cursor: grabbing;
+}
+
+.mochi-3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mochi-3d-fallback-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 14px rgba(24, 16, 40, 0.34));
+  pointer-events: none;
+}
+
+.mochi-3d-stage--chest-3d .mochi-3d-fallback-img {
+  padding: 4px;
+}
+
+.mochi-3d-drag-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text-secondary);
+  background: oklch(from var(--surface-card) l c h / 0.72);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(6px);
+  opacity: 0.82;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.collect-mochi-moods {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.collect-mochi-mood-btn {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  background: oklch(from var(--surface-card) l c h / 0.72);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 4px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+  white-space: nowrap;
+}
+
+.collect-mochi-mood-btn:hover {
+  color: var(--text-primary);
+  border-color: oklch(65% 0.12 265 / 0.45);
+}
+
+.collect-mochi-mood-btn[aria-pressed="true"] {
+  color: var(--accent-ink);
+  border-color: var(--accent-ink);
+  background: oklch(from var(--accent-ink) l c h / 0.14);
 }

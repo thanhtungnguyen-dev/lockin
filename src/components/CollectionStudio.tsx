@@ -6,7 +6,13 @@ import {
   ProfileEffect,
   SupplyIcon,
 } from "./ProfileLayers";
-import { exportSvgWithEmbeddedImages, getShop3dAssetUrl } from "../lib/shop-assets";
+import {
+  exportSvgWithEmbeddedImages,
+  getMochiClayAssetUrl,
+  getShop3dAssetUrl,
+} from "../lib/shop-assets";
+import { Mochi3DStage } from "./Mochi3DStage";
+import type { Chest3DPhase, Mochi3DMood } from "../lib/mochi-3d-engine";
 import { PetStyleContext } from "../lib/pet-context";
 import { RollingXP } from "./RewardMotion";
 import { ToggleSwitch } from "./ToggleSwitch";
@@ -132,7 +138,8 @@ export function CollectionStudio({
 
   const [group, setGroup] = useState<Category>("frame");
   const [preview, setPreview] = useState("");
-  const [phase, setPhase] = useState("idle");
+  const [phase, setPhase] = useState<Chest3DPhase>("idle");
+  const [mochiMood, setMochiMood] = useState<Mochi3DMood>("idle");
   const [exportStatus, setExportStatus] = useState<"idle" | "ok" | "err">("idle");
 
   const previewItem = findItem(preview);
@@ -297,8 +304,6 @@ export function CollectionStudio({
     }
   }
 
-  const chest3dUrl = getShop3dAssetUrl("chest");
-
   const renderArtwork = (i: Item) => {
     if (i.group === "frame") {
       const frame3dUrl = getShop3dAssetUrl("frame", i.id);
@@ -381,6 +386,7 @@ export function CollectionStudio({
   const frame = equipped.frame;
   const effect = equipped.effect;
   const pet = findItem(equipped.pet);
+  const passportClayUrl = getMochiClayAssetUrl(stage, pet?.id);
   const passportPropUrl =
     (previewItem && previewItem.group !== "effect"
       ? getShop3dAssetUrl(previewItem.group, previewItem.id)
@@ -567,17 +573,18 @@ export function CollectionStudio({
               </span>
             )}
             <span className="collect-chest-burst-ring" aria-hidden="true" />
-            <span className="collect-chest-icon" aria-hidden="true">
-              {chest3dUrl && (
-                <img
-                  src={chest3dUrl}
-                  alt=""
-                  width={56}
-                  height={56}
-                  decoding="async"
-                  className="collect-chest-3d-img"
-                />
-              )}
+            <span className="collect-chest-icon collect-chest-icon--3d">
+              <Mochi3DStage
+                mode="chest-3d"
+                chestPhase={phase}
+                chestReady={r.chests > 0}
+                rarity={receipt?.rarity ?? "Legendary"}
+                still={quiet}
+                ariaLabel={t("Rương Mochi 3D", "Interactive 3D Mochi Chest")}
+                onSquish={() => {
+                  if (!quiet) playCollectSound("pop");
+                }}
+              />
             </span>
             <div>
               <strong>
@@ -639,6 +646,48 @@ export function CollectionStudio({
         </div>
 
         <aside>
+          <div className="collect-mochi-room" data-previewing={Boolean(previewItem && previewItem.group === "pet")}>
+            <div className="collect-mochi-room-head">
+              <span className="collect-mochi-room-title">
+                <Sparkles size={13} aria-hidden="true" /> {t("Phòng thử đồ 3D", "3D Mochi Studio")}
+              </span>
+              <span className="collect-mochi-room-badge">
+                {pet ? pet[en ? "en" : "vi"] : t("Mochi nguyên bản", "Classic Clay")}
+              </span>
+            </div>
+            <Mochi3DStage
+              mode="mochi-turntable"
+              accessory={pet?.id ?? ""}
+              mood={mochiMood}
+              still={quiet}
+              dragHint={t("Kéo xoay 360° · Chạm nắn", "Drag 360° · Tap squish")}
+              ariaLabel={t("Mochi 3D xoay 360 độ", "Interactive 360-degree 3D Clay Mochi")}
+              onSquish={() => {
+                if (!quiet) playCollectSound("pop");
+              }}
+            />
+            <div className="collect-mochi-moods" role="group" aria-label={t("Biểu cảm Mochi 3D", "3D Mochi mood")}>
+              {(
+                [
+                  ["idle", t("Thư giãn", "Chill")],
+                  ["happy", t("Vui vẻ", "Joy")],
+                  ["focused", t("Tập trung", "Focus")],
+                  ["sleepy", t("Ngủ gật", "Sleepy")],
+                ] as const
+              ).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  className="collect-mochi-mood-btn"
+                  aria-pressed={mochiMood === m}
+                  onClick={() => setMochiMood(m)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div
             ref={holoStage}
             className="passport-holo-stage"
@@ -696,57 +745,58 @@ export function CollectionStudio({
                     clipPath={`url(#${uid}-avatar-clip)`}
                   />
                 ) : (
-                  <g transform="translate(128 92)">
-                  <PetAccessory skin={pet?.id} layer="back" />
-                  <path
-                    d="M22 43 17 13q0-5 5-4c10 2 20 9 24 15l9 1C62 16 69 10 79 8q5-1 5 5l-3 30c9 14 0 28-13 32-10 4-29 4-39-1C16 69 12 56 22 43Z"
-                    fill="#ffe8bc"
-                    stroke="#8b5043"
-                    strokeWidth="2.4"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="m24 17 3 17c3-4 8-6 11-7-4-5-9-8-14-10Zm53-1-4 18-11-7c5-6 10-10 15-11Z"
-                    fill="#f48995"
-                  />
-                  <ellipse cx="29" cy="58" rx="6" ry="3.2" fill="#ef8d9e" opacity=".75" />
-                  <ellipse cx="71" cy="58" rx="6" ry="3.2" fill="#ef8d9e" opacity=".75" />
-                  <g fill="#493346">
-                    <circle cx="36" cy="47" r="4.8" />
-                    <circle cx="64" cy="47" r="4.8" />
-                    <circle cx="34.5" cy="44.8" r="1.8" fill="#fff9ec" />
-                    <circle cx="62.5" cy="44.8" r="1.8" fill="#fff9ec" />
-                    <path d="m47 55 6 0-3 4Z" />
-                    {stage === "red" && (
-                      <path
-                        d="M32 53q-11 16 0 15 8 0 0-15zm36 0q-11 16 0 15 8 0 0-15z"
-                        fill="#7cdbff"
-                      />
-                    )}
-                    {stage === "worried" && (
-                      <path
-                        d="m28 40 12-4m20 0 12 4"
-                        fill="none"
-                        stroke="#a35344"
-                        strokeWidth="2.6"
-                      />
-                    )}
-                    {stage === "watch" && (
-                      <text x="86" y="36" fontSize="18" fill="#ffce82">
-                        ◷
-                      </text>
-                    )}
-                    {stage === "saved" && (
-                      <path
-                        d="M42 63q8 7 16-1"
-                        stroke="#a35757"
-                        fill="none"
-                        strokeWidth="2.6"
-                      />
-                    )}
+                  <g>
+                    <image
+                      href={passportClayUrl}
+                      x="130"
+                      y="88"
+                      width="100"
+                      height="100"
+                      preserveAspectRatio="xMidYMid meet"
+                      clipPath={`url(#${uid}-avatar-clip)`}
+                    />
+                    <g transform="translate(128 90)">
+                      <ellipse cx="30" cy="58" rx="6.2" ry="3.3" fill="#ef8d9e" opacity=".78" />
+                      <ellipse cx="70" cy="58" rx="6.2" ry="3.3" fill="#ef8d9e" opacity=".78" />
+                      <g fill="#493346">
+                        <ellipse cx="36.5" cy="46.5" rx="4.7" ry="5.5" />
+                        <ellipse cx="63.5" cy="46.5" rx="4.7" ry="5.5" />
+                        <circle cx="34.8" cy="44.2" r="1.9" fill="#fff9ec" />
+                        <circle cx="61.8" cy="44.2" r="1.9" fill="#fff9ec" />
+                        <circle cx="38.2" cy="49.2" r="0.9" fill="#ffc2aa" />
+                        <circle cx="65.2" cy="49.2" r="0.9" fill="#ffc2aa" />
+                        <path d="M47 54.5q3-2.6 6 0-2 3.8-3 3.8t-3-3.8Z" fill="#713a45" />
+                        <path
+                          d={stage === "saved" ? "M42 62q8 7 16-1" : "M43.5 60.5q3.5 5 6.5 0 3 5 6.5 0"}
+                          stroke="#713a45"
+                          fill="none"
+                          strokeWidth="1.9"
+                          strokeLinecap="round"
+                        />
+                        {stage === "red" && (
+                          <path
+                            d="M32 53q-11 16 0 15 8 0 0-15zm36 0q-11 16 0 15 8 0 0-15z"
+                            fill="#7cdbff"
+                          />
+                        )}
+                        {stage === "worried" && (
+                          <path
+                            d="m28 40 12-4m20 0 12 4"
+                            fill="none"
+                            stroke="#a35344"
+                            strokeWidth="2.6"
+                            strokeLinecap="round"
+                          />
+                        )}
+                        {stage === "watch" && (
+                          <text x="84" y="36" fontSize="18" fill="#ffce82">
+                            ◷
+                          </text>
+                        )}
+                      </g>
+                      {pet?.id && pet.id !== "phones" && <PetAccessory skin={pet.id} layer="front" />}
+                    </g>
                   </g>
-                  <PetAccessory skin={pet?.id} layer="front" />
-                </g>
                 )}
                 <svg
                   x="110"

@@ -14,10 +14,14 @@ import {
   BookOpen,
   Camera,
   CameraOff,
+  Cat,
   Check,
   Coffee,
   EyeOff,
+  Flame,
   Gauge,
+  Gem,
+  Heart,
   Maximize2,
   Minimize2,
   Moon,
@@ -29,11 +33,13 @@ import {
   RotateCcw,
   Shield,
   Shrink,
+  Sparkles,
   Square,
   Target,
   Timer,
   TriangleAlert,
   X,
+  Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -56,6 +62,8 @@ import {
   resolvePresetDurations,
 } from '../lib/focus';
 import { getDistractionCopy, type FocusGuardAlert } from '../lib/focus-guard';
+import { mochiBond, momentumStats } from '../lib/daily-ritual';
+import '../styles/daily-ritual.css';
 import { formatDuration, formatGoal, getStrings } from '../lib/i18n';
 import { getPostureCopy, type PostureAlert } from '../lib/posture';
 import { ensureAudio, playPop } from '../lib/sound';
@@ -161,6 +169,11 @@ interface FocusRoomProps {
   zenRequestNonce?: number;
   /** Optional intention override applied from Command Palette natural parsing. */
   intentionOverride?: { text: string; nonce: number } | null;
+  /** Cards due today: powers the Active Recall break bridge and the receipt Quick Review. */
+  dueCardCount?: number;
+  onOpenQuickReview?: () => void;
+  /** Starts a custom-length session (used by the 5m Streak Saver chip). */
+  onStartCustomFocus?: (minutes: number, intention?: string) => void;
 }
 
 function FocusRoomImpl({
@@ -201,6 +214,9 @@ function FocusRoomImpl({
   rankVfxStyle = 'metallic-spark',
   zenRequestNonce = 0,
   intentionOverride = null,
+  dueCardCount = 0,
+  onOpenQuickReview,
+  onStartCustomFocus,
 }: FocusRoomProps) {
   const prefersReduced = useReducedMotion();
   const dialGradId = useId().replace(/:/g, '');
@@ -574,6 +590,19 @@ function FocusRoomImpl({
     todayKey
   );
 
+  const examQuiet = Boolean(state.rewards?.exam);
+  const topPlanTask = selectablePlan[0];
+  const momentumMinutes = activeSession ? activeSession.focusMinutes : resolved.focusMinutes;
+  const momentum = useMemo(
+    () => momentumStats(state.rewards, todayKey, momentumMinutes),
+    [state.rewards, todayKey, momentumMinutes]
+  );
+  const bond = mochiBond(state.rewards?.mochiBondXp ?? 0);
+  const recallCount = Math.min(3, dueCardCount);
+  const showRecallBridge =
+    (isBreak || isBreakOffer) && dueCardCount > 0 && Boolean(onOpenQuickReview);
+  const saverLabel = lang === 'en' ? 'Streak Saver' : 'Giữ chuỗi';
+
   const goalSec = Math.max(60, state.focus.goalMinutes * 60);
   const goalPct = Math.min(100, Math.round((liveFocusSec / goalSec) * 100));
 
@@ -932,7 +961,7 @@ function FocusRoomImpl({
           </AnimatePresence>
         </div>
 
-        <div className="focus-room-topbar-actions">
+        <div className={`focus-room-topbar-actions${isRunning || isPaused ? ' is-compact' : ''}`}>
           <LeisurePopoverPill
             leisure={state.leisure}
             now={now}
@@ -954,6 +983,7 @@ function FocusRoomImpl({
               type="button"
               className="btn btn-ghost"
               onClick={onExitImmersive}
+              aria-label={lang === 'en' ? 'Exit fullscreen' : 'Thoát toàn màn hình'}
               title={lang === 'en' ? 'Exit fullscreen (Esc)' : 'Thoát toàn màn hình (Esc)'}
               data-testid="exit-immersive"
             >
@@ -968,6 +998,7 @@ function FocusRoomImpl({
               className="btn btn-ghost"
               onClick={onPopOutMiniClock}
               title={s.focus.floatClockTitle}
+              aria-label={s.focus.floatClock}
               data-testid="float-mini-clock"
             >
               <PictureInPicture2 size={15} strokeWidth={2} aria-hidden="true" />
@@ -989,6 +1020,7 @@ function FocusRoomImpl({
                   : 'Chế độ Pure Zen / Tập trung tối đa (Z)'
             }
             data-testid="focus-zen-toggle"
+            aria-label="Pure Zen"
           >
             {zenMode ? (
               <Shrink size={15} strokeWidth={2} aria-hidden="true" />
@@ -1003,6 +1035,7 @@ function FocusRoomImpl({
             className="btn"
             onClick={onMinimize}
             title={s.focus.minimize}
+            aria-label={s.focus.minimize}
             data-testid="focus-minimize-btn"
           >
             <Minimize2 size={15} strokeWidth={2} aria-hidden="true" />
@@ -1259,6 +1292,68 @@ function FocusRoomImpl({
             )}
           </AnimatePresence>
 
+          {!activeSession && (
+            <div className="focus-mochi-greeting" data-testid="focus-mochi-greeting">
+              <span className="daily-welcome-mochi" aria-hidden="true">
+                <Cat size={16} strokeWidth={2} />
+              </span>
+              <span className="focus-mochi-greeting-body">
+                <strong>{lang === 'en' ? 'Mochi is ready when you are' : 'Mochi đã sẵn sàng cùng bạn'}</strong>
+                <span className="tabular-nums">
+                  {lang === 'en' ? `Bond Lv ${bond.level}` : `Gắn kết Lv ${bond.level}`}
+                  {streak > 0 ? ` · ${lang === 'en' ? `${streak}-day streak` : `chuỗi ${streak} ngày`}` : ''}
+                  {dueCardCount > 0
+                    ? ` · ${lang === 'en' ? `${dueCardCount} due cards` : `${dueCardCount} thẻ đến hạn`}`
+                    : ''}
+                </span>
+              </span>
+              <Heart size={14} strokeWidth={2.2} aria-hidden="true" />
+            </div>
+          )}
+
+          {!activeSession && (topPlanTask || onStartCustomFocus) && (
+            <div
+              className="focus-quick-chips"
+              role="group"
+              aria-label={lang === 'en' ? 'Quick intentions' : 'Ý định nhanh'}
+              data-testid="focus-quick-chips"
+            >
+              {topPlanTask && (
+                <button
+                  type="button"
+                  className={`focus-quick-chip${selectedTaskId === topPlanTask.id ? ' is-selected' : ''}`}
+                  data-testid="focus-chip-top-task"
+                  title={topPlanTask.title}
+                  onClick={() => {
+                    const text = topPlanTask.title.slice(0, 120);
+                    setSelectedTaskId(topPlanTask.id);
+                    setIntention(text);
+                    saveStoredIntention(null, text);
+                  }}
+                >
+                  <Target size={12} strokeWidth={2.2} aria-hidden="true" />
+                  <span>
+                    #{topPlanTask.number} {topPlanTask.title}
+                  </span>
+                </button>
+              )}
+              {onStartCustomFocus && (
+                <button
+                  type="button"
+                  className="focus-quick-chip is-saver"
+                  data-testid="focus-chip-streak-saver"
+                  onClick={() => {
+                    ensureAudio();
+                    onStartCustomFocus(5, saverLabel);
+                  }}
+                >
+                  <Zap size={12} strokeWidth={2.2} aria-hidden="true" />
+                  <span>{lang === 'en' ? '5m Streak Saver' : '5 phút giữ chuỗi'}</span>
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="focus-task-picker">
             <label htmlFor="focus-task-select">{s.focus.taskLabel}</label>
             {activeSession ? (
@@ -1469,6 +1564,60 @@ function FocusRoomImpl({
             </motion.div>
           </AnimatePresence>
 
+          {showRecallBridge && (
+            <div className="focus-recall-bridge" data-testid="focus-recall-bridge">
+              <span>
+                {lang === 'en'
+                  ? `${dueCardCount} card${dueCardCount === 1 ? '' : 's'} due: lock in what you just learned`
+                  : `${dueCardCount} thẻ đến hạn: củng cố điều vừa học`}
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="focus-quick-recall-btn"
+                onClick={onOpenQuickReview}
+              >
+                <BookOpen size={13} strokeWidth={2.2} aria-hidden="true" />
+                <span>
+                  {lang === 'en' ? `Quick Recall (${recallCount} cards)` : `Ôn nhanh (${recallCount} thẻ)`}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {!examQuiet && !zenMode && (
+            <div className="focus-momentum-strip" data-testid="focus-momentum-strip" aria-label={lang === 'en' ? 'Live momentum' : 'Đà tập trung'}>
+              <span
+                className={`daily-pill${momentum.chain >= 1 ? ' is-accent' : ''}`}
+                title={lang === 'en' ? 'Combo multiplier for your next focus block' : 'Hệ số combo cho phiên tiếp theo'}
+              >
+                <Flame size={12} strokeWidth={2.2} aria-hidden="true" />
+                <span className="tabular-nums">Combo ×{momentum.comboX}</span>
+              </span>
+              {(momentum.fever || state.rewards?.fever) && (
+                <span className="daily-pill is-fever">🔥 Fever ×2</span>
+              )}
+              <span className="daily-pill tabular-nums" title={lang === 'en' ? 'Projected reward for this block' : 'Thưởng dự kiến cho phiên này'}>
+                <Sparkles size={12} strokeWidth={2.2} aria-hidden="true" />
+                <span>
+                  +{momentum.projectedXp} XP
+                </span>
+                <Gem size={11} strokeWidth={2.2} aria-hidden="true" />
+                <span>+{momentum.projectedGems}</span>
+              </span>
+              <span
+                className={`daily-pill tabular-nums${momentum.questDone ? ' is-done' : ''}`}
+                title={lang === 'en' ? 'Daily Quest: 2 blocks, 30 min, 10 reviews' : 'Nhiệm vụ ngày: 2 phiên, 30 phút, 10 lượt ôn'}
+              >
+                <Target size={12} strokeWidth={2.2} aria-hidden="true" />
+                <span>
+                  {momentum.questDone ? '✓ ' : ''}
+                  {lang === 'en' ? 'Quest' : 'NV ngày'} {Math.min(momentum.blocks, 2)}/2 · {Math.min(momentum.minutes, 30)}/30m
+                </span>
+              </span>
+            </div>
+          )}
+
           {activeEmbedUrl && !state.rewards?.exam && (
             <div className="focus-lyric-strip-wrap">
               <div className="focus-lyric-toggle-row">
@@ -1607,6 +1756,17 @@ function FocusRoomImpl({
                       : 0
                   }
                   onSaveReflection={onSaveReflection}
+                  dueCount={dueCardCount}
+                  onQuickReview={onOpenQuickReview}
+                  onStartNextRound={
+                    activeSession
+                      ? undefined
+                      : () => {
+                          ensureAudio();
+                          setDismissedReceiptId(latestDone.id);
+                          onStart(preset, selectedTaskId || undefined);
+                        }
+                  }
                   onDismiss={() => setDismissedReceiptId(latestDone.id)}
                 />
               </AnimatePresence>

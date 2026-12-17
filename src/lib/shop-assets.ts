@@ -42,6 +42,17 @@ export function getShop3dAssetUrl(
   return null;
 }
 
+/** Resolves the matching Blender 3D Clay Mochi WebP portrait for FocusPet & Study Passport export. */
+export function getMochiClayAssetUrl(stage?: string, skin?: string, mood?: string): string {
+  const base = `${resolveShopAssetBase()}mochi-3d/`;
+  if (skin === 'phones') return `${base}mochi-headphones.webp`;
+  if (mood === 'alert' || stage === 'red' || stage === 'worried') return `${base}mochi-base-angry.webp`;
+  if (mood === 'sleepy' || stage === 'saved') return `${base}mochi-base-mint.webp`;
+  if (mood === 'pause-hover' || stage === 'watch') return `${base}mochi-base-curious.webp`;
+  if (mood === 'watching') return `${base}mochi-patrol-bino.webp`;
+  return `${base}mochi-base-warm.webp`;
+}
+
 export const ALL_SHOP_3D_FILES: readonly string[] = [
   'frame-ears.webp',
   'frame-solar.webp',

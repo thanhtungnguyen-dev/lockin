@@ -1,0 +1,289 @@
+/* Daily Welcome-Back ritual, Focus Room momentum strip, Mochi greeting, intention chips, recall bridge. */
+
+/* ---------- Daily Welcome-Back banner (floats bottom-right of the content surface) ---------- */
+.daily-welcome {
+  position: absolute;
+  right: 20px;
+  left: auto;
+  bottom: 20px;
+  z-index: 20;
+  width: min(372px, calc(100% - 40px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 14px 13px;
+  border-radius: 16px;
+  color: var(--text-primary);
+  border: 1px solid color-mix(in oklch, var(--accent-coral) 30%, var(--border-subtle));
+  background: color-mix(in oklch, var(--accent-coral) 7%, var(--surface-card));
+  box-shadow: var(--shadow-popover, 0 14px 40px oklch(20% 0.03 265 / 0.18));
+  backdrop-filter: blur(14px);
+}
+
+.daily-welcome-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.daily-welcome-mochi {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  color: var(--accent-ink);
+  background: var(--accent-tint);
+}
+
+.daily-welcome-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.daily-welcome-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.daily-welcome-hook {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.daily-welcome-close {
+  flex: none;
+}
+
+.daily-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.daily-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill, 999px);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  background: color-mix(in oklch, var(--surface-card) 70%, transparent);
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.daily-pill.is-accent {
+  color: var(--accent-ink);
+  background: color-mix(in oklch, var(--accent-coral) 14%, transparent);
+  border-color: color-mix(in oklch, var(--accent-coral) 34%, transparent);
+}
+
+.daily-bond-bar {
+  position: relative;
+  width: 38px;
+  height: 5px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: color-mix(in oklch, var(--text-muted) 22%, transparent);
+}
+
+.daily-bond-bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--accent-coral);
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.daily-welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.daily-welcome-actions .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-width: 0;
+}
+
+.daily-welcome-actions .btn > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.daily-welcome-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------- Focus Room: idle Mochi greeting + quick intention chips ---------- */
+.focus-mochi-greeting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  background: color-mix(in oklch, var(--surface-card) 62%, transparent);
+  border: 1px solid var(--border-subtle);
+}
+
+.focus-mochi-greeting strong {
+  color: var(--text-primary);
+}
+
+.focus-mochi-greeting .daily-welcome-mochi {
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+}
+
+.focus-mochi-greeting-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.focus-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.focus-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill, 999px);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: color-mix(in oklch, var(--surface-card) 66%, transparent);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    background-color 0.18s ease;
+}
+
+.focus-quick-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-quick-chip:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in oklch, var(--accent-coral) 50%, var(--border-subtle));
+}
+
+.focus-quick-chip.is-selected,
+.focus-quick-chip.is-saver {
+  color: var(--accent-ink);
+  background: color-mix(in oklch, var(--accent-coral) 13%, transparent);
+  border-color: color-mix(in oklch, var(--accent-coral) 38%, transparent);
+}
+
+/* ---------- Focus Room: live momentum strip ---------- */
+.focus-momentum-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.focus-momentum-strip .daily-pill.is-fever {
+  color: var(--accent-ink);
+  background: color-mix(in oklch, oklch(80% 0.17 70) 30%, transparent);
+  border-color: color-mix(in oklch, oklch(70% 0.17 60) 55%, transparent);
+}
+
+.focus-momentum-strip .daily-pill.is-done {
+  color: var(--accent-teal-ink);
+  background: var(--accent-teal-tint);
+  border-color: color-mix(in oklch, var(--accent-teal) 40%, transparent);
+}
+
+/* ---------- Focus Room: active-recall break bridge ---------- */
+.focus-recall-bridge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: color-mix(in oklch, var(--accent-teal) 9%, transparent);
+  border: 1px solid color-mix(in oklch, var(--accent-teal) 30%, var(--border-subtle));
+}
+
+/* ---------- Focus Room: de-cluttered running topbar (icon-first secondary actions) ---------- */
+.focus-room-topbar-actions.is-compact .btn > span:not(.sr-only),
+.focus-room-topbar-actions.is-compact .btn > .focus-kbd {
+  display: none;
+}
+
+.focus-room-topbar-actions.is-compact .btn {
+  min-width: 34px;
+  padding-inline: 9px;
+  justify-content: center;
+}
+
+/* ---------- Session receipt next actions ---------- */
+.focus-receipt-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.focus-receipt-next .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+html[data-exam='true'] .daily-welcome,
+html[data-exam='true'] .focus-momentum-strip,
+.focus-room-overlay[data-zen='true'] .focus-momentum-strip,
+.focus-room-overlay[data-zen='true'] .focus-mochi-greeting,
+.focus-room-overlay[data-zen='true'] .focus-quick-chips {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .daily-bond-bar > i,
+  .focus-quick-chip {
+    transition: none;
+  }
+}

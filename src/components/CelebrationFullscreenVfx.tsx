@@ -23,6 +23,10 @@ const RAINBOW = ['#ff536d', '#ff963d', '#fff174', '#78ffd0', '#57ccff', '#9f8bff
 const METALLIC = ['#ffeac2', '#ffcb71', '#fff6d6', '#f1a747'];
 const ELECTRIC = ['#e9fbff', '#5acfff', '#b1f2ff', '#9f95ff'];
 const FLAME = ['#ffe084', '#ff952d', '#ffd36b', '#ff5935'];
+const RAINBOW_LIGHT = ['#e11d48', '#ea580c', '#ca8a04', '#059669', '#0284c7', '#7c3aed', '#db2777'];
+const METALLIC_LIGHT = ['#d97706', '#b45309', '#f59e0b', '#c2410c'];
+const ELECTRIC_LIGHT = ['#0284c7', '#2563eb', '#4f46e5', '#0891b2'];
+const FLAME_LIGHT = ['#dc2626', '#ea580c', '#d97706', '#e11d48'];
 
 function lightningPoints(a: Point, b: Point, spread: number, depth: number, points: Point[]) {
   if (depth === 0) {
@@ -62,7 +66,8 @@ export const CelebrationFullscreenVfx = memo(function CelebrationFullscreenVfx({
     const solar = style === 'solar-inferno';
     const electric = style === 'electric-orbit';
     const prism = style === 'prismatic-rainbow';
-    const palette = fire ? FLAME : electric ? ELECTRIC : prism ? RAINBOW : METALLIC;
+    const darkPalette = fire ? FLAME : electric ? ELECTRIC : prism ? RAINBOW : METALLIC;
+    const lightPalette = fire ? FLAME_LIGHT : electric ? ELECTRIC_LIGHT : prism ? RAINBOW_LIGHT : METALLIC_LIGHT;
     const engine = getVfxEngine();
     // Typed-array pool: emitting never allocates. Burst particles get air drag, embers do not.
     const particles = new ParticlePool(Math.max(8, Math.ceil(particleCount * 1.1)));
@@ -185,21 +190,22 @@ export const CelebrationFullscreenVfx = memo(function CelebrationFullscreenVfx({
       particles.maxLife[i] = life;
       particles.size[i] = (0.9 + Math.random() * 3.6) * strength;
       particles.spin[i] = Math.random() * TAU;
-      particles.color[i] = Math.floor(Math.random() * palette.length);
+      particles.color[i] = Math.floor(Math.random() * darkPalette.length);
       particles.kind[i] = burst ? KIND_BURST : 0;
     }
 
     function drawShockwave(context: CanvasRenderingContext2D) {
+      const dark = isDarkTheme();
       const radius = Math.hypot(width, height) / 2;
       context.save();
-      context.globalCompositeOperation = isDarkTheme() ? 'lighter' : 'source-over';
+      context.globalCompositeOperation = dark ? 'lighter' : 'source-over';
       if (kind === 'full' && elapsed < IGNITION_MS * 0.65) {
         const flashP = elapsed / (IGNITION_MS * 0.65);
-        const flashR = Math.max(40, radius * (0.28 + flashP * 0.45));
-        context.globalAlpha = (1 - flashP) * (isDarkTheme() ? 0.85 : 0.6);
+        const flashR = Math.max(40, radius * (0.28 + flashP * 0.48));
+        context.globalAlpha = (1 - flashP) * (dark ? 0.88 : 0.68);
         context.drawImage(haloSprite, width / 2 - flashR, height / 2 - flashR, flashR * 2, flashR * 2);
       }
-      const delays = kind === 'full' ? [0, 110, 220] : [0];
+      const delays = kind === 'full' ? [0, 95, 195] : [0];
       for (const [idx, delay] of delays.entries()) {
         const progress = (elapsed - delay) / (IGNITION_MS - delay);
         if (progress <= 0 || progress >= 1) continue;
@@ -208,11 +214,11 @@ export const CelebrationFullscreenVfx = memo(function CelebrationFullscreenVfx({
         context.arc(width / 2, height / 2, distance, 0, TAU);
         context.strokeStyle = idx === 1 ? spec.secondaryColor : spec.primaryColor;
         context.lineWidth = (kind === 'full' ? 28 : 10) * strength * (1 - progress) + 1;
-        context.globalAlpha = (1 - progress) * (kind === 'full' ? 0.25 : 0.12);
+        context.globalAlpha = (1 - progress) * (kind === 'full' ? (dark ? 0.26 : 0.32) : 0.16);
         context.stroke();
-        context.strokeStyle = idx === 2 ? '#fff7d6' : spec.secondaryColor;
-        context.lineWidth = (kind === 'full' ? 3.2 : 1.5) * strength;
-        context.globalAlpha = (1 - progress) * (kind === 'full' ? 0.78 : 0.3);
+        context.strokeStyle = idx === 2 ? (dark ? '#fff7d6' : spec.primaryColor) : spec.secondaryColor;
+        context.lineWidth = (kind === 'full' ? 3.4 : 1.6) * strength;
+        context.globalAlpha = (1 - progress) * (kind === 'full' ? (dark ? 0.82 : 0.72) : 0.36);
         context.stroke();
       }
       context.restore();
@@ -343,8 +349,10 @@ export const CelebrationFullscreenVfx = memo(function CelebrationFullscreenVfx({
     }
 
     function drawParticles(context: CanvasRenderingContext2D, dt: number) {
+      const dark = isDarkTheme();
+      const activePalette = dark ? darkPalette : lightPalette;
       context.save();
-      context.globalCompositeOperation = isDarkTheme() ? 'lighter' : 'source-over';
+      context.globalCompositeOperation = dark ? 'lighter' : 'source-over';
       context.lineCap = 'round';
       const drag = Math.exp(-dt * 1.6);
       const P = particles;
@@ -369,17 +377,17 @@ export const CelebrationFullscreenVfx = memo(function CelebrationFullscreenVfx({
         const distance = Math.max(Math.abs(x / width - 0.5), Math.abs(y / height - 0.5));
         const centerDim = elapsed < IGNITION_MS ? 1 : 0.18 + 0.82 * Math.min(1, distance * 2.8);
         const alpha = fade * centerDim;
-        const color = palette[P.color[i]];
+        const color = activePalette[P.color[i] % activePalette.length];
         context.fillStyle = color;
         context.strokeStyle = color;
         if (prism || i % 3 === 0) {
           // |sin| on the spin gives a 3D flip (flutter) to every sparkle.
           const size = P.size[i] * (0.75 + Math.abs(Math.sin(P.spin[i] + elapsed * 0.0035)));
-          context.globalAlpha = alpha * 0.26;
+          context.globalAlpha = alpha * (dark ? 0.26 : 0.22);
           context.beginPath();
           context.arc(x, y, size * 1.9, 0, TAU);
           context.fill();
-          context.globalAlpha = alpha;
+          context.globalAlpha = dark ? alpha : Math.min(1, alpha * 1.15);
           context.beginPath();
           context.moveTo(x, y - size * 1.55);
           context.lineTo(x + size * 0.48, y - size * 0.48);
@@ -392,19 +400,19 @@ export const CelebrationFullscreenVfx = memo(function CelebrationFullscreenVfx({
           context.closePath();
           context.fill();
         } else {
-          context.globalAlpha = alpha * 0.72;
+          context.globalAlpha = alpha * (dark ? 0.72 : 0.85);
           context.beginPath();
           context.moveTo(x, y);
           context.lineTo(x - P.vx[i] * 0.048, y - P.vy[i] * 0.048);
-          context.lineWidth = Math.max(1.2, P.size[i] * 0.72);
+          context.lineWidth = Math.max(1.25, P.size[i] * 0.75);
           context.stroke();
-          context.globalAlpha = alpha * 0.28;
+          context.globalAlpha = alpha * (dark ? 0.28 : 0.22);
           context.beginPath();
           context.arc(x, y, P.size[i] * 1.9, 0, TAU);
           context.fill();
-          context.globalAlpha = alpha;
+          context.globalAlpha = dark ? alpha : Math.min(1, alpha * 1.15);
           context.beginPath();
-          context.arc(x, y, P.size[i] * 0.85, 0, TAU);
+          context.arc(x, y, P.size[i] * 0.88, 0, TAU);
           context.fill();
         }
       }

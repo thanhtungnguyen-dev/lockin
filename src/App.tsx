@@ -4,6 +4,8 @@ import { COLUMN_MAP, getEasyTarget, getNextRepetitionTarget, isRepetitionColumn 
 import { Board } from './components/Board';
 import { getDropToastLabel } from './lib/drop-labels';
 import { FocusMini } from './components/FocusMini';
+import { DailyWelcomeBanner } from './components/DailyWelcomeBanner';
+import { checkinReward, hasClaimedCheckin, pickMomentumLaunch, pickTopPlanTask, type MomentumLaunch } from './lib/daily-ritual';
 import { GlobalBackground } from './components/GlobalBackground';
 import { BoardSwitcher, type BoardKind } from './components/BoardSwitcher';
 import { BulkImportModal } from './components/BulkImportModal';
@@ -3748,6 +3750,55 @@ export function App() {
     }
   }, []);
 
+  // Daily Welcome-Back ritual: 1-click Daily Spark claim, Smart Momentum Launch and Collection shortcut.
+  const checkinClaimed = hasClaimedCheckin(state.rewards, todayKey);
+  const handleClaimCheckin = useCallback(() => {
+    if (hasClaimedCheckin(state.rewards, todayKey)) {
+      pushToast(language === 'en' ? 'Daily Spark already claimed today' : 'Hôm nay bạn đã nhận Tia sáng rồi', COLUMN_MAP.today.hue);
+      return;
+    }
+    const gift = checkinReward(streak);
+    dispatch({ type: 'COLLECTION_CHECKIN', today: todayKey, streak });
+    if (!exam) playCollectSound('chime', 2);
+    pushToast(
+      language === 'en'
+        ? `Daily Spark claimed: +${gift.gems} Gems, +${gift.xp} XP, Mochi Bond +${gift.bond}`
+        : `Đã nhận Tia sáng: +${gift.gems} Gems, +${gift.xp} XP, gắn kết Mochi +${gift.bond}`,
+      COLUMN_MAP.today.hue
+    );
+  }, [state.rewards, todayKey, streak, exam, language, pushToast]);
+  const handleOpenCollection = useCallback(() => {
+    setRankSection('shop');
+    handleNavSelect('rank');
+  }, [handleNavSelect]);
+  const handleStartStreakSaver = useCallback(() => {
+    handleStartCustomFocus(5, language === 'en' ? 'Streak Saver' : 'Giữ chuỗi');
+  }, [handleStartCustomFocus, language]);
+  const handleMomentumLaunch = useCallback(
+    (launch: MomentumLaunch) => {
+      if (launch.kind === 'task') {
+        handleFocusStart('25/5', launch.taskId);
+        setFocusRoomOpen(true);
+      } else if (launch.kind === 'review') {
+        setQuickReviewOpen(true);
+      } else {
+        handleStartStreakSaver();
+      }
+    },
+    [handleFocusStart, handleStartStreakSaver]
+  );
+  const momentumLaunch = useMemo(
+    () =>
+      pickMomentumLaunch({
+        topTask: pickTopPlanTask(state.plan.items),
+        dueCount: todayCards.length,
+        streak,
+        todayFocusMin: Math.floor((state.focus.daily[todayKey] ?? 0) / 60),
+      }),
+    [state.plan.items, state.focus.daily, todayCards.length, streak, todayKey]
+  );
+  const welcomeHour = getZonedParts(now, state.settings.tz).hour;
+
   const lastViewRef=useRef(activeView);
   useEffect(()=>{
     if(activeView!==lastViewRef.current && !exam) playCollectSound('whoosh');
@@ -4094,9 +4145,25 @@ export function App() {
                 preselect={focusPreselect}
                 zenRequestNonce={zenRequestNonce}
                 intentionOverride={intentionOverride}
+                dueCardCount={todayCards.length}
+                onOpenQuickReview={openQuickReview}
+                onStartCustomFocus={handleStartCustomFocus}
               />
             </Suspense>
           )}
+          <DailyWelcomeBanner
+            language={language}
+            todayKey={todayKey}
+            hour={welcomeHour}
+            streak={streak}
+            rewards={state.rewards}
+            dueCount={todayCards.length}
+            launch={momentumLaunch}
+            hidden={exam || focusRoomOpen || Boolean(activeSession)}
+            onClaim={handleClaimCheckin}
+            onLaunch={handleMomentumLaunch}
+            onOpenCollection={handleOpenCollection}
+          />
         </main>
       </div>
 
@@ -4258,6 +4325,10 @@ export function App() {
             onToggleExam={handleToggleExam}
             onToggleDynamicIsland={popOutMiniClock}
             onSelectCardSearch={handleSelectCardSearch}
+            onOpenCollection={handleOpenCollection}
+            onStartStreakSaver={handleStartStreakSaver}
+            onClaimCheckin={handleClaimCheckin}
+            checkinClaimed={checkinClaimed}
           />
         </Suspense>
       )}

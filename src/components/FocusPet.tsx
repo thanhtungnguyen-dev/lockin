@@ -15,7 +15,7 @@ import {
   computePetPose, createBlinkClock, createSpring, PET_SPRINGS, resolvePetExpression, stepBlink, stepSpring,
   type PetPose,
 } from '../lib/pet-rig';
-import { resolveShopAssetBase } from '../lib/shop-assets';
+import { getMochiClayAssetUrl, resolveShopAssetBase } from '../lib/shop-assets';
 import { playCollectSound } from '../lib/sound';
 
 const PET_COOLDOWN_MS = 2500;
@@ -25,13 +25,7 @@ const PET_CHEER_LINES = {
 } as const;
 
 function resolveMochiClayAsset(mood: FocusPetMood, stage: string, skin: string): string {
-  const base = `${resolveShopAssetBase()}mochi-3d/`;
-  if (skin === 'phones') return `${base}mochi-headphones.webp`;
-  if (mood === 'alert' || stage === 'red' || stage === 'worried') return `${base}mochi-base-angry.webp`;
-  if (mood === 'sleepy' || stage === 'saved') return `${base}mochi-base-mint.webp`;
-  if (mood === 'pause-hover' || stage === 'watch') return `${base}mochi-base-curious.webp`;
-  if (mood === 'watching') return `${base}mochi-patrol-bino.webp`;
-  return `${base}mochi-base-warm.webp`;
+  return getMochiClayAssetUrl(stage, skin, mood);
 }
 
 function resolveHaloTier(level: number): 0 | 1 | 2 | 3 {
@@ -134,10 +128,14 @@ interface FocusPetProps {
   showBubble?: boolean;
   /** Mochi sits on a running focus session (determined brows). */
   focusing?: boolean;
+  /** Optional pre-start idle greeting line override (suppressed in exam mode). */
+  greeting?: string;
+  /** Optional callback fired when user pets Mochi. */
+  onPet?: () => void;
 }
 
 export const FocusPet = memo(function FocusPet({
-  mood, language, still = false, lineIndex = 0, showBubble = true, focusing = false,
+  mood, language, still = false, lineIndex = 0, showBubble = true, focusing = false, greeting, onPet,
 }: FocusPetProps) {
   const style=useContext(PetStyleContext);
   const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -176,39 +174,39 @@ export const FocusPet = memo(function FocusPet({
   useEffect(()=>{
     const g=gaze.current;
     const root=rootRef.current;
-    if(!g || still) return;
+    if(!root || still) return;
     let frame=0, x=0, y=0;
     const move=(e:PointerEvent)=>{
       x=e.clientX;y=e.clientY;
       if(frame) return;
       frame=requestAnimationFrame(()=>{
         frame=0;
-        const box=g.ownerSVGElement?.getBoundingClientRect();
-        if(!box) return;
+        const box=root.getBoundingClientRect();
+        if(!box.width || !box.height) return;
         const dx=Math.max(-3,Math.min(3,(x-box.left-box.width/2)/30));
         const dy=Math.max(-2,Math.min(2,(y-box.top-box.height/2)/32));
-        g.style.translate=dx+'px '+dy+'px';
-        if(root){
-          const nx=Math.max(-1,Math.min(1,(x-box.left-box.width/2)/180));
-          const ny=Math.max(-1,Math.min(1,(y-box.top-box.height/2)/180));
-          root.style.setProperty('--pet-tilt-x',`${(-ny*7).toFixed(2)}deg`);
-          root.style.setProperty('--pet-tilt-y',`${(nx*9).toFixed(2)}deg`);
-          root.style.setProperty('--pet-sheen-x',`${(50+nx*28).toFixed(1)}%`);
-          root.style.setProperty('--pet-sheen-y',`${(32+ny*24).toFixed(1)}%`);
-        }
+        if(g) g.style.translate=dx+'px '+dy+'px';
+        const nx=Math.max(-1,Math.min(1,(x-box.left-box.width/2)/180));
+        const ny=Math.max(-1,Math.min(1,(y-box.top-box.height/2)/180));
+        root.style.setProperty('--pet-tilt-x',`${(-ny*7.5).toFixed(2)}deg`);
+        root.style.setProperty('--pet-tilt-y',`${(nx*9.5).toFixed(2)}deg`);
+        root.style.setProperty('--pet-sheen-x',`${(50+nx*30).toFixed(1)}%`);
+        root.style.setProperty('--pet-sheen-y',`${(30+ny*24).toFixed(1)}%`);
+        root.style.setProperty('--pet-rim-x',`${(50-nx*34).toFixed(1)}%`);
+        root.style.setProperty('--pet-rim-y',`${(72-ny*20).toFixed(1)}%`);
       });
     };
     window.addEventListener('pointermove',move,{passive:true});
     return ()=>{
       window.removeEventListener('pointermove',move);
       cancelAnimationFrame(frame);
-      g.style.translate='';
-      if(root){
-        root.style.removeProperty('--pet-tilt-x');
-        root.style.removeProperty('--pet-tilt-y');
-        root.style.removeProperty('--pet-sheen-x');
-        root.style.removeProperty('--pet-sheen-y');
-      }
+      if(g) g.style.translate='';
+      root.style.removeProperty('--pet-tilt-x');
+      root.style.removeProperty('--pet-tilt-y');
+      root.style.removeProperty('--pet-sheen-x');
+      root.style.removeProperty('--pet-sheen-y');
+      root.style.removeProperty('--pet-rim-x');
+      root.style.removeProperty('--pet-rim-y');
     };
   },[still,mood]);
 
@@ -222,6 +220,7 @@ export const FocusPet = memo(function FocusPet({
     const pool = PET_CHEER_LINES[language === 'en' ? 'en' : 'vi'];
     setPetLine(pool[petPulseRef.current % pool.length]);
     playCollectSound('pop');
+    onPet?.();
     if (petTimerRef.current) window.clearTimeout(petTimerRef.current);
     petTimerRef.current = window.setTimeout(() => {
       setPetted(false);
@@ -237,8 +236,12 @@ export const FocusPet = memo(function FocusPet({
   const sleepy = mood === 'sleepy';
   const joy = mood === 'celebrating' || petted;
   const alert = mood === 'alert';
-  const baseLine = showBubble && !style.exam ? getFocusPetLine(mood, language, lineIndex) : undefined;
+  const baseLine = showBubble && !style.exam
+    ? (greeting && mood === 'idle' ? greeting : getFocusPetLine(mood, language, lineIndex))
+    : undefined;
   const line = petLine ?? baseLine;
+  // When 3D Clay headphones WebP is loaded, avoid rendering duplicate 2D SVG headphones on top.
+  const overlaySkin = clayLoaded && style.skin === 'phones' ? '' : style.skin;
 
   return (
     <span
@@ -289,7 +292,7 @@ export const FocusPet = memo(function FocusPet({
           </linearGradient>
         </defs>
         <ellipse className="focus-pet-svg-shadow" cx="49" cy="86" rx="32" ry="4" fill="#442342" opacity=".18" />
-        <PetAccessory skin={style.skin} layer="back" />
+        <PetAccessory skin={overlaySkin} layer="back" />
         <path className="focus-pet-tail focus-pet-svg-base" d="M63 80c11 5 32 0 37-13 4-9-3-18-10-22 1 13-9 15-15 18-8 4-11 9-12 17Z"
           fill={`url(#${tail})`} stroke="#8d5048" strokeWidth="1.7" strokeLinejoin="round" />
         <path className="focus-pet-body focus-pet-svg-base" d="M29 71c1-9 9-13 19-13 11 0 18 6 19 13l2 9c0 5-6 6-10 6H36c-6 0-10-3-9-7Z"
@@ -304,43 +307,47 @@ export const FocusPet = memo(function FocusPet({
           </g>
           <path className="focus-pet-svg-base" d="M20 58c4-5 11-7 17-3 4 3 7 6 13 6s9-3 13-6c6-4 13-2 18 3-3 13-14 17-31 17s-27-5-30-17Z" fill="#fff1da" />
           <path className="focus-pet-svg-base" d="M43 29q7-5 14-1M47 33q4-2 8-1" stroke="#fff0c8" strokeWidth="2.2" strokeLinecap="round" />
-          <ellipse cx="29" cy="58" rx="6.5" ry="3.5" fill="#ef8d9e" opacity=".77" />
-          <ellipse cx="71" cy="58" rx="6.5" ry="3.5" fill="#ef8d9e" opacity=".77" />
-          {joy ? (
-            <path className="focus-pet-stars" d={STAR_EYES} fill="#fcd361" stroke="#b7791f" strokeWidth="1.1" strokeLinejoin="round" />
-          ) : sleepy || squint ? (
-            <path d={sleepy
-              ? 'M30 50q6 6 12 0m16 0q6 6 12 0' : 'm30 48 12 2m16 0 12-2'}
-              stroke="#4b2c3a" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-          ) : (
-            <g className="focus-pet-eyes">
-              <g className="focus-pet-gaze" ref={gaze}>
-                <ellipse cx="36" cy="47" rx={wide ? 6.4 : 5.1} ry={wide ? 7.5 : 6.5} fill="#4b2c3a" />
-                <ellipse cx="64" cy="47" rx={wide ? 6.4 : 5.1} ry={wide ? 7.5 : 6.5} fill="#4b2c3a" />
-                <circle cx="34.5" cy="44.5" r="2.1" fill="#fff9ec" />
-                <circle cx="62.5" cy="44.5" r="2.1" fill="#fff9ec" />
-                <circle cx="38" cy="50" r="1" fill="#ffc2aa" />
-                <circle cx="66" cy="50" r="1" fill="#ffc2aa" />
+          {/* 2D fallback face: hidden via CSS when data-clay-loaded="true" so the 3D Clay face never double-renders */}
+          <g className="focus-pet-svg-face">
+            <ellipse cx="29" cy="58" rx="6.5" ry="3.5" fill="#ef8d9e" opacity=".77" />
+            <ellipse cx="71" cy="58" rx="6.5" ry="3.5" fill="#ef8d9e" opacity=".77" />
+            {joy ? (
+              <path className="focus-pet-stars" d={STAR_EYES} fill="#fcd361" stroke="#b7791f" strokeWidth="1.1" strokeLinejoin="round" />
+            ) : sleepy || squint ? (
+              <path d={sleepy
+                ? 'M30 50q6 6 12 0m16 0q6 6 12 0' : 'm30 48 12 2m16 0 12-2'}
+                stroke="#4b2c3a" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+            ) : (
+              <g className="focus-pet-eyes">
+                <g className="focus-pet-gaze" ref={gaze}>
+                  <ellipse cx="36" cy="47" rx={wide ? 6.4 : 5.1} ry={wide ? 7.5 : 6.5} fill="#4b2c3a" />
+                  <ellipse cx="64" cy="47" rx={wide ? 6.4 : 5.1} ry={wide ? 7.5 : 6.5} fill="#4b2c3a" />
+                  <circle cx="34.5" cy="44.5" r="2.1" fill="#fff9ec" />
+                  <circle cx="62.5" cy="44.5" r="2.1" fill="#fff9ec" />
+                  <circle cx="38" cy="50" r="1" fill="#ffc2aa" />
+                  <circle cx="66" cy="50" r="1" fill="#ffc2aa" />
+                </g>
               </g>
-            </g>
-          )}
-          {alert && <path d="m30 39 10 3m20 0 10-3" stroke="#8d5048" strokeWidth="2.5" strokeLinecap="round" />}
-          {expression === 'determined' && !alert && (
-            <path className="focus-pet-brows" d="m30 38 10 2.4m20 0 10-2.4" stroke="#8d5048" strokeWidth="2.2" strokeLinecap="round" opacity=".85" />
-          )}
-          <path d="M47 55q3-3 6 0-2 4-3 4t-3-4Z" fill="#713a45" />
-          {wide || joy || speaking ? (
-            <ellipse className={speaking?"mochi-speaking":undefined} cx="50" cy="64" rx={joy ? 4.8 : 3.5} ry="3.9" fill="#9b4256" />
-          ) : (
-            <path d={alert || squint ? 'M46 64h8' : 'M43 61q4 6 7 0 3 6 7 0'}
-              stroke="#713a45" strokeWidth="1.7" strokeLinecap="round" />
-          )}
+            )}
+            {alert && <path d="m30 39 10 3m20 0 10-3" stroke="#8d5048" strokeWidth="2.5" strokeLinecap="round" />}
+            {expression === 'determined' && !alert && (
+              <path className="focus-pet-brows" d="m30 38 10 2.4m20 0 10-2.4" stroke="#8d5048" strokeWidth="2.2" strokeLinecap="round" opacity=".85" />
+            )}
+            <path d="M47 55q3-3 6 0-2 4-3 4t-3-4Z" fill="#713a45" />
+            {wide || joy || speaking ? (
+              <ellipse className={speaking?"mochi-speaking":undefined} cx="50" cy="64" rx={joy ? 4.8 : 3.5} ry="3.9" fill="#9b4256" />
+            ) : (
+              <path d={alert || squint ? 'M46 64h8' : 'M43 61q4 6 7 0 3 6 7 0'}
+                stroke="#713a45" strokeWidth="1.7" strokeLinecap="round" />
+            )}
+            {style.stage==='worried' && <path d="m28 39 13-4m17 0 12 4" stroke="#904b39" strokeWidth="3"/>}
+          </g>
+          {/* Clean expression FX + anchored accessories kept visible over 3D Clay Mochi */}
           {mood === 'pause-hover' && <path className="focus-pet-sweat" d="M87 37c0 0-7 9-7 14a7 7 0 0 0 14 0c0-5-7-14-7-14Z"
             fill="#a1f2ff" stroke="#417c98" strokeWidth="1.4" />}
-          <PetAccessory skin={style.skin} layer="head" />
+          <PetAccessory skin={overlaySkin} layer="head" />
           {style.stage==='red' && <path d="M25 54q-8 12 0 11 7 0 0-11Zm47 0q-8 12 0 11 7 0 0-11Z" fill="#89deff"/>}
           {style.stage==='watch' && <text x="81" y="33" fontSize="17">◷</text>}
-          {style.stage==='worried' && <path d="m28 39 13-4m17 0 12 4" stroke="#904b39" strokeWidth="3"/>}
         </g>
         {mood === 'dropping' ? (
           <path className="focus-pet-svg-base" d="M29 77q-8-5-13-15c-3-7 4-10 8-4l11 11m31 7q8-5 13-15c3-7-4-10-8-4L60 68"
@@ -349,8 +356,8 @@ export const FocusPet = memo(function FocusPet({
           <path className="focus-pet-svg-base" d="M34 76c-7 0-10 8-5 9h10c5-1 2-9-5-9Zm27 0c-7 0-10 8-5 9h10c5-1 2-9-5-9Z"
             fill="#fff1d6" stroke="#8d5048" strokeWidth="1.5" />
         )}
-        <PetAccessory skin={style.skin} layer="torso" />
-        {joy && <path d="m12 28 2 4 4 2-4 2-2 4-2-4-4-2 4-2Zm80-5 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill="#fcd361" />}
+        <PetAccessory skin={overlaySkin} layer="torso" />
+        {joy && <path className="focus-pet-joy-stars" d="m12 28 2 4 4 2-4 2-2 4-2-4-4-2 4-2Zm80-5 2 5 5 2-5 2-2 5-2-5-5-2 5-2Z" fill="#fcd361" />}
         {(mood === 'idle' || mood === 'watching') && (
           <g className="focus-pet-notes" aria-hidden="true">
             <path d="M87 22v-9l6-2v7m-6 4a2.2 2.2 0 1 1-2.2-2.2 2.2 2.2 0 0 1 2.2 2.2Zm6-4a2.2 2.2 0 1 1-2.2-2.2 2.2 2.2 0 0 1 2.2 2.2Z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
