@@ -167,6 +167,7 @@ interface ActiveLayerNodes {
 
 let ctx: AudioContext | null = null;
 let limiter: DynamicsCompressorNode | null = null;
+let fatigueDip: BiquadFilterNode | null = null;
 let warmShelf: BiquadFilterNode | null = null;
 let reverbNode: ConvolverNode | null = null;
 let reverbGain: GainNode | null = null;
@@ -264,21 +265,27 @@ function ensureContext(): AudioContext | null {
     ctx = new AudioCtx();
 
     limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.setValueAtTime(-12, ctx.currentTime);
-    limiter.knee.setValueAtTime(18, ctx.currentTime);
-    limiter.ratio.setValueAtTime(6, ctx.currentTime);
-    limiter.attack.setValueAtTime(0.005, ctx.currentTime);
-    limiter.release.setValueAtTime(0.18, ctx.currentTime);
+    limiter.threshold.setValueAtTime(-14, ctx.currentTime);
+    limiter.knee.setValueAtTime(20, ctx.currentTime);
+    limiter.ratio.setValueAtTime(4, ctx.currentTime);
+    limiter.attack.setValueAtTime(0.008, ctx.currentTime);
+    limiter.release.setValueAtTime(0.22, ctx.currentTime);
+
+    fatigueDip = ctx.createBiquadFilter();
+    fatigueDip.type = 'peaking';
+    fatigueDip.frequency.setValueAtTime(3300, ctx.currentTime);
+    fatigueDip.Q.setValueAtTime(1.1, ctx.currentTime);
+    fatigueDip.gain.setValueAtTime(-2.0, ctx.currentTime);
 
     warmShelf = ctx.createBiquadFilter();
     warmShelf.type = 'highshelf';
-    warmShelf.frequency.setValueAtTime(5200, ctx.currentTime);
-    warmShelf.gain.setValueAtTime(-2.5, ctx.currentTime);
+    warmShelf.frequency.setValueAtTime(6200, ctx.currentTime);
+    warmShelf.gain.setValueAtTime(-2.8, ctx.currentTime);
 
     reverbNode = ctx.createConvolver();
     reverbNode.buffer = buildRoomImpulse(ctx);
     reverbGain = ctx.createGain();
-    reverbGain.gain.setValueAtTime(0.28, ctx.currentTime);
+    reverbGain.gain.setValueAtTime(0.18, ctx.currentTime);
 
     duckGain = ctx.createGain();
     duckGain.gain.setValueAtTime(isMutedByDuck ? 0.25 : 1, ctx.currentTime);
@@ -286,7 +293,8 @@ function ensureContext(): AudioContext | null {
     masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0, ctx.currentTime);
 
-    limiter.connect(warmShelf);
+    limiter.connect(fatigueDip);
+    fatigueDip.connect(warmShelf);
     warmShelf.connect(duckGain);
     reverbNode.connect(reverbGain);
     reverbGain.connect(duckGain);
@@ -703,43 +711,42 @@ function createLayerGraph(
     case 'brown': {
       const lowWarm = audio.createBiquadFilter();
       lowWarm.type = 'lowshelf';
-      lowWarm.frequency.setValueAtTime(110, audio.currentTime);
-      lowWarm.gain.setValueAtTime(4.0, audio.currentTime);
+      lowWarm.frequency.setValueAtTime(95, audio.currentTime);
+      lowWarm.gain.setValueAtTime(4.5, audio.currentTime);
 
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(320, audio.currentTime);
-      lp.Q.setValueAtTime(0.6, audio.currentTime);
+      lp.frequency.setValueAtTime(260, audio.currentTime);
+      lp.Q.setValueAtTime(0.55, audio.currentTime);
 
       source.connect(lowWarm);
       lowWarm.connect(lp);
       lp.connect(pan);
       extras.push(lowWarm, lp);
-      cleanups.push(attachVossModulation(audio, lp, 320, 48, pan, 0.12, 420));
+      cleanups.push(attachVossModulation(audio, lp, 260, 35, pan, 0.1, 450));
       break;
     }
     case 'pink': {
       const hp = audio.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.setValueAtTime(180, audio.currentTime);
+      hp.frequency.setValueAtTime(90, audio.currentTime);
 
-      const presence = audio.createBiquadFilter();
-      presence.type = 'peaking';
-      presence.frequency.setValueAtTime(1800, audio.currentTime);
-      presence.Q.setValueAtTime(0.7, audio.currentTime);
-      presence.gain.setValueAtTime(2.0, audio.currentTime);
+      const lowWarm = audio.createBiquadFilter();
+      lowWarm.type = 'lowshelf';
+      lowWarm.frequency.setValueAtTime(150, audio.currentTime);
+      lowWarm.gain.setValueAtTime(2.5, audio.currentTime);
 
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(5600, audio.currentTime);
+      lp.frequency.setValueAtTime(3400, audio.currentTime);
       lp.Q.setValueAtTime(0.5, audio.currentTime);
 
       source.connect(hp);
-      hp.connect(presence);
-      presence.connect(lp);
+      hp.connect(lowWarm);
+      lowWarm.connect(lp);
       lp.connect(pan);
-      extras.push(hp, presence, lp);
-      cleanups.push(attachVossModulation(audio, lp, 5200, 480, pan, 0.12, 380));
+      extras.push(hp, lowWarm, lp);
+      cleanups.push(attachVossModulation(audio, lp, 3200, 280, pan, 0.1, 400));
       break;
     }
     case 'fan': {
@@ -940,7 +947,7 @@ function startSampleLayerNode(
 
   const gain = audio.createGain();
   gain.gain.setValueAtTime(0, audio.currentTime);
-  gain.gain.setTargetAtTime(clamp01(initialGain) * 0.65, audio.currentTime, 0.14);
+  gain.gain.setTargetAtTime(clamp01(initialGain) * 0.65, audio.currentTime, 0.32);
   gain.connect(destination);
 
   const extras: AudioNode[] = [];
@@ -949,55 +956,60 @@ function startSampleLayerNode(
   if (layer === 'thunder') {
     const ls = audio.createBiquadFilter();
     ls.type = 'lowshelf';
-    ls.frequency.setValueAtTime(95, audio.currentTime);
-    ls.gain.setValueAtTime(3.0, audio.currentTime);
-    head.connect(ls);
-    head = ls;
-    extras.push(ls);
-  } else if (layer === 'forest') {
-    const hs = audio.createBiquadFilter();
-    hs.type = 'highshelf';
-    hs.frequency.setValueAtTime(3200, audio.currentTime);
-    hs.gain.setValueAtTime(2.5, audio.currentTime);
-    head.connect(hs);
-    head = hs;
-    extras.push(hs);
-  } else if (layer === 'library') {
-    const pk = audio.createBiquadFilter();
-    pk.type = 'peaking';
-    pk.frequency.setValueAtTime(2200, audio.currentTime);
-    pk.Q.setValueAtTime(0.8, audio.currentTime);
-    pk.gain.setValueAtTime(2.0, audio.currentTime);
-    head.connect(pk);
-    head = pk;
-    extras.push(pk);
-  } else if (layer === 'fan') {
-    const lp = audio.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(950, audio.currentTime);
-    head.connect(lp);
-    head = lp;
-    extras.push(lp);
-  } else if (layer === 'cafe') {
-    const pk = audio.createBiquadFilter();
-    pk.type = 'peaking';
-    pk.frequency.setValueAtTime(1500, audio.currentTime);
-    pk.Q.setValueAtTime(0.75, audio.currentTime);
-    pk.gain.setValueAtTime(1.8, audio.currentTime);
-    head.connect(pk);
-    head = pk;
-    extras.push(pk);
-  } else if (layer === 'hearth') {
-    const ls = audio.createBiquadFilter();
-    ls.type = 'lowshelf';
-    ls.frequency.setValueAtTime(180, audio.currentTime);
+    ls.frequency.setValueAtTime(85, audio.currentTime);
     ls.gain.setValueAtTime(2.0, audio.currentTime);
     head.connect(ls);
     head = ls;
     extras.push(ls);
+  } else if (layer === 'forest') {
+    const lp = audio.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(6400, audio.currentTime);
+    lp.Q.setValueAtTime(0.5, audio.currentTime);
+    head.connect(lp);
+    head = lp;
+    extras.push(lp);
+  } else if (layer === 'heavy_rain') {
+    const lp = audio.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(5800, audio.currentTime);
+    lp.Q.setValueAtTime(0.5, audio.currentTime);
+    head.connect(lp);
+    head = lp;
+    extras.push(lp);
+  } else if (layer === 'fan') {
+    const lp = audio.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1600, audio.currentTime);
+    lp.Q.setValueAtTime(0.55, audio.currentTime);
+    head.connect(lp);
+    head = lp;
+    extras.push(lp);
+  } else if (layer === 'hearth') {
+    const ls = audio.createBiquadFilter();
+    ls.type = 'lowshelf';
+    ls.frequency.setValueAtTime(160, audio.currentTime);
+    ls.gain.setValueAtTime(1.8, audio.currentTime);
+    const hs = audio.createBiquadFilter();
+    hs.type = 'highshelf';
+    hs.frequency.setValueAtTime(5500, audio.currentTime);
+    hs.gain.setValueAtTime(-1.5, audio.currentTime);
+    head.connect(ls);
+    ls.connect(hs);
+    head = hs;
+    extras.push(ls, hs);
   }
 
   head.connect(gain);
+
+  if (reverbNode) {
+    const wet = audio.createGain();
+    wet.gain.setValueAtTime(0.08, audio.currentTime);
+    gain.connect(wet);
+    wet.connect(reverbNode);
+    extras.push(wet);
+  }
+
   source.start();
   return { source, gain, extras, oscillators: [], cleanups: [] };
 }
@@ -1112,16 +1124,15 @@ export function syncAmbientEngine(ambient: AmbientSettings): boolean {
       } else {
         const gen = (layerGenerations.get(id) ?? 0) + 1;
         layerGenerations.set(id, gen);
-        const placeholder = createLayerGraph(audio, id, limiter, targetVol * 0.25);
-        activeLayers.set(id, placeholder);
         void loadSampleBuffer(audio, id).then((decoded) => {
-          if (!decoded || !mixerPlaying || !limiter) return;
+          if (!mixerPlaying || !limiter) return;
           if ((layerGenerations.get(id) ?? 0) !== gen) return;
           const liveVol = mixerLayers[id];
           if (typeof liveVol !== 'number' || liveVol <= 0.001) return;
-          const prev = activeLayers.get(id);
-          if (prev) teardownLayerNode(prev, true);
-          const nextNode = startSampleLayerNode(audio, id, decoded, limiter, liveVol);
+          if (activeLayers.has(id)) return;
+          const nextNode = decoded
+            ? startSampleLayerNode(audio, id, decoded, limiter, liveVol)
+            : createLayerGraph(audio, id, limiter, liveVol);
           activeLayers.set(id, nextNode);
         });
       }
