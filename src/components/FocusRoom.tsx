@@ -710,7 +710,7 @@ function FocusRoomImpl({
 
   return (
     <motion.section
-      className={`focus-room-overlay${open ? ' is-open' : ' is-hidden'}`}
+      className={`focus-room-overlay${open ? ' is-open' : ' is-hidden'}${isRunning && !isPaused ? ' is-focus-running' : ''}`}
       data-scene={scene}
       data-scene-animating={sceneAnimating ? 'true' : 'false'}
       aria-label={s.focus.badge}

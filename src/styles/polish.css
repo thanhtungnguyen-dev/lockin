@@ -206,3 +206,65 @@ html[data-theme='dark'] .focus-mini-idle-icon {
   content-visibility: auto;
   contain-intrinsic-size: auto 190px;
 }
+
+/* 12. Zen Auto-Soften: while a focus timer is actively counting, secondary side tools and
+       top-right actions gently recede so attention stays on the timer, and brighten on hover/focus. */
+.focus-room-overlay.is-focus-running .focus-room-right,
+.focus-room-overlay.is-focus-running .focus-room-topbar-actions {
+  opacity: 0.56;
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.focus-room-overlay.is-focus-running .focus-room-right:hover,
+.focus-room-overlay.is-focus-running .focus-room-right:focus-within,
+.focus-room-overlay.is-focus-running .focus-room-topbar-actions:hover,
+.focus-room-overlay.is-focus-running .focus-room-topbar-actions:focus-within {
+  opacity: 1;
+}
+
+/* 13. Unified tactile press & calm hover transitions across core controls. */
+.btn,
+.preset-chip,
+.nav-rail-item,
+.focus-check-row {
+  transition:
+    transform 100ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn:active:not(:disabled),
+.preset-chip:active:not(:disabled),
+.nav-rail-item:active:not(:disabled),
+.focus-check-row:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.focus-side-card,
+.summary-card {
+  transition:
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .focus-room-overlay.is-focus-running .focus-room-right,
+  .focus-room-overlay.is-focus-running .focus-room-topbar-actions,
+  .btn,
+  .preset-chip,
+  .nav-rail-item,
+  .focus-check-row,
+  .focus-side-card,
+  .summary-card {
+    transition: none !important;
+  }
+  .btn:active:not(:disabled),
+  .preset-chip:active:not(:disabled),
+  .nav-rail-item:active:not(:disabled),
+  .focus-check-row:active:not(:disabled) {
+    transform: none !important;
+  }
+}

@@ -205,8 +205,11 @@ const CameraPreview = lazy(() =>
  * first click only pays for rendering. The daily leaderboard and its rank slam are warmed too.
  */
 const IDLE_PRELOADS: Array<() => Promise<unknown>> = [
+  () => import('./components/FocusRoom'),
   () => import('./components/LearningView'),
   () => import('./components/CalendarView'),
+  () => import('./components/RankProfileView'),
+  () => import('./components/SettingsView'),
   () => import('./components/CommandPalette'),
 ];
 
@@ -238,8 +241,8 @@ export function App() {
   const prefersReduced = useReducedMotion();
   const [state, dispatch] = useReducer(appReducer, undefined, loadState);
   const [activeView, setActiveView] = useState<NavView>('board');
-  const [focusRoomOpen, setFocusRoomOpen] = useState(false);
-  const [focusRoomEver, setFocusRoomEver] = useState(false);
+  const [focusRoomOpen, setFocusRoomOpen] = useState(true);
+  const [focusRoomEver, setFocusRoomEver] = useState(true);
   if (focusRoomOpen && !focusRoomEver) {
     setFocusRoomEver(true);
   }
@@ -297,8 +300,7 @@ export function App() {
       // Ignore storage errors
     }
     setTourOpen(false);
-    setFocusRoomOpen(false);
-    setActiveView('board');
+    setFocusRoomOpen(true);
   }, []);
   const handleReplayTour = useCallback(() => {
     setTourOpen(true);
@@ -3709,7 +3711,7 @@ export function App() {
             focusRoomOpen ? 'win-content-surface is-focus-room-open' : 'win-content-surface'
           }
         >
-          <AnimatePresence mode="wait">
+          <AnimatePresence initial={false}>
             {activeView === 'board' && (
               <motion.div
                 key="view-board"
