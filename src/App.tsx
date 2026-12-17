@@ -214,7 +214,21 @@ const IDLE_PRELOADS: Array<() => Promise<unknown>> = [
   () => import('./components/RankProfileView'),
   () => import('./components/SettingsView'),
   () => import('./components/CommandPalette'),
+  () => import('./components/CollectionStudio'),
 ];
+
+const VIEW_PREFETCHERS: Partial<Record<NavView, () => Promise<unknown>>> = {
+  focus: () => import('./components/FocusRoom'),
+  learning: () => import('./components/LearningView'),
+  calendar: () => import('./components/CalendarView'),
+  rank: () => import('./components/RankProfileView'),
+  settings: () => import('./components/SettingsView'),
+};
+
+function prefetchNavView(view: NavView): void {
+  const loader = VIEW_PREFETCHERS[view];
+  if (loader) void loader().catch(() => {});
+}
 
 function preloadViewsWhenIdle(): () => void {
   if (typeof window === 'undefined') return () => {};
@@ -3911,6 +3925,7 @@ export function App() {
         <NavRail
           activeView={currentNavView}
           onSelect={handleNavSelect}
+          onPrefetch={prefetchNavView}
           todayCount={todayCards.length}
           isFocusRunning={isFocusRunning}
           language={language}

@@ -425,3 +425,52 @@ html[data-theme='dark'] .focus-mini-idle-icon {
 .focus-autochain-cancel:hover {
   border-color: var(--border-strong);
 }
+
+/* ── Web & Desktop 60-120fps Scroll, Paint Containment & Micro-Interaction Smoothness ── */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+.win-content-surface,
+.settings-content,
+.focus-room-right,
+.command-palette-list,
+.tour-card {
+  overscroll-behavior: contain;
+}
+
+.plan-card,
+.memory-card,
+.collect-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
+.nav-rail-item,
+.settings-nav-item,
+.btn {
+  transition:
+    transform 110ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    opacity 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.nav-rail-item:active:not(:disabled),
+.settings-nav-item:active:not(:disabled),
+.btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-rail-item:active:not(:disabled),
+  .settings-nav-item:active:not(:disabled),
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+

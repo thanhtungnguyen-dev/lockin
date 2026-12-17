@@ -8,6 +8,7 @@ import type { NavView } from '../types';
 interface NavRailProps {
   activeView: NavView;
   onSelect: (view: NavView) => void;
+  onPrefetch?: (view: NavView) => void;
   todayCount: number;
   isFocusRunning: boolean;
   language?: AppLanguage;
@@ -16,6 +17,7 @@ interface NavRailProps {
 function NavRailImpl({
   activeView,
   onSelect,
+  onPrefetch,
   todayCount,
   isFocusRunning,
   language = 'vi',
@@ -41,6 +43,8 @@ function NavRailImpl({
         className={`nav-rail-item${isActive ? ' is-active' : ''}`}
         data-nav={item.id}
         onClick={() => onSelect(item.id)}
+        onPointerEnter={() => onPrefetch?.(item.id)}
+        onFocus={() => onPrefetch?.(item.id)}
         aria-label={item.label}
         aria-current={isActive ? 'page' : undefined}
         title={item.label}

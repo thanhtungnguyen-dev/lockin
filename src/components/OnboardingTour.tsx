@@ -2,16 +2,22 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
+  Box,
   CalendarDays,
   Check,
+  Database,
   GraduationCap,
   LayoutGrid,
+  Palette,
+  PictureInPicture2,
+  SlidersHorizontal,
   Sparkles,
   Timer,
+  Volume2,
   type LucideIcon,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { MOTION_EASE } from '../motion';
 import '../styles/onboarding-tour.css';
 import type { AppLanguage, NavView, Settings, SettingsCategory, ThemeMode } from '../types';
@@ -33,6 +39,7 @@ interface TourStepSpec {
   icon: LucideIcon;
   boardKind?: BoardKind;
   rankSection?: RankSection;
+  settingsTab?: SettingsCategory;
   selectors: readonly string[];
   flowVi: string;
   flowEn: string;
@@ -49,7 +56,7 @@ interface TourStepSpec {
 const TOUR_EASE = MOTION_EASE;
 const TOUR_CARD_TRANSITION = { duration: 0.26, ease: TOUR_EASE } as const;
 const TOUR_PILL_SPRING = { type: 'spring' as const, stiffness: 320, damping: 32, mass: 0.85 };
-const CARD_ESTIMATE_H = 368;
+const CARD_ESTIMATE_H = 408;
 
 const TOUR_STEPS: readonly TourStepSpec[] = [
   {
@@ -60,21 +67,21 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     selectors: ['[data-testid="focus-start-btn"]', '.focus-dial-wrap', '[data-nav="focus"]'],
     flowVi: '1. Focus',
     flowEn: '1. Focus',
-    titleVi: 'Chào mừng đến LockIn — Bắt đầu chỉ 1 chạm',
+    titleVi: 'Chào mừng đến LockIn — Học ngay chỉ 1 chạm',
     titleEn: 'Welcome to LockIn — Focus in 1 Click',
     descVi:
-      'Mỗi khi nghĩ đến việc học, chỉ cần mở LockIn và bấm Bắt đầu ngay. Mọi công cụ phụ đều gọn gàng để bạn giữ trọn sự tập trung.',
+      'Mỗi khi nghĩ đến việc học, mở LockIn là vào thẳng Focus Room. Chọn nhanh chip mục tiêu, bấm Bắt đầu và đồng hành cùng Mochi 3D.',
     descEn:
-      'Whenever you want to lock in, open LockIn and press Start right away. Everything else stays out of your way until you need it.',
-    highlightsVi: ['Mở là học ngay', 'Preset 25/5 · 50/10 · 90/15', 'Mini Clock nổi'],
-    highlightsEn: ['Focus-First Launch', '25/5 · 50/10 · 90/15 Presets', 'Floating Mini Clock'],
+      'Whenever you want to study, LockIn opens straight into Focus Room. Pick a quick intention chip, press Start, and lock in with 3D Mochi.',
+    highlightsVi: ['Pure Zen (phím Z)', 'Auto-Chain Pomodoro', 'Mochi 3D chạm tương tác'],
+    highlightsEn: ['Pure Zen (Z key)', 'Auto-Chain Pomodoro', 'Interactive 3D Mochi'],
     tipsVi: [
-      'Chọn mốc thời gian, nhập nhanh 1 mục tiêu (nếu muốn) rồi bấm Bắt đầu.',
-      'Nhấn Ctrl+Shift+F bất kỳ lúc nào để bật Focus Room hoặc Mini Clock.',
+      'Nhấn phím Z khi đang tập trung để bật Pure Zen: ẩn thanh phụ, chỉ còn đồng hồ, Mochi và nền chuyển động.',
+      'Chạm vào Mochi để vuốt đầu tăng hứng khởi, hoặc bật Auto-Chain để tự nối vòng Tập trung → Nghỉ → Tập trung.',
     ],
     tipsEn: [
-      'Pick a preset, optionally jot a 1-line intention, and press Start.',
-      'Press Ctrl+Shift+F anytime to bring Focus Room or the Mini Clock forward.',
+      'Press Z during a session for Pure Zen mode: hides sidebars so only the timer, Mochi, and live scene remain.',
+      'Tap Mochi for a quick cheer, or toggle Auto-Chain to flow seamlessly between Focus and Break rounds.',
     ],
   },
   {
@@ -86,21 +93,21 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     selectors: ['.board-switcher-bar', '[data-nav="board"]'],
     flowVi: '2. Kế hoạch',
     flowEn: '2. Plan',
-    titleVi: 'Kế hoạch & Thẻ ghi nhớ ngắt quãng',
+    titleVi: 'Bảng Kế hoạch & Thẻ ghi nhớ ngắt quãng',
     titleEn: 'Plan Board & Spaced Memory',
     descVi:
-      'Ghi lại đầu việc theo cột Kanban hoặc ôn tập thẻ ghi nhớ theo lịch lặp lại ngắt quãng (1 → 3 → 7 → 14 → 30 ngày).',
+      'Quản lý đầu việc theo cột Kanban và ôn tập thẻ ghi nhớ theo thuật toán lặp lại ngắt quãng (1 → 3 → 7 → 14 → 30 ngày) kèm Quick Review.',
     descEn:
-      'Organize tasks across Kanban stages or review memory cards on an automated spaced-repetition schedule (1d → 3d → 7d → 14d → 30d).',
-    highlightsVi: ['Kanban 3 cột', 'Spaced Repetition', 'Ctrl+K tìm nhanh'],
-    highlightsEn: ['3-Column Kanban', 'Spaced Repetition', 'Ctrl+K Palette'],
+      'Organize tasks across Kanban columns and review memory cards with automated spaced repetition (1d → 3d → 7d → 14d → 30d) plus Quick Review.',
+    highlightsVi: ['Kanban + Checklist', 'Spaced Repetition', 'Ctrl+K Lệnh nhanh'],
+    highlightsEn: ['Kanban + Checklists', 'Spaced Repetition', 'Ctrl+K Natural Commands'],
     tipsVi: [
-      'Chuyển nhanh giữa Kế hoạch và Ghi nhớ ngay trên thanh trên cùng.',
-      'Nhấn Ctrl+K để mở Command Palette tìm thẻ, việc hoặc nhảy màn hình tức thì.',
+      'Nhấn Ctrl+K và gõ tự nhiên như "focus 45 ôn giải tích" hoặc "25 đọc sách" để mở phiên học tùy chỉnh tức thì.',
+      'Trong giờ nghỉ (Break), LockIn còn gợi ý nút Quick Recall 3 thẻ giúp ôn siêu nhanh không gián đoạn.',
     ],
     tipsEn: [
-      'Flip between Plan and Memory cards anytime from the top switcher.',
-      'Press Ctrl+K to open the Command Palette for instant search and navigation.',
+      'Press Ctrl+K and type naturally like "focus 45 calculus" or "25 reading" to launch a custom timer instantly.',
+      'During breaks, a calm Quick Recall button lets you review 3 due flashcards right on the spot.',
     ],
   },
   {
@@ -114,18 +121,18 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     titleVi: 'Học thích ứng & Nhiệm vụ mỗi ngày',
     titleEn: 'Adaptive Learning & Daily Missions',
     descVi:
-      'Đặt mục tiêu môn học, tự động chia thành nhiệm vụ hằng ngày có checklist rõ ràng và đẩy thẳng sang Kế hoạch chỉ bằng 1 chạm.',
+      'Đặt mục tiêu môn học, tự động chia thành nhiệm vụ hằng ngày có checklist từng bước và đồng bộ thẳng vào Focus Room.',
     descEn:
-      'Set study goals, break them into clear daily missions with checklists, and send tasks straight to your Plan board in one click.',
-    highlightsVi: ['Mục tiêu rõ ràng', 'Checklist từng bước', 'Liên kết Kế hoạch'],
-    highlightsEn: ['Clear Study Goals', 'Step Checklists', 'Syncs to Plan'],
+      'Set subject study goals, break them into daily missions with step-by-step checklists, and sync them straight into Focus Room.',
+    highlightsVi: ['Lộ trình mục tiêu', 'Checklist từng bước', '100% Offline'],
+    highlightsEn: ['Goal Roadmaps', 'Step Checklists', '100% Offline'],
     tipsVi: [
-      'Hoàn thành từng bước nhỏ ngay trong Focus Room mà không cần chuyển tab.',
-      'Mọi dữ liệu học tập chạy offline 100%, phản hồi tức thì.',
+      'Tick hoàn thành từng bước nhỏ ngay trong Focus Room mà không cần chuyển tab.',
+      'Mọi dữ liệu lưu cục bộ trên máy bạn — phản hồi tức thì, không cần đăng nhập.',
     ],
     tipsEn: [
       'Check off mission steps right inside Focus Room without switching tabs.',
-      'Everything runs 100% offline with instant response.',
+      'All study data stays local on your device with instant zero-latency response.',
     ],
   },
   {
@@ -139,18 +146,18 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     titleVi: 'Nhịp học, Đếm ngược thi & Báo cáo tuần',
     titleEn: 'Study Rhythm, Exam Countdown & Reports',
     descVi:
-      'Theo dõi chuỗi ngày tập trung, đếm ngược các kỳ thi quan trọng và xem lại báo cáo tuần để giữ nhịp học đều đặn.',
+      'Theo dõi bản đồ nhiệt hằng ngày, bảo vệ chuỗi Streak, ghim ngày thi đếm ngược và xem báo cáo chất lượng tập trung mỗi tuần.',
     descEn:
-      'Track your focus streaks, pin upcoming exam countdowns, and review weekly study summaries to stay consistent.',
-    highlightsVi: ['Đếm ngược kỳ thi', 'Chuỗi ngày học', 'Báo cáo tuần'],
+      'Track your daily heatmap, protect focus streaks, pin upcoming exam countdowns, and review weekly study quality reports.',
+    highlightsVi: ['Đếm ngược kỳ thi', 'Chuỗi Streak', 'Báo cáo tuần'],
     highlightsEn: ['Exam Countdowns', 'Streak Heatmap', 'Weekly Reports'],
     tipsVi: [
-      'Mỗi phiên Focus hoàn thành tự động ghi nhận giờ học và giữ chuỗi.',
-      'Thêm ngày thi để thanh đếm ngược nhắc nhẹ nhàng trên bảng Kế hoạch.',
+      'Mỗi phiên hoàn thành tự động cộng giờ học, giữ Streak và nạp Quỹ giải trí (Leisure Fund).',
+      'Bật Exam Mode khi sát ngày thi để giữ giao diện tĩnh tuyệt đối, không hiệu ứng phân tâm.',
     ],
     tipsEn: [
-      'Completed focus sessions automatically log study hours and protect streaks.',
-      'Pin exam dates to keep a calm countdown strip at the top of your board.',
+      'Every completed session logs study hours, protects your streak, and earns Leisure Fund minutes.',
+      'Enable Exam Mode before tests for a strictly distraction-free, zero-VFX workspace.',
     ],
   },
   {
@@ -160,23 +167,153 @@ const TOUR_STEPS: readonly TourStepSpec[] = [
     accent: '#f59e0b',
     icon: Award,
     selectors: ['.rank-section-switch', '[data-nav="rank"]'],
-    flowVi: '5. Hạng & Mochi',
-    flowEn: '5. Rank & Mochi',
-    titleVi: 'Thăng hạng 15 bậc, Mochi & Công cụ tùy chọn',
-    titleEn: '15-Tier Rank, Mochi & Opt-In Tools',
+    flowVi: '5. Hạng & Quà',
+    flowEn: '5. Rank & Ritual',
+    titleVi: 'Thăng hạng 15 bậc, Daily Spark & Mochi Bond',
+    titleEn: '15-Tier Rank, Daily Spark & Mochi Bond',
     descVi:
-      'Tích lũy giờ tập trung từ 0h → 10,000h, đồng hành cùng Mochi 9 cảm xúc. Nhạc nền, Audio VFX và Camera AI Guard luôn sẵn sàng bật khi bạn muốn.',
+      'Leo 15 bậc hạng từ 0h → 10,000h, nhận quà điểm danh Daily Spark mỗi ngày (+Gems) và nuôi cấp thân thiết Mochi Bond.',
     descEn:
-      'Grow from 0h → 10,000h across 15 ranks with your 9-mood Mochi companion. Ambient audio, Music VFX, and local AI Focus Guard are ready whenever you turn them on.',
-    highlightsVi: ['15 bậc hạng', 'Mochi 9 cảm xúc', '100% Offline & Riêng tư'],
-    highlightsEn: ['15 Progression Tiers', '9-Mood Mochi', '100% Offline & Private'],
+      'Climb 15 progression tiers from 0h → 10,000h, claim your Daily Spark check-in Gems, and level up your Mochi Bond.',
+    highlightsVi: ['15 bậc hạng', 'Combo Fever ×2', 'Quà điểm danh ngày'],
+    highlightsEn: ['15 Progression Tiers', 'Combo Fever ×2', 'Daily Check-In'],
     tipsVi: [
-      'Mở Cài đặt bất kỳ lúc nào để tùy chỉnh Âm thanh, Giao diện Kính hoặc xem lại hướng dẫn.',
-      'Sẵn sàng rồi — bấm Bắt đầu tập trung để vào ngay Focus Room!',
+      'Học liên tiếp nhiều phiên để kích hoạt Combo & Fever ×2 XP, theo dõi trực tiếp trên thanh Momentum.',
+      'Mỗi lần điểm danh và hoàn thành phiên đều tăng XP gắn kết cho Mochi.',
     ],
     tipsEn: [
-      'Open Settings anytime to customize Ambient Sound, Glass themes, or replay this guide.',
-      'Ready when you are — click Start Focusing to jump right into Focus Room!',
+      'Chain consecutive sessions to trigger Combo & Fever ×2 XP on the live Momentum Strip.',
+      'Daily check-ins and completed sessions level up your Mochi Bond halo.',
+    ],
+  },
+  {
+    id: 'collection-3d',
+    view: 'rank',
+    rankSection: 'shop',
+    accent: '#ec4899',
+    icon: Box,
+    selectors: ['.mochi-3d-stage-wrap', '.collect-studio-grid', '.rank-section-switch'],
+    flowVi: '6. Mochi 3D',
+    flowEn: '6. 3D Studio',
+    titleVi: 'Phòng trưng bày Mochi 3D 360° & Rương quà',
+    titleEn: '360° 3D Mochi Studio & Mystery Chest',
+    descVi:
+      'Xoay Mochi 3D bằng WebGL PBR theo thời gian thực, thử trực tiếp 9 phụ kiện 3D, mở Rương Mochi và xuất thẻ Study Passport 3D.',
+    descEn:
+      'Orbit real-time WebGL PBR 3D Mochi 360°, try on 9 3D accessories, open the 3D Mochi Chest, and export your Holographic Study Passport.',
+    highlightsVi: ['Xoay 3D 360° PBR', 'Rương Mochi 3D', 'Study Passport'],
+    highlightsEn: ['360° PBR Turntable', '3D Mystery Chest', 'Study Passport'],
+    tipsVi: [
+      'Kéo chuột để xoay Mochi 360° hoặc bấm vào Mochi để xem phản ứng nảy đàn hồi 3D.',
+      'Dùng Gems tích lũy từ các phiên học để mở khóa khung avatar, hiệu ứng và đồ cho Mochi.',
+    ],
+    tipsEn: [
+      'Drag to orbit 3D Mochi 360° or tap to trigger a tactile spring squish impulse.',
+      'Spend study Gems to unlock 3D avatar frames, profile effects, and Mochi accessories.',
+    ],
+  },
+  {
+    id: 'settings-appearance',
+    view: 'settings',
+    settingsTab: 'background',
+    accent: '#8b5cf6',
+    icon: Palette,
+    selectors: ['.settings-nav', '[data-nav="settings"]'],
+    flowVi: '7. Cài đặt Giao diện',
+    flowEn: '7. Appearance',
+    titleVi: 'Cài đặt Giao diện, Kính mờ & WebGL Shaders',
+    titleEn: 'Settings: Theme, Glass & WebGL Shaders',
+    descVi:
+      'Chọn chủ đề Sáng/Tối/Tự động, tùy biến độ mờ kính, cảnh học (Đêm mưa, Quán cà phê, Rừng...) với nền WebGL Shader 60fps phản ứng theo nhạc.',
+    descEn:
+      'Customize Light/Dark/Auto themes, glass depth, and Study Scenes powered by 60fps WebGL shaders (rainy glass, aurora, warm hearth).',
+    highlightsVi: ['3 WebGL Shaders', 'Tùy chỉnh Glass', 'Music Reactive VFX'],
+    highlightsEn: ['3 WebGL Shaders', 'Liquid Glass Controls', 'Music Reactive VFX'],
+    tipsVi: [
+      'Nền WebGL tự hạ hoặc tắt khi bạn bật Chế độ tiết kiệm pin (Battery Saver) hay Exam Mode.',
+      'Có thể tải ảnh hoặc video cá nhân làm nền học ngay trong tab Giao diện này.',
+    ],
+    tipsEn: [
+      'WebGL shaders automatically scale down or pause in Battery Saver and Exam Mode.',
+      'Upload your own wallpaper image or loop video right inside this Appearance tab.',
+    ],
+  },
+  {
+    id: 'settings-island',
+    view: 'settings',
+    settingsTab: 'island',
+    accent: '#06b6d4',
+    icon: PictureInPicture2,
+    selectors: ['.settings-nav', '[data-nav="settings"]'],
+    flowVi: '8. Dynamic Island',
+    flowEn: '8. Dynamic Island',
+    titleVi: 'Cài đặt Dynamic Island & Ghi chú nhanh',
+    titleEn: 'Settings: Dynamic Island & Quick Note',
+    descVi:
+      'Áp dụng ngay 4 Preset chuẩn đẹp (Tối giản, Tiêu chuẩn, Chill Nhạc, Siêu Yên Tĩnh), chọn 3 kiểu bố cục và bật/tắt biểu cảm Mochi 3D nổi.',
+    descEn:
+      'Apply 4 one-click presets (Minimal, Standard, Music Chill, Ultra Quiet), pick from 3 MacBook layouts, and tune floating 3D Mochi reactions.',
+    highlightsVi: ['4 Preset 1-click', 'Ghi chú Ctrl+Alt+N', 'Chế độ Yên tĩnh'],
+    highlightsEn: ['4 Instant Presets', 'Quick Note Ctrl+Alt+N', 'Quiet Mode'],
+    tipsVi: [
+      'Nhấp đúp vào viên thuốc Dynamic Island để thu gọn thành thanh siêu mảnh, hoặc nhấn Ctrl+Alt+N ghi chú thẳng vào Plan/Memory.',
+      'Chuột phải nút Mặt trăng trên Dynamic Island để bật/tắt Chế độ Yên tĩnh bất kỳ lúc nào.',
+    ],
+    tipsEn: [
+      'Double-click the compact pill to tuck it into a slim bar, or press Ctrl+Alt+N to jot a Quick Note.',
+      'Right-click the Moon button on Dynamic Island to toggle Quiet Mode anytime.',
+    ],
+  },
+  {
+    id: 'settings-focus-audio',
+    view: 'settings',
+    settingsTab: 'audio',
+    accent: '#14b8a6',
+    icon: Volume2,
+    selectors: ['.settings-nav', '[data-nav="settings"]'],
+    flowVi: '9. Âm thanh & Chặn',
+    flowEn: '9. Audio & Guard',
+    titleVi: 'Cài đặt Âm thanh Studio & Chặn xao nhãng',
+    titleEn: 'Settings: Studio Audio & Focus Guard',
+    descVi:
+      'Phối trộn 12 lớp âm thanh thiên nhiên đã mastering chống mỏi tai (-18.5 LUFS), cùng Camera AI Focus Guard (100% offline) và Chặn web/app xao nhãng.',
+    descEn:
+      'Mix 12 anti-fatigue mastered soundscapes (-18.5 LUFS), plus 100% on-device AI Focus Guard and website/app Distraction Shield.',
+    highlightsVi: ['12 lớp Audio (-18.5 LUFS)', 'Camera AI Offline', 'Chặn App & Web'],
+    highlightsEn: ['12 Studio Layers', 'On-Device AI Guard', 'App & Web Blocker'],
+    tipsVi: [
+      'Hai tab Âm thanh và Tập trung & Chặn nằm ngay cạnh nhau để bạn tinh chỉnh trọn bộ môi trường học.',
+      'Camera AI xử lý hoàn toàn trên CPU nội bộ, không gửi bất kỳ hình ảnh nào ra ngoài.',
+    ],
+    tipsEn: [
+      'Audio and Focus & Guard sit side-by-side here so you can dial in your ideal study environment.',
+      'Camera AI runs 100% locally in a background worker — no video ever leaves your device.',
+    ],
+  },
+  {
+    id: 'settings-system',
+    view: 'settings',
+    settingsTab: 'data',
+    accent: '#64748b',
+    icon: Database,
+    selectors: ['.settings-nav', '[data-nav="settings"]'],
+    flowVi: '10. Hệ thống',
+    flowEn: '10. System',
+    titleVi: 'Cài đặt Hệ thống, Phím tắt & Sao lưu an toàn',
+    titleEn: 'Settings: System, Shortcuts & Backup',
+    descVi:
+      'Tùy chỉnh phím tắt toàn cục, đồng bộ thư mục đám mây (OneDrive/Google Drive), tự động sao lưu hằng ngày và xem lại hướng dẫn này bất cứ lúc nào.',
+    descEn:
+      'Configure global shortcuts, folder sync (OneDrive/Google Drive), automatic daily backups, and replay this walkthrough anytime.',
+    highlightsVi: ['Phím tắt toàn cục', 'Auto-Backup JSON', 'Taskbar & Sleep Guard'],
+    highlightsEn: ['Global Shortcuts', 'Auto-Backup JSON', 'Taskbar & Sleep Guard'],
+    tipsVi: [
+      'Trên bản Windows Desktop, LockIn tự tạm dừng khi bạn khóa máy/gập laptop và hiển thị tiến độ ngay trên icon Taskbar.',
+      'Đã xong toàn bộ hướng dẫn — bấm Bắt đầu tập trung để mở phiên học đầu tiên của bạn!',
+    ],
+    tipsEn: [
+      'On Windows Desktop, LockIn auto-pauses when you lock/sleep your PC and shows live progress on the Taskbar icon.',
+      'You are all set — click Start Focusing to jump into your first session!',
     ],
   },
 ];
@@ -274,11 +411,14 @@ export const OnboardingTour = memo(function OnboardingTour({
   onNavigate,
   onSelectBoardKind,
   onSelectRankSection,
+  onSelectSettingsTab,
   onComplete,
 }: OnboardingTourProps) {
   const prefersReduced = useReducedMotion();
   const [stepIdx, setStepIdx] = useState(0);
   const [direction, setDirection] = useState(1);
+  const [settingsSubTab, setSettingsSubTab] = useState<'audio' | 'focus'>('audio');
+  const flowStripRef = useRef<HTMLDivElement | null>(null);
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1280,
     h: typeof window !== 'undefined' ? window.innerHeight : 800,
@@ -296,8 +436,12 @@ export const OnboardingTour = memo(function OnboardingTour({
       onNavigate(nextStep.view);
       if (nextStep.boardKind) onSelectBoardKind?.(nextStep.boardKind);
       if (nextStep.rankSection) onSelectRankSection?.(nextStep.rankSection);
+      if (nextStep.settingsTab) {
+        onSelectSettingsTab?.(nextStep.settingsTab);
+        if (nextStep.id === 'settings-focus-audio') setSettingsSubTab('audio');
+      }
     },
-    [onNavigate, onSelectBoardKind, onSelectRankSection]
+    [onNavigate, onSelectBoardKind, onSelectRankSection, onSelectSettingsTab]
   );
 
   const goToStep = useCallback(
@@ -390,6 +534,16 @@ export const OnboardingTour = memo(function OnboardingTour({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, stepIdx, goToStep, handleAdvance, onComplete]);
+
+  useEffect(() => {
+    if (!open || !flowStripRef.current) return;
+    const activeBtn = flowStripRef.current.querySelector<HTMLElement>('.tour-flow-item.is-active');
+    activeBtn?.scrollIntoView({
+      inline: 'center',
+      block: 'nearest',
+      behavior: prefersReduced ? 'auto' : 'smooth',
+    });
+  }, [open, stepIdx, prefersReduced]);
 
   const cardPos = useMemo(() => computeCardPosition(rect), [rect]);
 
@@ -534,6 +688,32 @@ export const OnboardingTour = memo(function OnboardingTour({
                   </li>
                 ))}
               </ul>
+              {step.id === 'settings-focus-audio' && (
+                <div className="tour-inline-actions">
+                  <button
+                    type="button"
+                    className={`tour-inline-btn${settingsSubTab === 'audio' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setSettingsSubTab('audio');
+                      onSelectSettingsTab?.('audio');
+                    }}
+                  >
+                    <Volume2 size={12} strokeWidth={2.1} aria-hidden="true" />
+                    <span>{en ? 'Audio Tab' : 'Tab Âm thanh'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`tour-inline-btn${settingsSubTab === 'focus' ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setSettingsSubTab('focus');
+                      onSelectSettingsTab?.('focus');
+                    }}
+                  >
+                    <SlidersHorizontal size={12} strokeWidth={2.1} aria-hidden="true" />
+                    <span>{en ? 'Focus & Guard Tab' : 'Tab Tập trung & Chặn'}</span>
+                  </button>
+                </div>
+              )}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -668,7 +848,7 @@ export const OnboardingTour = memo(function OnboardingTour({
       </motion.div>
 
       <nav className="tour-flow-strip" aria-label={en ? 'Tour overview' : 'Lộ trình hướng dẫn'}>
-        <div className="tour-flow-steps">
+        <div className="tour-flow-steps" ref={flowStripRef}>
           {TOUR_STEPS.map((st, idx) => (
             <button
               key={st.id}
