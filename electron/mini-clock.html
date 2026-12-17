@@ -78,8 +78,8 @@
           rgba(255, 255, 255, 0.015) 42%,
           rgba(0, 0, 0, 0.14) 100%
         );
-      backdrop-filter: blur(28px) saturate(185%);
-      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
       border: 1px solid rgba(255, 255, 255, 0.15);
       box-shadow:
         0 0 0 0.75px rgba(0, 0, 0, 0.48),
@@ -243,11 +243,46 @@
 
     .stealth-progress-fill {
       height: 100%;
-      width: calc(var(--stealth-progress, 0.35) * 100%);
+      width: 100%;
+      transform-origin: left center;
+      transform: scaleX(var(--stealth-progress, 0.35));
       border-radius: 999px;
       background: linear-gradient(90deg, var(--di-accent, #fb923c), rgba(255, 255, 255, 0.85));
       box-shadow: 0 0 8px var(--di-accent, #fb923c);
-      transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Ambient Bottom Progress Hairline on Compact Pill */
+    .compact-progress-track {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 0;
+      height: 2px;
+      border-radius: 999px;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 4;
+      transition: opacity 220ms ease;
+    }
+
+    .compact-progress-fill {
+      width: 100%;
+      height: 100%;
+      transform-origin: left center;
+      transform: scaleX(var(--stealth-progress, 0));
+      border-radius: 999px;
+      background: linear-gradient(90deg, color-mix(in srgb, var(--di-accent) 70%, transparent), var(--di-accent), rgba(255, 255, 255, 0.85));
+      transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .island[data-status='active']:not(.is-expanded):not(.is-stealth):not(.is-event-hidden):not(.is-showtime) .compact-progress-track {
+      opacity: 0.9;
+    }
+
+    .island[data-status='active'].is-calm:not(.is-expanded):not(.is-stealth):not(.is-event-hidden):not(.is-showtime) .compact-progress-track {
+      opacity: 0.45;
     }
 
     .island.is-stealth .stealth-progress-bar {
@@ -598,6 +633,7 @@
       top: 0;
       left: 50%;
       z-index: 2;
+      contain: layout style;
       transform-origin: top center;
       will-change: opacity, transform;
     }
@@ -920,8 +956,17 @@
       box-shadow: 0 0 6px rgba(34, 197, 94, 0.55);
     }
 
+    @keyframes diStatusBreath {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 1; }
+    }
+
+    .island[data-status='active']:not(.is-calm) .status-dot {
+      animation: diStatusBreath 2.6s ease-in-out infinite;
+    }
+
     .island[data-phase='break'] .status-dot { background: #38bdf8; box-shadow: 0 0 6px rgba(56, 189, 248, 0.55); }
-    .island[data-status='paused'] .status-dot { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.55); }
+    .island[data-status='paused'] .status-dot { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.55); animation: none; }
     .island[data-guard='distracted'] .status-dot { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.65); }
 
     /* Signature Accent Pause Pill + Borderless Apple Glyphs */
@@ -938,13 +983,19 @@
       padding: 0;
       flex-shrink: 0;
       transition:
-        background-color 180ms ease,
-        border-color 180ms ease,
-        opacity 180ms ease,
-        transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+        background-color 150ms ease,
+        border-color 150ms ease,
+        color 150ms ease,
+        opacity 150ms ease,
+        transform 95ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    .di-btn:active { transform: scale(0.88); }
+    .di-btn:active:not(:disabled) { transform: scale(0.91); }
+
+    #btn-calm-toggle.is-active {
+      color: var(--di-accent);
+      background: color-mix(in srgb, var(--di-accent) 18%, transparent);
+    }
 
     .di-btn:focus-visible {
       outline: 2px solid var(--di-accent);
@@ -1065,6 +1116,7 @@
       align-items: center;
       gap: 10px;
       min-width: 0;
+      contain: layout style;
       will-change: opacity, transform;
     }
 
@@ -2790,9 +2842,12 @@
       .showtime-stage, .st-eyelid-awake, .showtime-face-wrap, .showtime-face-overlay, .st-pupils-glance, .st-pupils-patrol, .st-pupils-zoom, .st-head-curious,
       .st-eyes-open, .st-eyes-happy, .st-eyes-blink,
       .showtime-arm-outer.is-visible .showtime-arm-motion, .showtime-arm-outer.is-visible .st-hand-wave,
-      .showtime-sheen, .island-led-ring {
+      .showtime-sheen, .island-led-ring, .compact-progress-track, .compact-progress-fill, .stealth-progress-fill, .status-dot {
         transition: none;
         animation: none !important;
+      }
+      .di-btn:active:not(:disabled) {
+        transform: none;
       }
       .island.is-music-playing .wave span {
         animation: none;
@@ -2815,6 +2870,7 @@
       <div class="island-bg-layer" id="island-bg-layer" aria-hidden="true"></div>
       <div class="island-led-ring" aria-hidden="true"></div>
       <div class="stealth-progress-bar" aria-hidden="true"><div class="stealth-progress-fill" id="stealth-progress-fill"></div></div>
+      <div class="compact-progress-track" aria-hidden="true"><div class="compact-progress-fill" id="compact-progress-fill"></div></div>
 
       <!-- Full-Island Showtime Takeover (Borderless Living Face + Text + Quick CTAs; 3D Arm sprouts outside!) -->
       <div class="showtime-stage" id="showtime-stage" role="status" title="Bấm để ẩn">
@@ -2916,6 +2972,9 @@
 
           <!-- Borderless Apple Utility Glyphs -->
           <div class="utility-btns">
+            <button type="button" class="di-btn is-ghost" id="btn-calm-toggle" title="Chế độ yên tĩnh (Chuột phải)">
+              <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            </button>
             <button type="button" class="di-btn is-ghost" id="btn-quick-note" title="Ghi chú nhanh (Ctrl+Alt+N)">
               <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             </button>
@@ -4155,6 +4214,9 @@
 
       function triggerReactionUi(reaction, style, previewOpts) {
         if (!reaction || !reaction.kind) return;
+        if (localCalmOverride && !reaction.forceShow && !(previewOpts && previewOpts.forceShow)) {
+          return;
+        }
         wakeFromClutter('bouncy');
         island.classList.remove('is-calm', 'is-smart-ghost');
         if (hoverLeaveTimer) {
@@ -4377,12 +4439,27 @@
       let clutterTimer = null;
       let activeSpringPreset = null;
       let calmModeEnabled = false;
+      let localCalmOverride = false;
+      let manualStealth = false;
       let smartGhostEnabled = false;
       let smartGhostTimer = null;
+      let cachedIslandRect = null;
+      let lastRenderedW = 0;
+      let lastRenderedH = 0;
+      let lastRenderedR = -1;
+      let lastPtrX = 0;
+      let lastPtrY = 0;
+      let lastPtrTime = 0;
+      const btnCalmToggle = document.getElementById('btn-calm-toggle');
+
+      function updateCachedRect() {
+        cachedIslandRect = island.getBoundingClientRect();
+      }
 
       function syncCalmState() {
+        const isQuiet = calmModeEnabled || localCalmOverride;
         const calm =
-          calmModeEnabled &&
+          isQuiet &&
           !isPointerInside &&
           !isExpanded &&
           !isStealth &&
@@ -4391,6 +4468,26 @@
           !island.classList.contains('is-showtime') &&
           !island.classList.contains('has-distraction');
         island.classList.toggle('is-calm', calm);
+        if (btnCalmToggle) {
+          btnCalmToggle.classList.toggle('is-active', isQuiet);
+          btnCalmToggle.setAttribute('aria-pressed', isQuiet ? 'true' : 'false');
+          const en = currentState.lang === 'en';
+          btnCalmToggle.title = isQuiet
+            ? (en ? 'Quiet mode: ON (Right-click)' : 'Chế độ yên tĩnh: BẬT (Chuột phải)')
+            : (en ? 'Quiet mode: OFF (Right-click)' : 'Chế độ yên tĩnh: TẮT (Chuột phải)');
+        }
+      }
+
+      function toggleLocalCalm(collapseOnEnable = true) {
+        localCalmOverride = !localCalmOverride;
+        if (localCalmOverride) {
+          island.classList.remove('has-reaction', 'is-showtime');
+          if (collapseOnEnable && isExpanded && !quickNoteOpen) {
+            isPointerInside = false;
+            setExpanded(false, false);
+          }
+        }
+        syncCalmState();
       }
 
       function triggerLyricSlideUp(el) {
@@ -4442,11 +4539,30 @@
         const wasHidden = isStealth || isEventHidden;
         isStealth = false;
         isEventHidden = false;
+        manualStealth = false;
         island.classList.remove('is-stealth', 'is-event-hidden');
         if (wasHidden) {
           activeSpringPreset = SPRING_PRESETS[presetKey] || SPRING_PRESETS.snappy;
           ensureSpringLoop(false);
         }
+      }
+
+      function toggleManualStealth() {
+        if (manualStealth || isStealth) {
+          wakeFromClutter('snappy');
+          syncCalmState();
+          return;
+        }
+        clearClutterTimer();
+        manualStealth = true;
+        isStealth = true;
+        isEventHidden = false;
+        island.classList.add('is-stealth');
+        island.classList.remove('is-event-hidden');
+        if (isExpanded) setExpanded(false, false);
+        syncCalmState();
+        activeSpringPreset = SPRING_PRESETS.gentle;
+        ensureSpringLoop(false);
       }
 
       const targets = {
@@ -4503,11 +4619,21 @@
         }
         const renderH = Math.round(Math.max(minH, springs.h.value));
         const r = Math.max(minR, Math.min(renderH / 2, springs.r.value));
+        const rFixed = Number(r.toFixed(2));
         const pc = clamp01(springs.p.value);
 
-        island.style.width = `${renderW}px`;
-        island.style.height = `${renderH}px`;
-        island.style.borderRadius = `${r.toFixed(2)}px`;
+        if (renderW !== lastRenderedW) {
+          lastRenderedW = renderW;
+          island.style.width = `${renderW}px`;
+        }
+        if (renderH !== lastRenderedH) {
+          lastRenderedH = renderH;
+          island.style.height = `${renderH}px`;
+        }
+        if (rFixed !== lastRenderedR) {
+          lastRenderedR = rFixed;
+          island.style.borderRadius = `${rFixed}px`;
+        }
         const maxShift = Math.max(0, (572 - renderW) / 2);
         const shiftX = Math.round(Math.max(-maxShift, Math.min(maxShift, stageOffsetX)));
         const nextShiftStr = `${shiftX}px`;
@@ -4581,6 +4707,7 @@
         activeSpringPreset = null;
         lastSpringTime = 0;
         renderSpringFrame();
+        updateCachedRect();
         if (!isExpanded && !isPointerInside && !isDragging) {
           setInteractive(false);
         }
@@ -4942,7 +5069,7 @@
         setPlayPauseSvg(iconFocusToggle, focusActive && st.status !== 'paused');
         btnFocusToggle.title = focusActive
           ? (st.status === 'paused' ? (en ? 'Resume Focus' : 'Tiếp tục Focus') : (en ? 'Pause Focus' : 'Tạm dừng Focus'))
-          : (en ? 'Open Focus Room' : 'Mở phòng Focus');
+          : (en ? 'Start Focus' : 'Bắt đầu Focus');
         const snapBtnEl = document.getElementById('btn-snap');
         if (snapBtnEl) {
           snapBtnEl.title = en ? 'Snap to center' : 'Ghim về giữa màn hình';
@@ -5152,6 +5279,7 @@
         }
         wakeFromClutter('snappy');
         syncCalmState();
+        updateCachedRect();
         setInteractive(true);
         if (hoverLeaveTimer) {
           clearTimeout(hoverLeaveTimer);
@@ -5164,7 +5292,7 @@
           if (isPointerInside && hoverExpandEnabled && !isExpanded) {
             setExpanded(true, false);
           }
-        }, 35);
+        }, 130);
       });
 
       window.addEventListener('keyup', (e) => {
@@ -5194,12 +5322,29 @@
           window.miniClock?.dragMove?.(e.screenX - startX, e.screenY - startY, recenter);
           return;
         }
+        const nowPtr = performance.now();
+        if (lastPtrTime > 0 && !isExpanded && hoverExpandEnabled && hoverEnterTimer) {
+          const dtPtr = Math.max(1, nowPtr - lastPtrTime);
+          const dist = Math.hypot(e.clientX - lastPtrX, e.clientY - lastPtrY);
+          if (dist / dtPtr > 0.65) {
+            clearTimeout(hoverEnterTimer);
+            hoverEnterTimer = setTimeout(() => {
+              hoverEnterTimer = null;
+              if (isPointerInside && hoverExpandEnabled && !isExpanded) {
+                setExpanded(true, false);
+              }
+            }, 130);
+          }
+        }
+        lastPtrX = e.clientX;
+        lastPtrY = e.clientY;
+        lastPtrTime = nowPtr;
         if (glowRaf) return;
         const cx = e.clientX;
         const cy = e.clientY;
         glowRaf = requestAnimationFrame(() => {
           glowRaf = 0;
-          const rect = island.getBoundingClientRect();
+          const rect = cachedIslandRect || island.getBoundingClientRect();
           if (rect.width > 0 && rect.height > 0) {
             island.style.setProperty('--mx', `${Math.round(cx - rect.left)}px`);
             island.style.setProperty('--my', `${Math.round(cy - rect.top)}px`);
@@ -5229,7 +5374,7 @@
           } else if (!isExpanded && !isSettling) {
             setInteractive(false);
           }
-        }, 420);
+        }, 260);
       }
 
       island.addEventListener('pointerleave', () => {
@@ -5310,10 +5455,30 @@
       btnFocusToggle.addEventListener('click', () => {
         if (currentState.active) {
           window.miniClock?.togglePause?.();
+        } else if (window.miniClock?.reactionAction) {
+          window.miniClock.reactionAction('start_next_focus');
         } else {
           window.miniClock?.restoreMain?.();
         }
       });
+
+      btnCalmToggle?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleLocalCalm(true);
+      });
+
+      island.addEventListener('contextmenu', (e) => {
+        if (e.target.closest('input, textarea')) return;
+        e.preventDefault();
+        toggleLocalCalm(true);
+      });
+
+      compactRow.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button')) return;
+        toggleManualStealth();
+      });
+
+      window.addEventListener('resize', updateCachedRect);
       const quickNoteInput = document.getElementById('quick-note-input');
       const quickNoteSaveBtn = document.getElementById('btn-quick-note-save');
       const qnTargetPlanBtn = document.getElementById('qn-target-plan');

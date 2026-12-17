@@ -601,4 +601,19 @@ test('v1.2.28: LED running border modes, cinema_bar overlap fix, GPU-only spring
   assert.ok(html.includes('btn-distraction-snooze') && html.includes('btn-distraction-allow'), 'expected distraction quick actions');
 });
 
+test('v1.3: Dynamic Island ambient progress hairline, 1-click Start Focus, Quiet toggle, Smart Hover Intent & zero-reflow rect cache', () => {
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  for (const token of [
+    'compact-progress-track',
+    'compact-progress-fill',
+    'btn-calm-toggle',
+    'localCalmOverride',
+    'cachedIslandRect',
+    'start_next_focus',
+    'manualStealth',
+  ]) {
+    assert.ok(html.includes(token), `expected ${token} in mini-clock.html`);
+  }
+});
+
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);
