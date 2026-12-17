@@ -17,13 +17,13 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Version-1.2.0-FF7A1A?style=for-the-badge" alt="Version 1.2.0" />
+    <img src="https://img.shields.io/badge/Version-1.2.28-FF7A1A?style=for-the-badge" alt="Version 1.2.28" />
     <img src="https://img.shields.io/badge/Electron-45.5-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 45" />
     <img src="https://img.shields.io/badge/React-19-087EA4?style=for-the-badge&logo=react&logoColor=white" alt="React 19" />
     <img src="https://img.shields.io/badge/TypeScript-7.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
     <img src="https://img.shields.io/badge/Vite-8.3-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 8" />
     <img src="https://img.shields.io/badge/MediaPipe-On--Device_AI-0097A7?style=for-the-badge&logo=google&logoColor=white" alt="MediaPipe" />
-    <img src="https://img.shields.io/badge/Tests-32_Suites_Passing-10B981?style=for-the-badge" alt="32 Test Suites" />
+    <img src="https://img.shields.io/badge/Tests-40_Suites_Passing-10B981?style=for-the-badge" alt="40 Test Suites" />
     <img src="https://img.shields.io/badge/License-Personal_Use_Only-EF4444?style=for-the-badge" alt="Personal Use Only License" />
   </p>
 </div>
@@ -38,20 +38,52 @@
 
 ## 📸 Visual Tour
 
-| 🎨 Custom Wallpaper + Luminous Glass (Board) | ✨ Custom Wallpaper + Luminous Glass (Focus Room) |
-| :---: | :---: |
-| <img src="docs/screenshots/custom-theme-board.png" alt="Custom Wallpaper Board" width="100%" /> | <img src="docs/screenshots/custom-theme-focus.png" alt="Custom Wallpaper Focus Room" width="100%" /> |
-| **🎯 Focus Room & Living Ring** | **📋 Spaced Board & Streak Aura** |
-| :---: | :---: |
-| <img src="docs/screenshots/focus-room.png" alt="Focus Room" width="100%" /> | <img src="docs/screenshots/board-dashboard.png" alt="Board Dashboard" width="100%" /> |
-| **🧠 Learning Tab (StatQuest V5) + Luminous Glass** | **🏆 15-Tier Holo Rank & Progression** |
-| <img src="docs/screenshots/learning-glass.png" alt="Learning Glass" width="100%" /> | <img src="docs/screenshots/rank-holo.png" alt="Rank Holo" width="100%" /> |
-| **🧸 Mochi Collection Studio** | **🪪 3D Holo Study Passport** |
-| <img src="docs/screenshots/collection-studio.png" alt="Collection Studio" width="100%" /> | <img src="docs/screenshots/study-passport.png" alt="Study Passport" width="100%" /> |
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/custom-theme-board.png"><img src="docs/screenshots/custom-theme-board.png" alt="Custom Wallpaper Board" width="100%" /></a><br />
+      <strong>🎨 Custom Wallpaper + Luminous Glass (Board)</strong>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/custom-theme-focus.png"><img src="docs/screenshots/custom-theme-focus.png" alt="Custom Wallpaper Focus Room" width="100%" /></a><br />
+      <strong>✨ Custom Wallpaper + Luminous Glass (Focus Room)</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/focus-room.png"><img src="docs/screenshots/focus-room.png" alt="Focus Room" width="100%" /></a><br />
+      <strong>🎯 Focus Room &amp; Living Ring</strong>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/board-dashboard.png"><img src="docs/screenshots/board-dashboard.png" alt="Board Dashboard" width="100%" /></a><br />
+      <strong>📋 Spaced Board &amp; Streak Aura</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/learning-glass.png"><img src="docs/screenshots/learning-glass.png" alt="Learning Glass" width="100%" /></a><br />
+      <strong>🧠 Learning Tab (StatQuest V5) + Luminous Glass</strong>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/rank-holo.png"><img src="docs/screenshots/rank-holo.png" alt="Rank Holo" width="100%" /></a><br />
+      <strong>🏆 15-Tier Holo Rank &amp; Progression</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/collection-studio.png"><img src="docs/screenshots/collection-studio.png" alt="Collection Studio" width="100%" /></a><br />
+      <strong>🧸 Mochi Collection Studio</strong>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/study-passport.png"><img src="docs/screenshots/study-passport.png" alt="Study Passport" width="100%" /></a><br />
+      <strong>🪪 3D Holo Study Passport</strong>
+    </td>
+  </tr>
+</table>
 
 <div align="center">
   <h3>🎭 9-State Dynamic Mochi App Logo (Live Taskbar, Tray, TitleBar &amp; Favicon Sync)</h3>
-  <img src="docs/screenshots/mochi-9-moods.png" alt="9-State Mochi App Logo" width="72%" />
+  <a href="docs/screenshots/mochi-9-moods.png"><img src="docs/screenshots/mochi-9-moods.png" alt="9-State Mochi App Logo" width="72%" /></a>
 </div>
 
 ---
@@ -68,6 +100,7 @@
 | 🛡️ **On-Device AI Focus Guard 2.0** | 100% local MediaPipe (`FaceLandmarker` + `ObjectDetector` + `GestureRecognizer`) inside a dedicated Web Worker; 5 Study Profiles (`Mixed`, `Digital`, `Paper & Books`, `Video Lecture`, `Custom`) with paper-study head-down protection. |
 | 🎧 **Offline Ambient Studio & Voice** | 12 synthesized Web Audio sound layers (`rain`, `thunder`, `cafe`, `hearth`, `brown/pink noise`, etc.), 9 presets, anti-clipping compressor, and **147 offline VI/EN voice clips**. |
 | 🏆 **Rank, Collection & Passport** | 15-tier **0h Rookie → 10,000h Zenith** progression, Mochi accessories with neck-rigged beat bobbing, 3D holographic Study Passport, and **Exam Mode** (one-click kill-switch for all VFX & audio). |
+| 📊 **Daily Leaderboard, Insights & Exam Tools** | Daily & Friends Leaderboard with rank-slam animations, Forgetting Curve & Study Insights analytics, Exam Countdown tracker, Distraction Blocker, and synced Music Lyrics overlay. |
 
 ---
 
@@ -88,15 +121,15 @@ npm run dev
 # 3. Run full Electron desktop app in dev mode
 npm run app:dev
 
-# 4. Run all 32 unit test suites + isolated learning-engine typecheck
+# 4. Run all 40 unit test suites + isolated learning-engine typecheck
 npx tsc -p tsconfig.learning-engine.json
 npm test
 
 # 5. Production bundle, lint & build Windows installers
 npm run build
-npx oxlint src electron --quiet
-npm run app:dist       # -> release/LockIn Setup 1.2.0.exe
-npm run app:portable   # -> release/LockIn-Portable-1.2.0.exe
+npm run lint
+npm run app:dist       # -> release/LockIn Setup 1.2.28.exe
+npm run app:portable   # -> release/LockIn-Portable-1.2.28.exe
 ```
 
 ### Daily Workflow & Shortcuts
@@ -236,7 +269,7 @@ Keep **local-first offline mode** as the zero-latency primary store, and layer a
 ## 📁 Project Structure & Verification
 
 ```text
-spaced-board/
+lockin/
 ├── electron/            # Main process (main.cjs), secure preload (preload.cjs), branding badges
 ├── src/
 │   ├── components/      # FocusRoom, Board, LearningView, RankProfileView, AppLogo, MusicReactiveBg
@@ -248,20 +281,19 @@ spaced-board/
 │   ├── app-logos/       # 9 transparent 3D Mochi PNG states (neutral, focus-1/3/5/7, miss-1/3/5/7)
 │   ├── ml/              # Bundled offline MediaPipe WASM & TFLite models
 │   └── voices/          # 147 offline VI/EN voice clips
-├── scripts/             # 32 automated Node unit test suites
+├── scripts/             # 40 automated Node unit test suites
 └── docs/                # Detailed engineering docs, architecture decisions, & screenshots
 ```
 
 | Check | Scope | Command |
 | :--- | :--- | :--- |
 | **Isolated Domain Typecheck** | Zero-DOM learning engine | `npx tsc -p tsconfig.learning-engine.json` |
-| **Automated Test Suites** | **32 suites** (Focus Guard, StatQuest V5, Rank, VFX, 9-Mood Logo, Notifications, Backups) | `npm test` |
-| **Production Build & Lint** | Full TypeScript + Vite 8 bundle + `oxlint` | `npm run build && npx oxlint src electron --quiet` |
-| **UI Static Audit** | Accessibility, reduced-motion & CSS craft checks | `design_audit.py --file src` |
+| **Automated Test Suites** | **40 suites** (Focus Guard, StatQuest V5, Rank, VFX, 9-Mood Logo, Leaderboard, Lyrics, Backups) | `npm test` |
+| **Production Build & Lint** | Full TypeScript + Vite 8 bundle + `oxlint` | `npm run build && npm run lint` |
 | **Windows Packaging** | NSIS Installer + Portable `.exe` + Playwright Electron smoke test | `npm run app:dist && npm run app:portable` |
 
 ### Deep-Dive Docs
-- [Project State](docs/PROJECT_STATE.md) · [Learning Engine (StatQuest V5)](docs/learning-engine.md) · [Architecture Decisions](docs/DECISIONS.md) · [Performance Report](docs/PERFORMANCE_REPORT.md) · [Known Issues](docs/KNOWN_ISSUES.md)
+- [Project State](docs/PROJECT_STATE.md) · [Learning Engine (StatQuest V5)](docs/learning-engine.md) · [Architecture Decisions](docs/DECISIONS.md) · [Performance Report](docs/PERFORMANCE_REPORT.md) · [Privacy](docs/PRIVACY.md) · [Known Issues](docs/KNOWN_ISSUES.md)
 
 ---
 
