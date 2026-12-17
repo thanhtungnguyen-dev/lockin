@@ -987,15 +987,120 @@
   line-height: 1;
 }
 
+@property --mcp-led-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes mcpLedSpin {
+  from { --mcp-led-angle: 0deg; }
+  to { --mcp-led-angle: 360deg; }
+}
+
+.mcp-led-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.75px;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  --mcp-led-dur: 3.2s;
+  --mcp-led-grad: conic-gradient(from var(--mcp-led-angle), #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30);
+  background: var(--mcp-led-grad);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  transition: opacity 240ms ease;
+}
+
+.mcp-island[data-led]:not([data-led='off']) .mcp-led-ring {
+  opacity: 0.96;
+  animation: mcpLedSpin var(--mcp-led-dur) linear infinite;
+}
+
+.mcp-island[data-led-speed='slow'] .mcp-led-ring { --mcp-led-dur: 6.5s; }
+.mcp-island[data-led-speed='normal'] .mcp-led-ring { --mcp-led-dur: 3.2s; }
+.mcp-island[data-led-speed='fast'] .mcp-led-ring { --mcp-led-dur: 1.6s; }
+
+.mcp-island[data-led='rainbow'] .mcp-led-ring {
+  --mcp-led-grad: conic-gradient(from var(--mcp-led-angle), #ff3b30, #ff9500, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30);
+}
+.mcp-island[data-led='siri'] .mcp-led-ring {
+  --mcp-led-grad: conic-gradient(from var(--mcp-led-angle), #f472b6, #a855f7, #38bdf8, #34d399, #fb923c, #f472b6);
+}
+.mcp-island[data-led='cyber'] .mcp-led-ring {
+  --mcp-led-grad: conic-gradient(from var(--mcp-led-angle), #06b6d4, #22d3ee, #0f172a 32%, #e879f9 52%, #ec4899 70%, #0f172a 84%, #06b6d4);
+}
+.mcp-island[data-led='aurora'] .mcp-led-ring {
+  --mcp-led-grad: conic-gradient(from var(--mcp-led-angle), #10b981, #34d399, #0ea5e9, #6366f1, #14b8a6, #10b981);
+}
+.mcp-island[data-led='sunset'] .mcp-led-ring {
+  --mcp-led-grad: conic-gradient(from var(--mcp-led-angle), #f97316, #fbbf24, #ef4444, #ec4899, #f97316);
+}
+.mcp-island[data-led='comet'] .mcp-led-ring {
+  --mcp-led-grad: conic-gradient(from var(--mcp-led-angle), transparent 0deg, transparent 210deg, color-mix(in srgb, var(--mcp-accent) 40%, transparent) 295deg, var(--mcp-accent) 345deg, #ffffff 356deg, transparent 360deg);
+}
+
+.mcp-island[data-led]:not([data-led='off'])[data-led-glow='vivid'] {
+  box-shadow:
+    0 0 0 0.75px rgba(5, 8, 16, 0.45),
+    0 0 22px 1px color-mix(in srgb, var(--mcp-accent) 52%, rgba(244, 114, 182, 0.34)),
+    0 12px 26px -8px rgba(0, 0, 0, 0.42);
+}
+
+.mcp-led-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mcp-led-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.24));
+  background: var(--surface-2, rgba(255, 255, 255, 0.04));
+  color: var(--text, inherit);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+
+.mcp-led-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent, #fb923c);
+}
+
+.mcp-led-chip.is-active {
+  border-color: var(--accent, #fb923c);
+  background: color-mix(in srgb, var(--accent, #fb923c) 18%, var(--surface-2, transparent));
+}
+
+.mcp-led-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mcp-island,
   .mcp-island::before,
   .mcp-island::after,
   .mcp-island-bg,
   .mcp-glyph-btn,
-  .mcp-rx-chip {
+  .mcp-rx-chip,
+  .mcp-led-ring {
     transition: none;
-    animation: none;
+    animation: none !important;
   }
 
   .mcp-wave span {

@@ -177,6 +177,13 @@ export interface GlassSettings {
 }
 
 export type WindowGuardMode = 'nudge' | 'strict_blocklist' | 'strict_allowlist';
+export type DistractionCategoryId =
+  | 'short_video'
+  | 'social'
+  | 'entertainment'
+  | 'shopping'
+  | 'news_forum'
+  | 'games';
 
 export type MusicVfxMode = 'off' | 'aurora' | 'wave' | 'bokeh' | 'raindrop' | 'crt' | 'cinema';
 export type MusicVfxIntensity = 'subtle' | 'normal' | 'vivid';
@@ -287,6 +294,14 @@ export interface Settings {
   windowGuardLockDuringFocus?: boolean;
   /** Optional comma-separated custom blocked keywords for Window Distraction Guard. */
   windowGuardKeywords?: string;
+  /** Enabled distraction categories for URL & app filtering. */
+  windowGuardCategories?: DistractionCategoryId[];
+  /** Explicit blocked domains/URL prefixes (Blocklist). */
+  windowGuardBlockedSites?: string[];
+  /** Smart YouTube filter: allow study/lecture videos while catching MV/gaming/reaction/vlog entertainment. */
+  windowGuardSmartYoutube?: boolean;
+  /** In strict modes, send Ctrl+W to close the distracting browser tab instead of only minimizing the window. */
+  windowGuardCloseTab?: boolean;
   /** Serene 4-4-4 breathing guide ring during first 2 minutes of a Focus break. */
   breathingPulseEnabled?: boolean;
   /** Desktop global Windows hotkeys (Ctrl+Alt+P/I/N). */

@@ -132,8 +132,8 @@ test('Dynamic Island uses MacBook v5 Fluid Spring engine & 3 MacBook layouts (no
   const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
   assert.ok(!/width:\s*fit-content/i.test(html), 'must not use CSS width: fit-content');
   assert.ok(!/grid-template-rows:\s*0fr/i.test(html), 'must not use competing CSS grid-template-rows collapse');
-  assert.ok(html.includes('OPEN_SPRING') && html.includes('stiffness: 150, damping: 25.5, mass: 1.05'), 'expected critically damped MacBook v5 open spring config');
-  assert.ok(html.includes('CLOSE_SPRING') && html.includes('stiffness: 185, damping: 27.5, mass: 1.0'), 'expected critically damped close spring config');
+  assert.ok(html.includes('OPEN_SPRING') && html.includes('stiffness: 255, damping: 25.5, mass: 0.92'), 'expected silky Liquid Spring open config');
+  assert.ok(html.includes('CLOSE_SPRING') && html.includes('stiffness: 280, damping: 29.0, mass: 0.92'), 'expected silky Liquid Spring close config');
   assert.ok(html.includes('requestAnimationFrame(tickSpring)'), 'expected rAF spring loop');
   assert.ok(html.includes('renderW = Math.round(Math.max(92, springs.w.value) / 2) * 2'), 'expected even-pixel width snapping for zero horizontal jitter');
   assert.ok(html.includes('position: absolute;') && html.includes('.compact-row,'), 'expected overlapping absolute layers');
@@ -446,21 +446,23 @@ test('v1.2.12: protruding 3D arm outside #island, 3D flip awakening, focus_patro
   }
 });
 
-test('v1.2.13: frequent zero-miss reaction timings, backgroundThrottling exemption, tray hide & smooth content choreo', () => {
+test('v1.2.13: calm default reaction timings, backgroundThrottling exemption, tray hide & smooth content choreo', () => {
   const defaults = resolveMiniClockPrefs({});
-  assert.equal(defaults.reactionFrequency, 'frequent');
+  assert.equal(defaults.reactionFrequency, 'low');
+  assert.equal(defaults.reactionCompactSecondary, true);
+  assert.equal(defaults.ledMode, 'off');
 
   const freq = getReactionTimings('frequent');
-  assert.equal(freq.firstIdleMs, 10_000);
-  assert.equal(freq.firstPatrolMs, 45_000);
-  assert.equal(freq.pausedSec, 120);
+  assert.equal(freq.firstIdleMs, 120_000);
+  assert.equal(freq.firstPatrolMs, 240_000);
+  assert.equal(freq.pausedSec, 180);
   assert.equal(freq.forceShowStart, true);
   assert.equal(freq.allowPatrol, true);
 
   const bal = getReactionTimings('balanced');
-  assert.equal(bal.firstIdleMs, 25_000);
-  assert.equal(bal.firstPatrolMs, 90_000);
-  assert.equal(bal.pausedSec, 210);
+  assert.equal(bal.firstIdleMs, 480_000);
+  assert.equal(bal.firstPatrolMs, 480_000);
+  assert.equal(bal.pausedSec, 300);
 
   const low = getReactionTimings('low');
   assert.equal(low.allowInitialIdle, false);
@@ -584,6 +586,27 @@ test('v1.2.26: zero-clutter visibilityMode (auto_slim/event_only), hideOnFullscr
   assert.ok(mainCjs.includes('syncFullscreenWatcher'), 'expected Win32 fullscreen auto-hide watcher');
   assert.ok(mainCjs.includes('SHQueryUserNotificationState'), 'expected SHQueryUserNotificationState check');
   assert.ok(mainCjs.includes('GetWindowLong') && mainCjs.includes('0x00C00000'), 'expected WS_CAPTION guard so maximized windows do not hide Dynamic Island');
+});
+
+test('v1.2.28: LED running border modes, cinema_bar overlap fix, GPU-only spring morph & compact secondary reactions', () => {
+  const rainbow = resolveMiniClockPrefs({
+    ledMode: 'rainbow',
+    ledSpeed: 'fast',
+    ledGlow: 'vivid',
+    reactionCompactSecondary: false,
+  });
+  assert.equal(rainbow.ledMode, 'rainbow');
+  assert.equal(rainbow.ledSpeed, 'fast');
+  assert.equal(rainbow.ledGlow, 'vivid');
+  assert.equal(rainbow.reactionCompactSecondary, false);
+
+  const html = fs.readFileSync(path.join(root, 'electron', 'mini-clock.html'), 'utf8');
+  assert.ok(html.includes('@property --led-angle'), 'expected GPU @property --led-angle');
+  assert.ok(html.includes('island-led-ring'), 'expected .island-led-ring element & styles');
+  assert.ok(html.includes(".island[data-layout='cinema_bar'] .focus-top"), 'expected cinema_bar focus-top flex-shrink fix');
+  assert.ok(!html.includes('compactRow.style.filter'), 'expected zero per-frame filter blur on compactRow');
+  assert.ok(!html.includes('expandedWrap.style.filter'), 'expected zero per-frame filter blur on expandedWrap');
+  assert.ok(html.includes('btn-distraction-snooze') && html.includes('btn-distraction-allow'), 'expected distraction quick actions');
 });
 
 console.log(`mini-clock & ambient tests: ${passed}/${passed} PASS`);

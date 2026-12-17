@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld('desktop', {
     return () => ipcRenderer.removeListener('global-action', handler);
   },
   setWindowGuard: (enabled) => ipcRenderer.send('set-window-guard', Boolean(enabled)),
+  setWindowGuardInspector: (enabled) => ipcRenderer.send('set-window-guard-inspector', Boolean(enabled)),
   onActiveWindow: (cb) => {
     const handler = (_event, info) => cb(info);
     ipcRenderer.on('active-window-changed', handler);

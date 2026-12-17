@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  ALL_DISTRACTION_CATEGORIES,
+  classifyYoutubeTitle,
   DEFAULT_ALLOWED_APPS,
   DEFAULT_ALLOWED_SITES,
   evaluateWindowGuard,
@@ -265,11 +267,53 @@ test('v1.2.22: YouTube Shorts blocked in all modes (bare URL, #shorts title) & U
   assert.ok(mainCjs.includes('AccessKeyProperty'));
   assert.ok(mainCjs.includes('"Ctrl+L"'));
   assert.ok(mainCjs.includes('ControlType.TabItem'));
-  assert.ok(mainCjs.includes('$urlTick % 2'));
+  assert.ok(mainCjs.includes('_cachedAddr') && mainCjs.includes('Start-Sleep -Milliseconds 600'));
 
   const appTsx = fs.readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
   assert.ok(appTsx.includes("triggerIslandReaction(\n          'shield_blocked'") || appTsx.includes("triggerIslandReaction('shield_blocked'"));
   assert.ok(appTsx.includes('{ durationMs: 4200, forceShow: true }'));
+});
+
+test('v1.2.28: 6 distraction categories, Smart YouTube filter, explicit blockedSites & closeTab/inspector IPCs', () => {
+  assert.equal(ALL_DISTRACTION_CATEGORIES.length, 6);
+  assert.equal(classifyYoutubeTitle('CS50 2025 - Lecture 1 - C'), 'allow');
+  assert.equal(classifyYoutubeTitle('SƠN TÙNG M-TP | OFFICIAL MUSIC VIDEO'), 'block');
+
+  // Smart YouTube filter catches MV even when allowYoutubeStudy is true, while allowing lectures
+  const ytMv = evaluateWindowGuard(
+    { proc: 'chrome', title: 'Hit Song - Official Music Video - YouTube', url: 'https://www.youtube.com/watch?v=123' },
+    { mode: 'nudge', allowYoutubeStudy: true, smartYoutubeFilter: true }
+  );
+  assert.equal(ytMv.blocked, true);
+
+  const ytStudy = evaluateWindowGuard(
+    { proc: 'chrome', title: 'Giải đề toán đại số - Bài giảng - YouTube', url: 'https://www.youtube.com/watch?v=456' },
+    { mode: 'nudge', allowYoutubeStudy: true, smartYoutubeFilter: true }
+  );
+  assert.equal(ytStudy.blocked, false);
+
+  // Category toggling: disabling shopping allows shopee.vn
+  const shopBlocked = evaluateWindowGuard(
+    { proc: 'chrome', title: 'Shopee', url: 'https://shopee.vn/' },
+    { mode: 'nudge', enabledCategories: ['short_video', 'shopping'] }
+  );
+  assert.equal(shopBlocked.blocked, true);
+  const shopDisabled = evaluateWindowGuard(
+    { proc: 'chrome', title: 'Shopee', url: 'https://shopee.vn/' },
+    { mode: 'nudge', enabledCategories: ['short_video'] }
+  );
+  assert.equal(shopDisabled.blocked, false);
+
+  // Explicit blockedSites works cleanly
+  const customBlocked = evaluateWindowGuard(
+    { proc: 'chrome', title: 'Bilibili Anime', url: 'https://www.bilibili.com/anime' },
+    { mode: 'nudge', blockedSites: ['bilibili.com'], enabledCategories: [] }
+  );
+  assert.equal(customBlocked.blocked, true);
+
+  const mainCjs = fs.readFileSync(path.join(root, 'electron', 'main.cjs'), 'utf8');
+  assert.ok(mainCjs.includes('set-window-guard-inspector'), 'expected live inspector IPC');
+  assert.ok(mainCjs.includes('CLOSED_TAB'), 'expected optional Ctrl+W closeTab Win32 enforcement');
 });
 
 console.log(`\nAll ${passed} distraction-blocker tests passed.`);

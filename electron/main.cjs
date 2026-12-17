@@ -364,15 +364,30 @@ function sanitizeMiniClockIsland(raw) {
     i.anchor === 'below_tabs' || i.anchor === 'bottom_center' || i.anchor === 'bottom_right'
       ? i.anchor
       : 'top_center';
+  const ledMode =
+    i.ledMode === 'rainbow' ||
+    i.ledMode === 'siri' ||
+    i.ledMode === 'cyber' ||
+    i.ledMode === 'aurora' ||
+    i.ledMode === 'sunset' ||
+    i.ledMode === 'comet'
+      ? i.ledMode
+      : 'off';
+  const ledSpeed = i.ledSpeed === 'slow' || i.ledSpeed === 'fast' ? i.ledSpeed : 'normal';
+  const ledGlow = i.ledGlow === 'subtle' || i.ledGlow === 'vivid' ? i.ledGlow : 'normal';
   return {
     style,
+    ledMode,
+    ledSpeed,
+    ledGlow,
     size,
     accent,
     layout,
     anchor,
     reactionsEnabled: i.reactionsEnabled !== false,
     reactionStyle: i.reactionStyle === 'minimal' || i.reactionStyle === 'milestones' ? i.reactionStyle : 'lively',
-    reactionFrequency: i.reactionFrequency === 'balanced' || i.reactionFrequency === 'low' ? i.reactionFrequency : 'frequent',
+    reactionFrequency: i.reactionFrequency === 'frequent' || i.reactionFrequency === 'balanced' ? i.reactionFrequency : 'low',
+    reactionCompactSecondary: i.reactionCompactSecondary !== false,
     transparency: clamp01(i.transparency, 0.82),
     bgPreset,
     bgTransparent: i.bgTransparent !== false,
@@ -468,6 +483,17 @@ function sanitizeMiniClockPayload(payload) {
       typeof p.distractionAlert === 'string'
         ? p.distractionAlert.replace(/[\u0000-\u001f]/g, ' ').slice(0, 80)
         : '',
+    distractionDomain:
+      typeof p.distractionDomain === 'string'
+        ? p.distractionDomain.replace(/[\u0000-\u001f]/g, ' ').slice(0, 80)
+        : '',
+    distractionLevel: p.distractionLevel === 2 || p.distractionLevel === 3 ? p.distractionLevel : 1,
+    distractionCanAllow: Boolean(p.distractionCanAllow),
+    distractionAllowValue:
+      typeof p.distractionAllowValue === 'string'
+        ? p.distractionAllowValue.replace(/[\u0000-\u001f]/g, ' ').slice(0, 96)
+        : '',
+    distractionAllowKind: p.distractionAllowKind === 'app' ? 'app' : 'site',
     distractionSince:
       Number.isFinite(Number(p.distractionSince)) && Number(p.distractionSince) > 0
         ? Math.floor(Number(p.distractionSince))
@@ -545,7 +571,7 @@ function getAnchorMiniClockBounds(anchor, targetDisplay) {
   }
   return {
     x: Math.round(wa.x + (wa.width - MINI_CLOCK_WIDTH) / 2),
-    y: Math.round(wa.y - 6),
+    y: Math.round(wa.y - 8),
     offsetX: 0,
   };
 }
@@ -556,7 +582,7 @@ function getTopCenterMiniClockBounds(targetDisplay) {
 }
 
 const STAGE_USABLE_W = 572;
-const STAGE_PAD_TOP = 16;
+const STAGE_PAD_TOP = 20;
 const EDGE_GAP = 6;
 
 function clampMiniClockPillCenter(pillCenterX, y, display) {
@@ -580,7 +606,7 @@ function clampMiniClockPillCenter(pillCenterX, y, display) {
   const rawOffsetX = Math.round(clampedCenter - (winX + MINI_CLOCK_WIDTH / 2));
   const offsetX = Math.max(-maxOffset, Math.min(maxOffset, rawOffsetX));
   const pillH = Math.max(36, Math.round(miniClockMetrics.compactH || 36));
-  const minWinY = wa.y - 12;
+  const minWinY = wa.y - 10;
   const maxWinY = Math.max(minWinY, wa.y + wa.height - pillH - STAGE_PAD_TOP - 4);
   const winY = Math.max(minWinY, Math.min(maxWinY, Math.round(y)));
 
@@ -2473,6 +2499,25 @@ app.whenReady().then(async () => {
     }
   });
 
+  ipcMain.on('mini-clock-distraction-action', (_event, rawPayload) => {
+    if (!rawPayload || typeof rawPayload !== 'object') return;
+    const kind = rawPayload.kind === 'allow' ? 'allow' : rawPayload.kind === 'snooze' ? 'snooze' : '';
+    if (!kind) return;
+    const target =
+      typeof rawPayload.target === 'string'
+        ? rawPayload.target.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 96)
+        : '';
+    const targetKind = rawPayload.targetKind === 'app' ? 'app' : 'site';
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('mini-clock-action', {
+        action: 'distraction-action',
+        kind,
+        target,
+        targetKind,
+      });
+    }
+  });
+
   ipcMain.on('mini-clock-restore', () => {
     hideMiniClock();
     showAndNavigate('focus');
@@ -2659,14 +2704,18 @@ app.whenReady().then(async () => {
     }
   });
 
-  // Lightweight persistent Windows foreground window watcher (only runs during active Focus)
+  // Lightweight persistent Windows foreground window watcher (runs during active Focus or Settings Live Inspector)
   let windowGuardProc = null;
   let windowGuardWanted = false;
+  let windowGuardFocusWanted = false;
+  let windowGuardInspectorWanted = false;
   let windowGuardRestartTimer = null;
   let windowGuardRestarts = 0;
   let lastWindowKey = '';
   function stopWindowGuard() {
     windowGuardWanted = false;
+    windowGuardFocusWanted = false;
+    windowGuardInspectorWanted = false;
     windowGuardRestarts = 0;
     if (windowGuardRestartTimer) {
       clearTimeout(windowGuardRestartTimer);
@@ -2681,6 +2730,16 @@ app.whenReady().then(async () => {
       windowGuardProc = null;
     }
     lastWindowKey = '';
+  }
+
+  function syncWindowGuardState() {
+    const nextWanted = windowGuardFocusWanted || windowGuardInspectorWanted;
+    if (nextWanted) {
+      windowGuardWanted = true;
+      startWindowGuard();
+    } else {
+      stopWindowGuard();
+    }
   }
 
   function startWindowGuard() {
@@ -2703,6 +2762,8 @@ app.whenReady().then(async () => {
       '  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();',
       '  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int m);',
       '  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);',
+      '  private static IntPtr _cachedHwnd = IntPtr.Zero;',
+      '  private static AutomationElement _cachedAddr = null;',
       '  private static bool LooksLikeAddressBar(AutomationElement el, string val) {',
       '    try {',
       '      var aid = (el.Current.AutomationId ?? "").ToLowerInvariant();',
@@ -2730,8 +2791,43 @@ app.whenReady().then(async () => {
       '    } catch {}',
       '    return "";',
       '  }',
+      '  private static string ScanSubtree(AutomationElement startNode, IntPtr hwnd, int maxNodes, int maxDepth) {',
+      '    var walker = TreeWalker.ControlViewWalker;',
+      '    var q = new Queue<KeyValuePair<AutomationElement, int>>();',
+      '    q.Enqueue(new KeyValuePair<AutomationElement, int>(startNode, 0));',
+      '    int visited = 0;',
+      '    while (q.Count > 0 && visited < maxNodes) {',
+      '      var item = q.Dequeue();',
+      '      var el = item.Key;',
+      '      int depth = item.Value;',
+      '      visited++;',
+      '      ControlType ct = null;',
+      '      try { ct = el.Current.ControlType; } catch { continue; }',
+      '      if (ct == ControlType.Document || ct == ControlType.Tab || ct == ControlType.TabItem || ct == ControlType.List || ct == ControlType.ListItem || ct == ControlType.DataGrid || ct == ControlType.Table || ct == ControlType.Tree || ct == ControlType.MenuBar || ct == ControlType.StatusBar || ct == ControlType.ScrollBar || ct == ControlType.Image || ct == ControlType.Hyperlink || ct == ControlType.Text) continue;',
+      '      if (ct == ControlType.Edit || ct == ControlType.ComboBox) {',
+      '        var u = ReadEditUrl(el);',
+      '        if (u.Length > 0) {',
+      '          _cachedHwnd = hwnd; _cachedAddr = el;',
+      '          return u;',
+      '        }',
+      '      }',
+      '      if (depth >= maxDepth) continue;',
+      '      AutomationElement child = null;',
+      '      try { child = walker.GetFirstChild(el); } catch { child = null; }',
+      '      while (child != null && visited + q.Count < maxNodes + 120) {',
+      '        q.Enqueue(new KeyValuePair<AutomationElement, int>(child, depth + 1));',
+      '        try { child = walker.GetNextSibling(child); } catch { break; }',
+      '      }',
+      '    }',
+      '    return "";',
+      '  }',
       '  public static string GetBrowserUrl(IntPtr hwnd) {',
       '    try {',
+      '      if (hwnd == _cachedHwnd && _cachedAddr != null) {',
+      '        var cached = ReadEditUrl(_cachedAddr);',
+      '        if (cached.Length > 0) return cached;',
+      '        _cachedAddr = null;',
+      '      }',
       '      var root = AutomationElement.FromHandle(hwnd);',
       '      if (root == null) return "";',
       '      try {',
@@ -2742,7 +2838,7 @@ app.whenReady().then(async () => {
       '        var omni = root.FindFirst(TreeScope.Descendants, ctrlLCond);',
       '        if (omni != null) {',
       '          var u = ReadEditUrl(omni);',
-      '          if (u.Length > 0) return u;',
+      '          if (u.Length > 0) { _cachedHwnd = hwnd; _cachedAddr = omni; return u; }',
       '        }',
       '      } catch {}',
       '      try {',
@@ -2754,40 +2850,27 @@ app.whenReady().then(async () => {
       '        var addr = root.FindFirst(TreeScope.Descendants, aidCond);',
       '        if (addr != null) {',
       '          var u = ReadEditUrl(addr);',
-      '          if (u.Length > 0) return u;',
+      '          if (u.Length > 0) { _cachedHwnd = hwnd; _cachedAddr = addr; return u; }',
       '        }',
       '      } catch {}',
-      '      var walker = TreeWalker.ControlViewWalker;',
-      '      var q = new Queue<KeyValuePair<AutomationElement, int>>();',
-      '      q.Enqueue(new KeyValuePair<AutomationElement, int>(root, 0));',
-      '      int visited = 0;',
-      '      while (q.Count > 0 && visited < 600) {',
-      '        var item = q.Dequeue();',
-      '        var el = item.Key;',
-      '        int depth = item.Value;',
-      '        visited++;',
-      '        ControlType ct = null;',
-      '        try { ct = el.Current.ControlType; } catch { continue; }',
-      '        if (ct == ControlType.Document || ct == ControlType.Tab || ct == ControlType.TabItem || ct == ControlType.List || ct == ControlType.ListItem || ct == ControlType.DataGrid || ct == ControlType.Table || ct == ControlType.Tree || ct == ControlType.MenuBar || ct == ControlType.StatusBar || ct == ControlType.ScrollBar) continue;',
-      '        if (ct == ControlType.Edit || ct == ControlType.ComboBox) {',
-      '          var u = ReadEditUrl(el);',
-      '          if (u.Length > 0) return u;',
+      '      try {',
+      '        var tbCond = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ToolBar);',
+      '        var toolbars = root.FindAll(TreeScope.Descendants, tbCond);',
+      '        if (toolbars != null) {',
+      '          int limit = Math.Min(toolbars.Count, 6);',
+      '          for (int i = 0; i < limit; i++) {',
+      '            var u = ScanSubtree(toolbars[i], hwnd, 90, 8);',
+      '            if (u.Length > 0) return u;',
+      '          }',
       '        }',
-      '        if (depth >= 18) continue;',
-      '        AutomationElement child = null;',
-      '        try { child = walker.GetFirstChild(el); } catch { child = null; }',
-      '        while (child != null && visited + q.Count < 800) {',
-      '          q.Enqueue(new KeyValuePair<AutomationElement, int>(child, depth + 1));',
-      '          try { child = walker.GetNextSibling(child); } catch { break; }',
-      '        }',
-      '      }',
+      '      } catch {}',
+      '      return ScanSubtree(root, hwnd, 350, 14);',
       '    } catch {}',
       '    return "";',
       '  }',
       '}',
       "'@;",
       '$browsers = @("chrome","msedge","brave","firefox","opera","vivaldi","browser","coccoc","arc","waterfox","zen");',
-      '$lastHwnd = [IntPtr]::Zero; $lastTitle = ""; $lastUrl = ""; $urlTick = 0;',
       'while ($true) {',
       '  try {',
       '    $h = [Win32FG]::GetForegroundWindow();',
@@ -2802,16 +2885,8 @@ app.whenReady().then(async () => {
       '      $url = "";',
       '      $pl = if ($pname) { $pname.ToLowerInvariant() } else { "" };',
       '      if ($browsers -contains $pl) {',
-      '        $urlTick++;',
-      '        if ($h -ne $lastHwnd -or $title -ne $lastTitle -or [string]::IsNullOrEmpty($lastUrl) -or ($urlTick % 2 -eq 0)) {',
-      '          $url = [Win32FG]::GetBrowserUrl($h);',
-      '        } else {',
-      '          $url = $lastUrl;',
-      '        }',
-      '      } else {',
-      '        $urlTick = 0;',
+      '        $url = [Win32FG]::GetBrowserUrl($h);',
       '      }',
-      '      $lastHwnd = $h; $lastTitle = $title; $lastUrl = $url;',
       '      $cProc = ($pname -replace "[\\r\\n\\t]+", " ");',
       '      $cTitle = ($title -replace "[\\r\\n\\t]+", " ");',
       '      $cUrl = ($url -replace "[\\r\\n\\t]+", " ");',
@@ -2819,7 +2894,7 @@ app.whenReady().then(async () => {
       '      [Console]::Out.WriteLine(($cProc + "`t" + $cTitle + "`t" + $cUrl + "`t" + $hwndNum));',
       '    }',
       '  } catch {}',
-      '  Start-Sleep -Milliseconds 1000;',
+      '  Start-Sleep -Milliseconds 600;',
       '}',
     ].join('\n');
     try {
@@ -2865,8 +2940,13 @@ app.whenReady().then(async () => {
   }
 
   ipcMain.on('set-window-guard', (_event, enabled) => {
-    if (enabled) startWindowGuard();
-    else stopWindowGuard();
+    windowGuardFocusWanted = Boolean(enabled);
+    syncWindowGuardState();
+  });
+
+  ipcMain.on('set-window-guard-inspector', (_event, enabled) => {
+    windowGuardInspectorWanted = Boolean(enabled);
+    syncWindowGuardState();
   });
 
   const PROTECTED_SHELL_PROCS = new Set([
@@ -2882,23 +2962,34 @@ app.whenReady().then(async () => {
   ]);
 
   ipcMain.handle('enforce-distraction-block', async (_event, rawPayload) => {
-    if (process.platform !== 'win32') return { ok: false, minimized: false };
+    if (process.platform !== 'win32') return { ok: false, minimized: false, closedTab: false };
     const p = rawPayload && typeof rawPayload === 'object' ? rawPayload : {};
     const hwndNum = Math.floor(Number(p.hwnd));
     if (!Number.isFinite(hwndNum) || hwndNum <= 0) {
-      return { ok: false, minimized: false };
+      return { ok: false, minimized: false, closedTab: false };
     }
+    const wantCloseTab = Boolean(p.closeTab && p.isBrowser);
     const psCmd = [
-      'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public class Win32Min { [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }\';',
+      'Add-Type -TypeDefinition \'using System; using System.Runtime.InteropServices; public class Win32Min { [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); }\';',
       `$h = [IntPtr]${hwndNum};`,
       '$pidOut = 0; [void][Win32Min]::GetWindowThreadProcessId($h, [ref]$pidOut);',
       '$pname = ""; if ($pidOut -gt 0) { $pname = (Get-Process -Id $pidOut -ErrorAction SilentlyContinue).ProcessName }',
       '$pl = if ($pname) { $pname.ToLowerInvariant() } else { "" };',
       `$safe = @(${Array.from(PROTECTED_SHELL_PROCS).map((s) => `'${s}'`).join(',')});`,
       'if ($safe -contains $pl) { Write-Output "SAFE"; exit 0 }',
-      '[void][Win32Min]::ShowWindow($h, 6); Write-Output "MINIMIZED";',
+      ...(wantCloseTab
+        ? [
+            '[void][Win32Min]::SetForegroundWindow($h);',
+            'Start-Sleep -Milliseconds 40;',
+            '[Win32Min]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero);',
+            '[Win32Min]::keybd_event(0x57, 0, 0, [UIntPtr]::Zero);',
+            '[Win32Min]::keybd_event(0x57, 0, 2, [UIntPtr]::Zero);',
+            '[Win32Min]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero);',
+            'Write-Output "CLOSED_TAB";',
+          ]
+        : ['[void][Win32Min]::ShowWindow($h, 6); Write-Output "MINIMIZED";']),
     ].join(' ');
-    const minimized = await new Promise((resolve) => {
+    const result = await new Promise((resolve) => {
       try {
         const proc = spawn(
           'powershell.exe',
@@ -2908,18 +2999,21 @@ app.whenReady().then(async () => {
         let out = '';
         const timer = setTimeout(() => {
           try { proc.kill(); } catch {}
-          resolve(false);
+          resolve({ minimized: false, closedTab: false });
         }, 2500);
         proc.stdout?.on('data', (d) => { out += d.toString('utf8'); });
         proc.on('exit', () => {
           clearTimeout(timer);
-          resolve(out.includes('MINIMIZED'));
+          resolve({
+            minimized: out.includes('MINIMIZED'),
+            closedTab: out.includes('CLOSED_TAB'),
+          });
         });
       } catch {
-        resolve(false);
+        resolve({ minimized: false, closedTab: false });
       }
     });
-    if (minimized && p.bringLockInToFront && mainWindow && !mainWindow.isDestroyed()) {
+    if ((result.minimized || result.closedTab) && p.bringLockInToFront && mainWindow && !mainWindow.isDestroyed()) {
       try {
         if (mainWindow.isMinimized()) mainWindow.restore();
         mainWindow.show();
@@ -2930,7 +3024,11 @@ app.whenReady().then(async () => {
         // Ignore
       }
     }
-    return { ok: Boolean(minimized), minimized: Boolean(minimized) };
+    return {
+      ok: Boolean(result.minimized || result.closedTab),
+      minimized: Boolean(result.minimized),
+      closedTab: Boolean(result.closedTab),
+    };
   });
 
   ipcMain.handle('list-running-apps', async () => {

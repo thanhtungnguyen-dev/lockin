@@ -53,6 +53,10 @@ export interface MiniClockPayload {
     reactionsEnabled?: boolean;
     reactionStyle?: 'lively' | 'minimal' | 'milestones';
     reactionFrequency?: 'frequent' | 'balanced' | 'low';
+    reactionCompactSecondary?: boolean;
+    ledMode?: 'off' | 'rainbow' | 'siri' | 'cyber' | 'aurora' | 'sunset' | 'comet';
+    ledSpeed?: 'slow' | 'normal' | 'fast';
+    ledGlow?: 'subtle' | 'normal' | 'vivid';
     size: 'compact' | 'standard' | 'wide';
     accent: 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
     transparency: number;
@@ -71,6 +75,16 @@ export interface MiniClockPayload {
   };
   /** Active distraction alert when user switches to a blocked site/app during Focus. */
   distractionAlert?: string;
+  /** Normalized domain/path or app name for the distraction alert. */
+  distractionDomain?: string;
+  /** Escalation level (1 = gentle notice, 2 = urgent red alert, 3 = enforced block). */
+  distractionLevel?: 1 | 2 | 3;
+  /** Whether the user can 1-click allow this distracted target from the Dynamic Island. */
+  distractionCanAllow?: boolean;
+  /** Target value (domain or process name) for 1-click allow/snooze. */
+  distractionAllowValue?: string;
+  /** Target kind for 1-click allow/snooze. */
+  distractionAllowKind?: 'app' | 'site';
   /** Epoch ms when the user switched to the current distracting window. */
   distractionSince?: number;
   /** Remaining grace seconds before hard-minimizing a blocked window. */
@@ -220,6 +234,12 @@ export interface DesktopBridge {
             action: 'reaction-action';
             reactionAction: 'start_break' | 'start_next_focus' | 'resume_focus' | 'open_focus';
           }
+        | {
+            action: 'distraction-action';
+            kind: 'snooze' | 'allow';
+            target?: string;
+            targetKind?: 'app' | 'site';
+          }
     ) => void
   ) => () => void;
   onMiniClockQuickNote?: (
@@ -236,12 +256,15 @@ export interface DesktopBridge {
   readAutoBackup?: (fileName: string) => Promise<string | null>;
   onGlobalAction?: (cb: (action: DesktopGlobalAction) => void) => () => void;
   setWindowGuard?: (enabled: boolean) => void;
+  setWindowGuardInspector?: (enabled: boolean) => void;
   onActiveWindow?: (cb: (info: { proc: string; title: string; url?: string; hwnd?: number }) => void) => () => void;
   enforceDistractionBlock?: (payload: {
     hwnd: number;
     label: string;
     bringLockInToFront?: boolean;
-  }) => Promise<{ ok: boolean; minimized: boolean }>;
+    closeTab?: boolean;
+    isBrowser?: boolean;
+  }) => Promise<{ ok: boolean; minimized: boolean; closedTab?: boolean }>;
   listRunningApps?: () => Promise<Array<{ proc: string; title: string }>>;
   getSyncConfig?: () => Promise<{ folderPath: string }>;
   pickSyncFolder?: () => Promise<{ ok: boolean; folderPath: string }>;

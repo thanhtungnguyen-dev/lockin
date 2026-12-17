@@ -41,6 +41,9 @@ export type IslandStyleId = 'dark_glass' | 'liquid_clear' | 'obsidian' | 'aurora
 export type IslandSizeId = 'compact' | 'standard' | 'wide';
 export type IslandAccentId = 'auto' | 'ice' | 'amber' | 'cyan' | 'lavender';
 export type IslandBgPresetId = 'none' | 'midnight_glass' | 'sakura_mist' | 'aurora_borealis' | 'sunset_ember';
+export type IslandLedMode = 'off' | 'rainbow' | 'siri' | 'cyber' | 'aurora' | 'sunset' | 'comet';
+export type IslandLedSpeed = 'slow' | 'normal' | 'fast';
+export type IslandLedGlow = 'subtle' | 'normal' | 'vivid';
 
 export interface MiniClockPrefs {
   /** Show your account avatar (or Mochi) inside the progress ring. */
@@ -58,8 +61,16 @@ export interface MiniClockPrefs {
   reactionStyle: IslandReactionStyle;
   /** How often living idle/patrol reactions appear. */
   reactionFrequency: IslandReactionFrequency;
+  /** Keep secondary ambient reactions compact (pill badge) instead of full Showtime takeover. */
+  reactionCompactSecondary: boolean;
   /** Dynamic Island visual material preset. */
   style: IslandStyleId;
+  /** Animated LED border mode around the Dynamic Island pill. */
+  ledMode: IslandLedMode;
+  /** Speed of the animated LED border. */
+  ledSpeed: IslandLedSpeed;
+  /** Glow intensity of the animated LED border. */
+  ledGlow: IslandLedGlow;
   /** Dynamic Island expanded width preset. */
   size: IslandSizeId;
   /** Dynamic Island accent hue. */
@@ -100,8 +111,12 @@ export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   anchor: 'top_center',
   reactionsEnabled: true,
   reactionStyle: 'lively',
-  reactionFrequency: 'frequent',
+  reactionFrequency: 'low',
+  reactionCompactSecondary: true,
   style: 'dark_glass',
+  ledMode: 'off',
+  ledSpeed: 'normal',
+  ledGlow: 'normal',
   size: 'standard',
   accent: 'auto',
   transparency: 0.82,
@@ -155,11 +170,23 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
     reactionStyle:
       reactionStyle === 'minimal' || reactionStyle === 'milestones' ? reactionStyle : 'lively',
     reactionFrequency:
-      reactionFrequency === 'balanced' || reactionFrequency === 'low' ? reactionFrequency : 'frequent',
+      reactionFrequency === 'frequent' || reactionFrequency === 'balanced' ? reactionFrequency : 'low',
+    reactionCompactSecondary: p?.reactionCompactSecondary ?? DEFAULT_MINI_CLOCK_PREFS.reactionCompactSecondary,
     style:
       style === 'dark_glass' || style === 'liquid_clear' || style === 'obsidian' || style === 'aurora_edge'
         ? style
         : 'dark_glass',
+    ledMode:
+      p?.ledMode === 'rainbow' ||
+      p?.ledMode === 'siri' ||
+      p?.ledMode === 'cyber' ||
+      p?.ledMode === 'aurora' ||
+      p?.ledMode === 'sunset' ||
+      p?.ledMode === 'comet'
+        ? p.ledMode
+        : 'off',
+    ledSpeed: p?.ledSpeed === 'slow' || p?.ledSpeed === 'fast' ? p.ledSpeed : 'normal',
+    ledGlow: p?.ledGlow === 'subtle' || p?.ledGlow === 'vivid' ? p.ledGlow : 'normal',
     size: size === 'compact' || size === 'standard' || size === 'wide' ? size : 'standard',
     accent:
       accent === 'auto' || accent === 'ice' || accent === 'amber' || accent === 'cyan' || accent === 'lavender'
@@ -263,42 +290,42 @@ export interface IslandReactionTimings {
 export function getReactionTimings(freq: IslandReactionFrequency): IslandReactionTimings {
   if (freq === 'balanced') {
     return {
-      firstIdleMs: 25_000,
-      idleMinMs: 210_000,
-      idleRangeMs: 90_000,
-      firstPatrolMs: 90_000,
-      patrolMinMs: 240_000,
-      patrolRangeMs: 60_000,
-      pausedSec: 210,
+      firstIdleMs: 480_000,
+      idleMinMs: 900_000,
+      idleRangeMs: 300_000,
+      firstPatrolMs: 480_000,
+      patrolMinMs: 900_000,
+      patrolRangeMs: 300_000,
+      pausedSec: 300,
+      forceShowStart: false,
+      allowInitialIdle: false,
+      allowPatrol: true,
+    };
+  }
+  if (freq === 'frequent') {
+    return {
+      firstIdleMs: 120_000,
+      idleMinMs: 360_000,
+      idleRangeMs: 240_000,
+      firstPatrolMs: 240_000,
+      patrolMinMs: 420_000,
+      patrolRangeMs: 180_000,
+      pausedSec: 180,
       forceShowStart: true,
       allowInitialIdle: true,
       allowPatrol: true,
     };
   }
-  if (freq === 'low') {
-    return {
-      firstIdleMs: 420_000,
-      idleMinMs: 420_000,
-      idleRangeMs: 120_000,
-      firstPatrolMs: 0,
-      patrolMinMs: 0,
-      patrolRangeMs: 0,
-      pausedSec: 300,
-      forceShowStart: false,
-      allowInitialIdle: false,
-      allowPatrol: false,
-    };
-  }
   return {
-    firstIdleMs: 10_000,
-    idleMinMs: 90_000,
-    idleRangeMs: 60_000,
-    firstPatrolMs: 45_000,
-    patrolMinMs: 120_000,
-    patrolRangeMs: 60_000,
-    pausedSec: 120,
-    forceShowStart: true,
-    allowInitialIdle: true,
-    allowPatrol: true,
+    firstIdleMs: 900_000,
+    idleMinMs: 1_200_000,
+    idleRangeMs: 600_000,
+    firstPatrolMs: 0,
+    patrolMinMs: 0,
+    patrolRangeMs: 0,
+    pausedSec: 420,
+    forceShowStart: false,
+    allowInitialIdle: false,
+    allowPatrol: false,
   };
 }

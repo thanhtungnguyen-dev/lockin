@@ -22,6 +22,9 @@ import {
   type IslandAnchorId,
   type IslandBgPresetId,
   type IslandLayoutId,
+  type IslandLedGlow,
+  type IslandLedMode,
+  type IslandLedSpeed,
   type IslandReactionFrequency,
   type IslandReactionKind,
   type IslandReactionStyle,
@@ -67,7 +70,35 @@ const SIZES: IslandSizeId[] = ['compact', 'standard', 'wide'];
 const ACCENTS: IslandAccentId[] = ['auto', 'ice', 'amber', 'cyan', 'lavender'];
 const BG_PRESETS: IslandBgPresetId[] = ['none', 'midnight_glass', 'sakura_mist', 'aurora_borealis', 'sunset_ember'];
 const REACTION_STYLES: IslandReactionStyle[] = ['lively', 'minimal', 'milestones'];
-const REACTION_FREQUENCIES: IslandReactionFrequency[] = ['frequent', 'balanced', 'low'];
+const REACTION_FREQUENCIES: IslandReactionFrequency[] = ['low', 'balanced', 'frequent'];
+const LED_MODES: Array<{ id: IslandLedMode; labelVi: string; labelEn: string; dot: string }> = [
+  { id: 'off', labelVi: 'Tắt', labelEn: 'Off', dot: 'rgba(148, 163, 184, 0.5)' },
+  {
+    id: 'rainbow',
+    labelVi: '7 sắc cầu vồng',
+    labelEn: 'Rainbow',
+    dot: 'conic-gradient(#ff3b30, #ff9500, #ffcc00, #34c759, #007aff, #af52de, #ff3b30)',
+  },
+  { id: 'siri', labelVi: 'Siri Glow', labelEn: 'Siri Glow', dot: 'linear-gradient(135deg, #f472b6, #a855f7, #38bdf8)' },
+  { id: 'cyber', labelVi: 'Cyber Neon', labelEn: 'Cyber', dot: 'linear-gradient(135deg, #06b6d4, #e879f9)' },
+  { id: 'aurora', labelVi: 'Aurora', labelEn: 'Aurora', dot: 'linear-gradient(135deg, #10b981, #0ea5e9)' },
+  { id: 'sunset', labelVi: 'Sunset', labelEn: 'Sunset', dot: 'linear-gradient(135deg, #f97316, #ec4899)' },
+  { id: 'comet', labelVi: 'Sao băng', labelEn: 'Comet', dot: 'linear-gradient(135deg, #ffffff, #fb923c)' },
+];
+const LED_SPEEDS: IslandLedSpeed[] = ['slow', 'normal', 'fast'];
+const LED_GLOWS: IslandLedGlow[] = ['subtle', 'normal', 'vivid'];
+
+function ledSpeedLabel(sp: IslandLedSpeed, en: boolean) {
+  if (sp === 'slow') return en ? 'Slow' : 'Chậm';
+  if (sp === 'fast') return en ? 'Fast' : 'Nhanh';
+  return en ? 'Normal' : 'Vừa';
+}
+
+function ledGlowLabel(gl: IslandLedGlow, en: boolean) {
+  if (gl === 'subtle') return en ? 'Subtle' : 'Nhẹ';
+  if (gl === 'vivid') return en ? 'Vivid' : 'Rực';
+  return en ? 'Balanced' : 'Vừa';
+}
 
 function reactionStyleLabel(st: IslandReactionStyle, en: boolean) {
   if (st === 'minimal') return en ? 'Minimal' : 'Tối giản';
@@ -76,9 +107,9 @@ function reactionStyleLabel(st: IslandReactionStyle, en: boolean) {
 }
 
 function reactionFreqLabel(freq: IslandReactionFrequency, en: boolean) {
-  if (freq === 'balanced') return en ? 'Balanced' : 'Cân bằng';
-  if (freq === 'low') return en ? 'Low' : 'Ít';
-  return en ? 'Frequent' : 'Thường xuyên';
+  if (freq === 'balanced') return en ? 'Balanced · 15m' : 'Vừa · 15p';
+  if (freq === 'frequent') return en ? 'More · 6m' : 'Thường · 6p';
+  return en ? 'Quiet (Rec.)' : 'Ít (Khuyên dùng)';
 }
 
 const REACTION_TEST_ITEMS: Array<{
@@ -586,6 +617,9 @@ export function MiniClockSettings({
           className={`mcp-island${previewExpanded ? ' is-expanded' : ''}${hasCustomBg ? ' has-bg' : ''}${hasCustomBg && prefs.bgTransparent ? ' is-bg-transparent' : ''}`}
           data-layout={prefs.layout}
           data-style={prefs.style}
+          data-led={prefs.ledMode}
+          data-led-speed={prefs.ledSpeed}
+          data-led-glow={prefs.ledGlow}
           data-size={prefs.size}
           aria-label={en ? 'Dynamic Island interactive preview' : 'Xem trước Dynamic Island tương tác'}
           initial={false}
@@ -617,6 +651,7 @@ export function MiniClockSettings({
               aria-hidden="true"
             />
           )}
+          <span className="mcp-led-ring" aria-hidden="true" />
 
           <div className="mcp-layer-anchor" aria-hidden={previewExpanded}>
             <motion.div
@@ -939,8 +974,8 @@ export function MiniClockSettings({
               </span>
               <p className="settings-hint">
                 {en
-                  ? 'Frequent: greets ~10s after hiding, music vibe at 12s, patrol at 45s.'
-                  : 'Thường xuyên: hỏi thăm sau ~10s, quẩy nhạc sau 12s, canh chừng sau 45s.'}
+                  ? 'Quiet: only key milestones (Focus complete, Streak, Distraction). Balanced/More: calm ambient pop-ups.'
+                  : 'Ít: chỉ hiện ở các mốc quan trọng (Hoàn thành Focus, Lên chuỗi, Cảnh báo URL), không tự bật làm phiền.'}
               </p>
             </div>
             <div className="segmented-track" role="radiogroup" aria-labelledby="island-reaction-freq-label">
@@ -968,6 +1003,25 @@ export function MiniClockSettings({
                 );
               })}
             </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <label htmlFor="toggle-island-compact-secondary" className="settings-label">
+                {en ? 'Keep ambient reactions compact (pill only)' : 'Hiện gọn biểu cảm phụ (không tự bung to)'}
+              </label>
+              <p className="settings-hint">
+                {en
+                  ? 'Secondary reactions (Patrol, Music vibe, Idle greeting) stay as a compact badge; milestones still expand fully.'
+                  : 'Biểu cảm phụ (Canh chừng, Quẩy nhạc, Hỏi thăm) chỉ hiện gọn trên thanh nhỏ; mốc lớn vẫn bung Showtime.'}
+              </p>
+            </div>
+            <ToggleSwitch
+              id="toggle-island-compact-secondary"
+              checked={prefs.reactionCompactSecondary}
+              label={en ? 'Keep ambient reactions compact' : 'Hiện gọn biểu cảm phụ'}
+              onChange={(next) => save({ reactionCompactSecondary: next })}
+            />
           </div>
 
           <div className="mcp-rx-tray" role="group" aria-label={en ? 'Test island reactions' : 'Xem trước các hiệu ứng biểu cảm'}>
@@ -1054,6 +1108,109 @@ export function MiniClockSettings({
           })}
         </div>
       </div>
+
+      {/* Animated LED Border Mode (7-Color Rainbow & Multi-Color) */}
+      <div className="settings-row">
+        <div className="settings-row-info">
+          <span className="settings-label" id="island-led-label">
+            {en ? 'LED running border' : 'Viền LED chạy quanh đảo'}
+          </span>
+          <p className="settings-hint">
+            {en
+              ? 'Smooth GPU-accelerated 7-color rainbow or themed running glow around the pill.'
+              : 'Viền sáng 7 sắc cầu vồng hoặc dải màu chạy vòng quanh Dynamic Island.'}
+          </p>
+        </div>
+        <div className="mcp-led-grid" role="radiogroup" aria-labelledby="island-led-label">
+          {LED_MODES.map((lm) => {
+            const active = prefs.ledMode === lm.id;
+            return (
+              <button
+                key={lm.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                data-testid={`island-led-${lm.id}`}
+                className={`mcp-led-chip${active ? ' is-active' : ''}`}
+                onClick={() => save({ ledMode: lm.id })}
+              >
+                <span className="mcp-led-dot" style={{ background: lm.dot }} aria-hidden="true" />
+                <span>{en ? lm.labelEn : lm.labelVi}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {prefs.ledMode !== 'off' && (
+        <div className="settings-subpanel">
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label" id="island-led-speed-label">
+                {en ? 'LED speed' : 'Tốc độ chạy LED'}
+              </span>
+            </div>
+            <div className="segmented-track" role="radiogroup" aria-labelledby="island-led-speed-label">
+              {LED_SPEEDS.map((sp) => {
+                const active = prefs.ledSpeed === sp;
+                return (
+                  <button
+                    key={sp}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`segmented-btn${active ? ' is-active' : ''}`}
+                    onClick={() => save({ ledSpeed: sp })}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="settings-island-led-speed-pill"
+                        className="segmented-pill"
+                        transition={reduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label">{ledSpeedLabel(sp, en)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-label" id="island-led-glow-label">
+                {en ? 'LED glow intensity' : 'Độ sáng tỏa LED'}
+              </span>
+            </div>
+            <div className="segmented-track" role="radiogroup" aria-labelledby="island-led-glow-label">
+              {LED_GLOWS.map((gl) => {
+                const active = prefs.ledGlow === gl;
+                return (
+                  <button
+                    key={gl}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`segmented-btn${active ? ' is-active' : ''}`}
+                    onClick={() => save({ ledGlow: gl })}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="settings-island-led-glow-pill"
+                        className="segmented-pill"
+                        transition={reduced ? { duration: 0.1 } : MOTION_SPRING}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="segmented-label">{ledGlowLabel(gl, en)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Island Transparency Slider */}
       <div className="settings-row">

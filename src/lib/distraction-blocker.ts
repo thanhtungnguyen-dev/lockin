@@ -1,33 +1,118 @@
-import type { WindowGuardMode } from '../types';
+import type { DistractionCategoryId, WindowGuardMode } from '../types';
 
 export interface DistractionMatch {
   matched: boolean;
   label: string;
 }
 
-export const DEFAULT_DISTRACTION_RULES: ReadonlyArray<{ pattern: string; label: string }> = [
-  { pattern: 'tiktok', label: 'TikTok' },
-  { pattern: 'facebook', label: 'Facebook' },
-  { pattern: 'instagram', label: 'Instagram' },
-  { pattern: 'threads', label: 'Threads' },
-  { pattern: 'reddit', label: 'Reddit' },
-  { pattern: 'netflix', label: 'Netflix' },
-  { pattern: 'twitch', label: 'Twitch' },
-  { pattern: 'discord', label: 'Discord' },
-  { pattern: 'steam', label: 'Steam' },
-  { pattern: 'valorant', label: 'Valorant' },
-  { pattern: 'league of legends', label: 'League of Legends' },
-  { pattern: 'genshin', label: 'Genshin Impact' },
-  { pattern: 'youtube shorts', label: 'YouTube Shorts' },
-  { pattern: '#shorts', label: 'YouTube Shorts' },
-  { pattern: 'reels', label: 'Reels' },
-  { pattern: 'x.com', label: 'X (Twitter)' },
-  { pattern: 'twitter', label: 'Twitter' },
-  { pattern: 'shopee', label: 'Shopee' },
-  { pattern: 'lazada', label: 'Lazada' },
-  { pattern: 'voz', label: 'Voz' },
-  { pattern: 'kenh14', label: 'Kênh14' },
-  { pattern: 'kênh 14', label: 'Kênh14' },
+export const ALL_DISTRACTION_CATEGORIES: readonly DistractionCategoryId[] = [
+  'short_video',
+  'social',
+  'entertainment',
+  'shopping',
+  'news_forum',
+  'games',
+];
+
+export const DISTRACTION_CATEGORIES: ReadonlyArray<{
+  id: DistractionCategoryId;
+  labelVi: string;
+  labelEn: string;
+  examplesVi: string;
+  examplesEn: string;
+}> = [
+  {
+    id: 'short_video',
+    labelVi: 'Video ngắn',
+    labelEn: 'Short Video',
+    examplesVi: 'YouTube Shorts, Reels, TikTok',
+    examplesEn: 'YouTube Shorts, Reels, TikTok',
+  },
+  {
+    id: 'social',
+    labelVi: 'Mạng xã hội & Chat',
+    labelEn: 'Social & Messaging',
+    examplesVi: 'Facebook, Instagram, Threads, X, Discord, Messenger, Zalo Web',
+    examplesEn: 'Facebook, Instagram, Threads, X, Discord, Messenger, Zalo',
+  },
+  {
+    id: 'entertainment',
+    labelVi: 'Phim & Giải trí',
+    labelEn: 'Streaming & Anime',
+    examplesVi: 'Netflix, Twitch, Bilibili, FPT Play, VieON, phim/truyện',
+    examplesEn: 'Netflix, Twitch, Bilibili, anime, manga',
+  },
+  {
+    id: 'shopping',
+    labelVi: 'Mua sắm',
+    labelEn: 'Shopping',
+    examplesVi: 'Shopee, Lazada, Tiki, Sendo',
+    examplesEn: 'Shopee, Lazada, Tiki, Sendo',
+  },
+  {
+    id: 'news_forum',
+    labelVi: 'Tin tức & Diễn đàn',
+    labelEn: 'News & Forums',
+    examplesVi: 'Kênh14, Voz, VnExpress, GenK, GameK, 9GAG',
+    examplesEn: 'Reddit, 9GAG, Kenh14, Voz, VnExpress',
+  },
+  {
+    id: 'games',
+    labelVi: 'Game & Web Game',
+    labelEn: 'Games',
+    examplesVi: 'Steam, Valorant, LoL, Roblox, Poki, Chess.com',
+    examplesEn: 'Steam, Valorant, LoL, Roblox, Poki, Chess.com',
+  },
+];
+
+export const DEFAULT_DISTRACTION_RULES: ReadonlyArray<{
+  pattern: string;
+  label: string;
+  category: DistractionCategoryId;
+}> = [
+  { pattern: 'youtube shorts', label: 'YouTube Shorts', category: 'short_video' },
+  { pattern: '#shorts', label: 'YouTube Shorts', category: 'short_video' },
+  { pattern: 'tiktok', label: 'TikTok', category: 'short_video' },
+  { pattern: 'reels', label: 'Reels', category: 'short_video' },
+  { pattern: 'facebook', label: 'Facebook', category: 'social' },
+  { pattern: 'messenger', label: 'Messenger', category: 'social' },
+  { pattern: 'zalo', label: 'Zalo Web', category: 'social' },
+  { pattern: 'instagram', label: 'Instagram', category: 'social' },
+  { pattern: 'threads', label: 'Threads', category: 'social' },
+  { pattern: 'pinterest', label: 'Pinterest', category: 'social' },
+  { pattern: 'discord', label: 'Discord', category: 'social' },
+  { pattern: 'telegram', label: 'Telegram', category: 'social' },
+  { pattern: 'x.com', label: 'X (Twitter)', category: 'social' },
+  { pattern: 'twitter', label: 'Twitter', category: 'social' },
+  { pattern: 'netflix', label: 'Netflix', category: 'entertainment' },
+  { pattern: 'twitch', label: 'Twitch', category: 'entertainment' },
+  { pattern: 'bilibili', label: 'Bilibili', category: 'entertainment' },
+  { pattern: 'fpt play', label: 'FPT Play', category: 'entertainment' },
+  { pattern: 'vieon', label: 'VieON', category: 'entertainment' },
+  { pattern: 'truyện tranh', label: 'Truyện tranh', category: 'entertainment' },
+  { pattern: 'nettruyen', label: 'NetTruyen', category: 'entertainment' },
+  { pattern: 'shopee', label: 'Shopee', category: 'shopping' },
+  { pattern: 'lazada', label: 'Lazada', category: 'shopping' },
+  { pattern: 'tiki', label: 'Tiki', category: 'shopping' },
+  { pattern: 'sendo', label: 'Sendo', category: 'shopping' },
+  { pattern: 'reddit', label: 'Reddit', category: 'news_forum' },
+  { pattern: 'voz', label: 'Voz', category: 'news_forum' },
+  { pattern: 'kenh14', label: 'Kênh14', category: 'news_forum' },
+  { pattern: 'kênh 14', label: 'Kênh14', category: 'news_forum' },
+  { pattern: 'vnexpress', label: 'VnExpress', category: 'news_forum' },
+  { pattern: 'gamek', label: 'GameK', category: 'news_forum' },
+  { pattern: 'genk', label: 'GenK', category: 'news_forum' },
+  { pattern: '9gag', label: '9GAG', category: 'news_forum' },
+  { pattern: 'steam', label: 'Steam', category: 'games' },
+  { pattern: 'valorant', label: 'Valorant', category: 'games' },
+  { pattern: 'league of legends', label: 'League of Legends', category: 'games' },
+  { pattern: 'genshin', label: 'Genshin Impact', category: 'games' },
+  { pattern: 'roblox', label: 'Roblox', category: 'games' },
+  { pattern: 'poki', label: 'Poki Games', category: 'games' },
+  { pattern: 'crazygames', label: 'CrazyGames', category: 'games' },
+  { pattern: 'epicgames', label: 'Epic Games', category: 'games' },
+  { pattern: 'riotclient', label: 'Riot Client', category: 'games' },
+  { pattern: 'minecraft', label: 'Minecraft', category: 'games' },
 ];
 
 export const SAFE_STUDY_ALLOWLIST: ReadonlyArray<string> = [
@@ -209,29 +294,133 @@ const SAFE_STUDY_HOSTS: ReadonlyArray<string> = [
   'w3schools.com',
 ];
 
-const URL_DISTRACTION_RULES: ReadonlyArray<{ type: 'path' | 'host'; pattern: string; label: string }> = [
-  { type: 'path', pattern: 'youtube.com/shorts', label: 'YouTube Shorts' },
-  { type: 'path', pattern: 'youtu.be/shorts', label: 'YouTube Shorts' },
-  { type: 'path', pattern: 'facebook.com/reel', label: 'Facebook Reels' },
-  { type: 'path', pattern: 'instagram.com/reel', label: 'Instagram Reels' },
-  { type: 'host', pattern: 'tiktok.com', label: 'TikTok' },
-  { type: 'host', pattern: 'facebook.com', label: 'Facebook' },
-  { type: 'host', pattern: 'fb.com', label: 'Facebook' },
-  { type: 'host', pattern: 'instagram.com', label: 'Instagram' },
-  { type: 'host', pattern: 'threads.net', label: 'Threads' },
-  { type: 'host', pattern: 'threads.com', label: 'Threads' },
-  { type: 'host', pattern: 'x.com', label: 'X (Twitter)' },
-  { type: 'host', pattern: 'twitter.com', label: 'X (Twitter)' },
-  { type: 'host', pattern: 'reddit.com', label: 'Reddit' },
-  { type: 'host', pattern: 'netflix.com', label: 'Netflix' },
-  { type: 'host', pattern: 'twitch.tv', label: 'Twitch' },
-  { type: 'host', pattern: 'shopee.vn', label: 'Shopee' },
-  { type: 'host', pattern: 'shopee.com', label: 'Shopee' },
-  { type: 'host', pattern: 'lazada.vn', label: 'Lazada' },
-  { type: 'host', pattern: 'lazada.com', label: 'Lazada' },
-  { type: 'host', pattern: 'voz.vn', label: 'Voz' },
-  { type: 'host', pattern: 'kenh14.vn', label: 'Kênh14' },
+const URL_DISTRACTION_RULES: ReadonlyArray<{
+  type: 'path' | 'host';
+  pattern: string;
+  label: string;
+  category: DistractionCategoryId;
+}> = [
+  { type: 'path', pattern: 'youtube.com/shorts', label: 'YouTube Shorts', category: 'short_video' },
+  { type: 'path', pattern: 'youtu.be/shorts', label: 'YouTube Shorts', category: 'short_video' },
+  { type: 'path', pattern: 'facebook.com/reel', label: 'Facebook Reels', category: 'short_video' },
+  { type: 'path', pattern: 'instagram.com/reel', label: 'Instagram Reels', category: 'short_video' },
+  { type: 'host', pattern: 'tiktok.com', label: 'TikTok', category: 'short_video' },
+  { type: 'host', pattern: 'facebook.com', label: 'Facebook', category: 'social' },
+  { type: 'host', pattern: 'fb.com', label: 'Facebook', category: 'social' },
+  { type: 'host', pattern: 'messenger.com', label: 'Messenger', category: 'social' },
+  { type: 'host', pattern: 'chat.zalo.me', label: 'Zalo Web', category: 'social' },
+  { type: 'host', pattern: 'zalo.me', label: 'Zalo Web', category: 'social' },
+  { type: 'host', pattern: 'web.telegram.org', label: 'Telegram Web', category: 'social' },
+  { type: 'host', pattern: 'web.whatsapp.com', label: 'WhatsApp Web', category: 'social' },
+  { type: 'host', pattern: 'discord.com', label: 'Discord', category: 'social' },
+  { type: 'host', pattern: 'instagram.com', label: 'Instagram', category: 'social' },
+  { type: 'host', pattern: 'threads.net', label: 'Threads', category: 'social' },
+  { type: 'host', pattern: 'threads.com', label: 'Threads', category: 'social' },
+  { type: 'host', pattern: 'pinterest.com', label: 'Pinterest', category: 'social' },
+  { type: 'host', pattern: 'x.com', label: 'X (Twitter)', category: 'social' },
+  { type: 'host', pattern: 'twitter.com', label: 'X (Twitter)', category: 'social' },
+  { type: 'host', pattern: 'netflix.com', label: 'Netflix', category: 'entertainment' },
+  { type: 'host', pattern: 'twitch.tv', label: 'Twitch', category: 'entertainment' },
+  { type: 'host', pattern: 'bilibili.com', label: 'Bilibili', category: 'entertainment' },
+  { type: 'host', pattern: 'bilibili.tv', label: 'Bilibili', category: 'entertainment' },
+  { type: 'host', pattern: 'fptplay.vn', label: 'FPT Play', category: 'entertainment' },
+  { type: 'host', pattern: 'vieon.vn', label: 'VieON', category: 'entertainment' },
+  { type: 'host', pattern: 'tv360.vn', label: 'TV360', category: 'entertainment' },
+  { type: 'host', pattern: 'motchill', label: 'Phim Online', category: 'entertainment' },
+  { type: 'host', pattern: 'nettruyen', label: 'NetTruyen', category: 'entertainment' },
+  { type: 'host', pattern: 'shopee.vn', label: 'Shopee', category: 'shopping' },
+  { type: 'host', pattern: 'shopee.com', label: 'Shopee', category: 'shopping' },
+  { type: 'host', pattern: 'lazada.vn', label: 'Lazada', category: 'shopping' },
+  { type: 'host', pattern: 'lazada.com', label: 'Lazada', category: 'shopping' },
+  { type: 'host', pattern: 'tiki.vn', label: 'Tiki', category: 'shopping' },
+  { type: 'host', pattern: 'sendo.vn', label: 'Sendo', category: 'shopping' },
+  { type: 'host', pattern: 'reddit.com', label: 'Reddit', category: 'news_forum' },
+  { type: 'host', pattern: 'voz.vn', label: 'Voz', category: 'news_forum' },
+  { type: 'host', pattern: 'kenh14.vn', label: 'Kênh14', category: 'news_forum' },
+  { type: 'host', pattern: 'vnexpress.net', label: 'VnExpress', category: 'news_forum' },
+  { type: 'host', pattern: 'dantri.com.vn', label: 'Dân Trí', category: 'news_forum' },
+  { type: 'host', pattern: 'tuoitre.vn', label: 'Tuổi Trẻ', category: 'news_forum' },
+  { type: 'host', pattern: 'thanhnien.vn', label: 'Thanh Niên', category: 'news_forum' },
+  { type: 'host', pattern: 'gamek.vn', label: 'GameK', category: 'news_forum' },
+  { type: 'host', pattern: 'genk.vn', label: 'GenK', category: 'news_forum' },
+  { type: 'host', pattern: '9gag.com', label: '9GAG', category: 'news_forum' },
+  { type: 'host', pattern: 'roblox.com', label: 'Roblox', category: 'games' },
+  { type: 'host', pattern: 'poki.com', label: 'Poki Games', category: 'games' },
+  { type: 'host', pattern: 'crazygames.com', label: 'CrazyGames', category: 'games' },
+  { type: 'host', pattern: 'chess.com', label: 'Chess.com', category: 'games' },
+  { type: 'host', pattern: 'lichess.org', label: 'Lichess', category: 'games' },
 ];
+
+const YT_STUDY_TITLE_KEYWORDS: ReadonlyArray<string> = [
+  'lecture',
+  'tutorial',
+  'course',
+  'lesson',
+  'bài giảng',
+  'ôn thi',
+  'giải đề',
+  'luyện thi',
+  'hướng dẫn',
+  'kiến thức',
+  'toán',
+  'vật lý',
+  'hóa học',
+  'tiếng anh',
+  'ielts',
+  'toeic',
+  'cs50',
+  'algorithm',
+  'calculus',
+  'physics',
+  'chemistry',
+  'lập trình',
+  'programming',
+  'study with me',
+  'lofi',
+  'ambient',
+  'pomodoro',
+  'crash course',
+  'khan academy',
+  'mit ocw',
+  'stanford',
+  'harvard',
+];
+
+const YT_ENTERTAINMENT_TITLE_KEYWORDS: ReadonlyArray<string> = [
+  'official mv',
+  'official music video',
+  'music video',
+  'gameplay',
+  'highlights',
+  'reaction',
+  'livestream',
+  'vlog',
+  'mukbang',
+  'drama',
+  'full tập',
+  'tập full',
+  'vietsub',
+  'trailer',
+  'prank',
+  'challenge',
+  'meme',
+  'speedrun',
+  'unboxing',
+  'review phim',
+  'tóm tắt phim',
+  'nhạc remix',
+  'gala cười',
+  'rap việt',
+  'parody',
+];
+
+export function classifyYoutubeTitle(rawTitle: string): 'allow' | 'block' | 'neutral' {
+  const title = normalizeText(rawTitle);
+  if (!title) return 'neutral';
+  if (YT_STUDY_TITLE_KEYWORDS.some((kw) => title.includes(kw))) return 'allow';
+  if (YT_ENTERTAINMENT_TITLE_KEYWORDS.some((kw) => title.includes(kw))) return 'block';
+  return 'neutral';
+}
 
 const X_TITLE_REGEX = /(^|\s)\/\s*x(\s|$|-|—|–)/i;
 const INTERNAL_BROWSER_URL_RE =
@@ -318,7 +507,10 @@ export interface WindowGuardConfig {
   mode: WindowGuardMode;
   allowedApps?: ReadonlyArray<string>;
   allowedSites?: ReadonlyArray<string>;
+  blockedSites?: ReadonlyArray<string>;
+  enabledCategories?: ReadonlyArray<DistractionCategoryId>;
   allowYoutubeStudy?: boolean;
+  smartYoutubeFilter?: boolean;
   customKeywords?: ReadonlyArray<string>;
   lang?: 'vi' | 'en';
 }
@@ -328,6 +520,8 @@ export interface WindowGuardDecision {
   action: 'allow' | 'nudge' | 'hard_block';
   label: string;
   reason: string;
+  matchedUrl?: string;
+  category?: DistractionCategoryId;
   allowSuggestion?: { kind: 'app' | 'site'; value: string };
 }
 
@@ -348,7 +542,16 @@ export function evaluateWindowGuard(
   const allowedSites = (cfg.allowedSites ?? DEFAULT_ALLOWED_SITES)
     .map((s) => normalizeSiteEntry(s))
     .filter(Boolean);
+  const blockedSites = (cfg.blockedSites ?? [])
+    .map((s) => normalizeSiteEntry(s))
+    .filter(Boolean);
+  const enabledCatSet = new Set<DistractionCategoryId>(
+    cfg.enabledCategories && cfg.enabledCategories.length > 0
+      ? cfg.enabledCategories
+      : ALL_DISTRACTION_CATEGORIES
+  );
   const allowYoutubeStudy = cfg.allowYoutubeStudy !== false;
+  const smartYoutubeFilter = cfg.smartYoutubeFilter !== false;
   const customKws = (cfg.customKeywords ?? []).map((k) => normalizeText(k)).filter((k) => k.length >= 2);
 
   if (SYSTEM_SAFE_PROCESSES.has(proc) || title.startsWith('lockin')) {
@@ -372,7 +575,7 @@ export function evaluateWindowGuard(
       pathMatches(hostAndPath, 'facebook.com/reel') ||
       pathMatches(hostAndPath, 'instagram.com/reel');
 
-    if (isShortsOrReels) {
+    if (isShortsOrReels && enabledCatSet.has('short_video')) {
       const explicitAllowed = allowedSites.some((s) => s.includes('/') && pathMatches(hostAndPath, s));
       if (!explicitAllowed) {
         const label = pathMatches(hostAndPath, 'facebook.com/reel')
@@ -384,8 +587,42 @@ export function evaluateWindowGuard(
           blocked: true,
           action,
           label,
+          matchedUrl: hostAndPath || host,
+          category: 'short_video',
           reason: en ? `${label} is blocked during Focus` : `${label} đang bị chặn khi Focus`,
           allowSuggestion: { kind: 'site', value: hostAndPath.split('?')[0] },
+        };
+      }
+    }
+
+    if (host && blockedSites.some((entry) => siteEntryMatchesUrl(entry, host, hostAndPath))) {
+      return {
+        blocked: true,
+        action,
+        label: host,
+        matchedUrl: hostAndPath || host,
+        reason: en ? `${host} is in your blocked sites` : `${host} nằm trong danh sách web bị chặn`,
+        allowSuggestion: { kind: 'site', value: host },
+      };
+    }
+
+    const isYtWatch =
+      (hostMatches(host, 'youtube.com') || hostMatches(host, 'youtu.be')) &&
+      !pathMatches(hostAndPath, 'youtube.com/shorts') &&
+      !pathMatches(hostAndPath, 'youtu.be/shorts');
+    if (isYtWatch && allowYoutubeStudy && smartYoutubeFilter && classifyYoutubeTitle(title) === 'block') {
+      const explicitYtAllowed = allowedSites.some((s) => s.includes('/') && pathMatches(hostAndPath, s));
+      if (!explicitYtAllowed) {
+        return {
+          blocked: true,
+          action,
+          label: 'YouTube Entertainment',
+          matchedUrl: hostAndPath || host,
+          category: 'entertainment',
+          reason: en
+            ? 'Entertainment video detected on YouTube'
+            : 'Phát hiện video giải trí trên YouTube',
+          allowSuggestion: { kind: 'site', value: hostAndPath.split('?')[0] || 'youtube.com' },
         };
       }
     }
@@ -414,6 +651,7 @@ export function evaluateWindowGuard(
           blocked: true,
           action,
           label: host,
+          matchedUrl: hostAndPath || host,
           reason: en
             ? `${host} is not in your allowed websites`
             : `${host} không nằm trong danh sách web cho phép`,
@@ -432,21 +670,24 @@ export function evaluateWindowGuard(
           };
         }
       }
-      if (X_TITLE_REGEX.test(title)) {
+      if (X_TITLE_REGEX.test(title) && enabledCatSet.has('social')) {
         return {
           blocked: true,
           action,
           label: 'X (Twitter)',
+          category: 'social',
           reason: en ? 'X (Twitter) is blocked during Focus' : 'X (Twitter) không nằm trong danh sách cho phép',
           allowSuggestion: { kind: 'site', value: 'x.com' },
         };
       }
       for (const rule of DEFAULT_DISTRACTION_RULES) {
+        if (!enabledCatSet.has(rule.category)) continue;
         if (title.includes(rule.pattern)) {
           return {
             blocked: true,
             action,
             label: rule.label,
+            category: rule.category,
             reason: en
               ? `${rule.label} is not in your allowed websites`
               : `${rule.label} không nằm trong danh sách web cho phép`,
@@ -469,11 +710,14 @@ export function evaluateWindowGuard(
     }
 
     for (const rule of URL_DISTRACTION_RULES) {
+      if (!enabledCatSet.has(rule.category)) continue;
       if (rule.type === 'path' ? pathMatches(hostAndPath, rule.pattern) : hostMatches(host, rule.pattern)) {
         return {
           blocked: true,
           action,
           label: rule.label,
+          matchedUrl: hostAndPath || host,
+          category: rule.category,
           reason: en ? `${rule.label} is blocked during Focus` : `${rule.label} đang bị chặn khi Focus`,
           allowSuggestion: host ? { kind: 'site', value: host } : undefined,
         };
@@ -486,26 +730,31 @@ export function evaluateWindowGuard(
           blocked: true,
           action,
           label: kw,
+          matchedUrl: hostAndPath || host || undefined,
           reason: en ? `Matched blocked keyword "${kw}"` : `Khớp từ khóa chặn "${kw}"`,
           allowSuggestion: host ? { kind: 'site', value: host } : undefined,
         };
       }
     }
-    if (X_TITLE_REGEX.test(title)) {
+    if (X_TITLE_REGEX.test(title) && enabledCatSet.has('social')) {
       return {
         blocked: true,
         action,
         label: 'X (Twitter)',
+        category: 'social',
         reason: en ? 'X (Twitter) is blocked during Focus' : 'X (Twitter) đang bị chặn khi Focus',
         allowSuggestion: { kind: 'site', value: 'x.com' },
       };
     }
     for (const rule of DEFAULT_DISTRACTION_RULES) {
+      if (!enabledCatSet.has(rule.category)) continue;
       if (title.includes(rule.pattern)) {
         return {
           blocked: true,
           action,
           label: rule.label,
+          matchedUrl: hostAndPath || host || undefined,
+          category: rule.category,
           reason: en ? `${rule.label} is blocked during Focus` : `${rule.label} đang bị chặn khi Focus`,
           allowSuggestion: host ? { kind: 'site', value: host } : undefined,
         };
@@ -551,11 +800,13 @@ export function evaluateWindowGuard(
     }
   }
   for (const rule of DEFAULT_DISTRACTION_RULES) {
+    if (!enabledCatSet.has(rule.category)) continue;
     if (combined.includes(rule.pattern)) {
       return {
         blocked: true,
         action,
         label: rule.label,
+        category: rule.category,
         reason: en ? `${rule.label} is blocked during Focus` : `${rule.label} đang bị chặn khi Focus`,
         allowSuggestion: proc ? { kind: 'app', value: proc } : undefined,
       };

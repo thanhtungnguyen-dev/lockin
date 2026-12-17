@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('miniClock', {
   snapCenter: () => ipcRenderer.send('mini-clock-snap-center'),
   musicAction: (action) => ipcRenderer.send('mini-clock-music-action', action),
   reactionAction: (action) => ipcRenderer.send('mini-clock-reaction-action', action),
+  distractionAction: (payload) => ipcRenderer.send('mini-clock-distraction-action', payload),
   focusWindow: () => ipcRenderer.send('mini-clock-focus-window'),
   submitQuickNote: (payload) => {
     if (typeof payload === 'string') {
