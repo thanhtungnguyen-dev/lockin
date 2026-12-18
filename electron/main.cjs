@@ -396,6 +396,7 @@ function sanitizeMiniClockIsland(raw) {
     showCompactLyrics: i.showCompactLyrics !== false,
     showWaveform: i.showWaveform !== false,
     hoverExpand: i.hoverExpand !== false,
+    hoverDelay: Boolean(i.hoverDelay),
     alwaysOnMinimize: i.alwaysOnMinimize !== false,
     visibilityMode:
       i.visibilityMode === 'auto_slim' || i.visibilityMode === 'event_only' ? i.visibilityMode : 'always',

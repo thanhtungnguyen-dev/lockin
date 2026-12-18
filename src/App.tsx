@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { COLUMN_MAP, getEasyTarget, getNextRepetitionTarget, isRepetitionColumn } from './columns';
 import { Board } from './components/Board';
@@ -120,7 +120,7 @@ import {
   formatHm,
   getZonedParts,
 } from './lib/time';
-import { DUE_RETURN_STAGGER_MS, VIEW_TRANSITION } from './motion';
+import { DUE_RETURN_STAGGER_MS, SUBVIEW_TRANSITION, VIEW_EXIT_TRANSITION, VIEW_TRANSITION } from './motion';
 import { appReducer, loadState, saveState } from './store';
 import { DEFAULT_EFFECT_SETTINGS } from './lib/effect-settings';
 import { isFeatureOn } from './lib/features';
@@ -262,6 +262,7 @@ export function App() {
   const prefersReduced = useReducedMotion();
   const [state, dispatch] = useReducer(appReducer, undefined, loadState);
   const [activeView, setActiveView] = useState<NavView>('board');
+  const [navDirection, setNavDirection] = useState<1 | -1>(1);
   const [focusRoomOpen, setFocusRoomOpen] = useState(true);
   const [focusRoomEver, setFocusRoomEver] = useState(true);
   if (focusRoomOpen && !focusRoomEver) {
@@ -1844,6 +1845,7 @@ export function App() {
         showCompactLyrics: miniPrefs.showCompactLyrics,
         showWaveform: miniPrefs.showWaveform,
         hoverExpand: miniPrefs.hoverExpand,
+        hoverDelay: miniPrefs.hoverDelay,
         alwaysOnMinimize: miniPrefs.alwaysOnMinimize,
         visibilityMode: miniPrefs.visibilityMode,
         hideOnFullscreen: miniPrefs.hideOnFullscreen,
@@ -3859,15 +3861,48 @@ export function App() {
     [boardKind, state.plan.items]
   );
 
+  const currentNavView: NavView = focusRoomOpen ? 'focus' : activeView;
+  const viewPanelVariants = useMemo(
+    () => ({
+      initial: (dir: 1 | -1) =>
+        prefersReduced ? { opacity: 0 } : { opacity: 0, y: dir * 12, scale: 0.994 },
+      animate: {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        pointerEvents: 'auto' as const,
+        transition: prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION,
+      },
+      exit: (dir: 1 | -1) =>
+        prefersReduced
+          ? { opacity: 0, transition: { duration: 0.1 } }
+          : {
+              opacity: 0,
+              y: -dir * 8,
+              scale: 0.994,
+              pointerEvents: 'none' as const,
+              transition: VIEW_EXIT_TRANSITION,
+            },
+    }),
+    [prefersReduced]
+  );
+
   const handleNavSelect = useCallback((view: NavView) => {
     ensureAudio();
+    const fromIdx = NAV_ORDER.indexOf(currentNavView);
+    const toIdx = NAV_ORDER.indexOf(view);
+    if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
+      setNavDirection(toIdx > fromIdx ? 1 : -1);
+    }
     if (view === 'focus') {
       setFocusRoomOpen(true);
     } else {
       setFocusRoomOpen(false);
-      setActiveView(view);
+      startTransition(() => {
+        setActiveView(view);
+      });
     }
-  }, []);
+  }, [currentNavView]);
 
   // Daily Welcome-Back ritual: 1-click Daily Spark claim, Smart Momentum Launch and Collection shortcut.
   const checkinClaimed = hasClaimedCheckin(state.rewards, todayKey);
@@ -3923,7 +3958,6 @@ export function App() {
     if(activeView!==lastViewRef.current && !exam) playCollectSound('whoosh');
     lastViewRef.current=activeView;
   },[activeView,exam]);
-  const currentNavView: NavView = focusRoomOpen ? 'focus' : activeView;
   useEffect(() => {
     currentNavViewRef.current = currentNavView;
   }, [currentNavView]);
@@ -4041,15 +4075,16 @@ export function App() {
             focusRoomOpen ? 'win-content-surface is-focus-room-open' : 'win-content-surface'
           }
         >
-          <AnimatePresence initial={false}>
+          <AnimatePresence initial={false} custom={navDirection}>
             {activeView === 'board' && (
               <motion.div
                 key="view-board"
                 className="view-panel view-board"
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.994 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.996 }}
-                transition={prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION}
+                custom={navDirection}
+                variants={viewPanelVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
               >
                 <SummaryStrip
                   reviewedToday={reviewedToday}
@@ -4119,10 +4154,11 @@ export function App() {
               <motion.div
                 key="view-learning"
                 className="view-panel"
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.994 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.996 }}
-                transition={prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION}
+                custom={navDirection}
+                variants={viewPanelVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
               >
                 <Suspense fallback={null}>
                   <LearningView
@@ -4145,10 +4181,11 @@ export function App() {
               <motion.div
                 key="view-calendar"
                 className="view-panel"
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.994 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.996 }}
-                transition={prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION}
+                custom={navDirection}
+                variants={viewPanelVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
               >
                 <Suspense fallback={null}>
                   <CalendarView
@@ -4167,10 +4204,11 @@ export function App() {
               <motion.div
                 key="view-rank"
                 className="view-panel"
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.994 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.996 }}
-                transition={prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION}
+                custom={navDirection}
+                variants={viewPanelVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
               >
                 <Suspense fallback={null}>
                   <nav className="rank-section-switch" aria-label={language==='en'?'Rank and collection':'Hạng và bộ sưu tập'}>
@@ -4178,19 +4216,30 @@ export function App() {
                     <button className="btn" aria-pressed={rankSection==='shop'} onClick={()=>setRankSection('shop')}>{language==='en'?'Collection & shop':'Bộ sưu tập & cửa hàng'}</button>
                     <button className="btn" aria-pressed={rankSection==='board'} onClick={()=>setRankSection('board')}>{language==='en'?'Daily leaderboard':'Bảng xếp hạng ngày'}</button>
                   </nav>
-                  {rankSection==='board'?<div className="wlb-scroll"><DailyLeaderboard language={language} myMinutes={dayFocusMin}
-                    myName={state.settings.profileName} myAvatar={state.settings.profileAvatar} myFrame={state.rewards?.equipped.frame}
-                    dailyFocus={state.focus.daily} todayKey={todayKey} still={quietMotion} /></div>:
-                  rankSection==='shop'?<div className="collection-scroll"><CollectionStudio state={state} dispatch={dispatch} today={todayKey} streak={streak}
-                    rank={s.rank.tiers[rankProgress.currentRank.id].title} still={quietMotion}
-                    status={richStatus} /></div>:
-                  <RankProfileView richStatus={richStatus+' · 🔥 '+streak+(language==='en'?' days':' ngày')}
-                    state={state}
-                    language={language}
-                    performanceProfile={state.settings.performanceProfile}
-                    onChangeIntensity={handleChangeRankIntensity}
-                    onPreviewRank={handlePreviewRank}
-                  />}
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={rankSection}
+                      className="rank-subview-stage"
+                      initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                      transition={prefersReduced ? { duration: 0.1 } : SUBVIEW_TRANSITION}
+                    >
+                      {rankSection==='board'?<div className="wlb-scroll"><DailyLeaderboard language={language} myMinutes={dayFocusMin}
+                        myName={state.settings.profileName} myAvatar={state.settings.profileAvatar} myFrame={state.rewards?.equipped.frame}
+                        dailyFocus={state.focus.daily} todayKey={todayKey} still={quietMotion} /></div>:
+                      rankSection==='shop'?<div className="collection-scroll"><CollectionStudio state={state} dispatch={dispatch} today={todayKey} streak={streak}
+                        rank={s.rank.tiers[rankProgress.currentRank.id].title} still={quietMotion}
+                        status={richStatus} /></div>:
+                      <RankProfileView richStatus={richStatus+' · 🔥 '+streak+(language==='en'?' days':' ngày')}
+                        state={state}
+                        language={language}
+                        performanceProfile={state.settings.performanceProfile}
+                        onChangeIntensity={handleChangeRankIntensity}
+                        onPreviewRank={handlePreviewRank}
+                      />}
+                    </motion.div>
+                  </AnimatePresence>
                 </Suspense>
               </motion.div>
             )}
@@ -4199,10 +4248,11 @@ export function App() {
               <motion.div
                 key="view-settings"
                 className="view-panel"
-                initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.994 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.996 }}
-                transition={prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION}
+                custom={navDirection}
+                variants={viewPanelVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
               >
                 <Suspense fallback={null}>
                   <SettingsView

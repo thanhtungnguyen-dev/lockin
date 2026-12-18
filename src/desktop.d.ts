@@ -67,6 +67,7 @@ export interface MiniClockPayload {
     showCompactLyrics: boolean;
     showWaveform: boolean;
     hoverExpand: boolean;
+    hoverDelay?: boolean;
     alwaysOnMinimize: boolean;
     visibilityMode?: 'always' | 'auto_slim' | 'event_only';
     hideOnFullscreen?: boolean;

@@ -1640,6 +1640,22 @@ export function MiniClockSettings({
         />
       </div>
 
+      {prefs.hoverExpand && (
+        <div className="settings-row">
+          <div className="settings-row-info">
+            <label htmlFor="toggle-island-hover-delay" className="settings-label">
+              {en ? 'Hover delay (avoid accidental open)' : 'Chờ nhẹ trước khi mở (tránh rê nhầm)'}
+            </label>
+          </div>
+          <ToggleSwitch
+            id="toggle-island-hover-delay"
+            checked={prefs.hoverDelay}
+            label={en ? 'Hover delay (avoid accidental open)' : 'Chờ nhẹ trước khi mở (tránh rê nhầm)'}
+            onChange={(next) => save({ hoverDelay: next })}
+          />
+        </div>
+      )}
+
       <div className="settings-row">
         <div className="settings-row-info">
           <label htmlFor="toggle-island-always" className="settings-label">

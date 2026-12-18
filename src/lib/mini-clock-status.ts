@@ -91,6 +91,8 @@ export interface MiniClockPrefs {
   showWaveform: boolean;
   /** Expand automatically on mouse hover. */
   hoverExpand: boolean;
+  /** Optional small delay before expanding on mouse hover (false = instant). */
+  hoverDelay: boolean;
   /** Always show Dynamic Island when app is minimized (even when Focus is idle). */
   alwaysOnMinimize: boolean;
   /** Anti-clutter visibility behavior: always visible, 8s auto-slim notch, or event-only. */
@@ -127,6 +129,7 @@ export const DEFAULT_MINI_CLOCK_PREFS: MiniClockPrefs = {
   showCompactLyrics: true,
   showWaveform: true,
   hoverExpand: true,
+  hoverDelay: false,
   alwaysOnMinimize: true,
   visibilityMode: 'always',
   hideOnFullscreen: true,
@@ -203,6 +206,7 @@ export function resolveMiniClockPrefs(p: Partial<MiniClockPrefs> | undefined | n
     showCompactLyrics: p?.showCompactLyrics ?? DEFAULT_MINI_CLOCK_PREFS.showCompactLyrics,
     showWaveform: p?.showWaveform ?? DEFAULT_MINI_CLOCK_PREFS.showWaveform,
     hoverExpand: p?.hoverExpand ?? DEFAULT_MINI_CLOCK_PREFS.hoverExpand,
+    hoverDelay: Boolean(p?.hoverDelay),
     alwaysOnMinimize: p?.alwaysOnMinimize ?? DEFAULT_MINI_CLOCK_PREFS.alwaysOnMinimize,
     visibilityMode:
       visibilityMode === 'auto_slim' || visibilityMode === 'event_only' ? visibilityMode : 'always',
