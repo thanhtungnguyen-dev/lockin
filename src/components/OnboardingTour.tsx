@@ -701,7 +701,7 @@ export const OnboardingTour = memo(function OnboardingTour({
                     }}
                   >
                     <Volume2 size={12} strokeWidth={2.1} aria-hidden="true" />
-                    <span>{en ? 'Audio Tab' : 'Tab Âm thanh'}</span>
+                    <span>{en ? 'Audio & Ambience' : 'Âm thanh & Nhạc nền'}</span>
                   </button>
                   <button
                     type="button"
@@ -712,7 +712,7 @@ export const OnboardingTour = memo(function OnboardingTour({
                     }}
                   >
                     <SlidersHorizontal size={12} strokeWidth={2.1} aria-hidden="true" />
-                    <span>{en ? 'Focus & Guard Tab' : 'Tab Tập trung & Chặn'}</span>
+                    <span>{en ? 'Focus Room & AI Guard' : 'Phòng tập trung & Camera AI'}</span>
                   </button>
                 </div>
               )}

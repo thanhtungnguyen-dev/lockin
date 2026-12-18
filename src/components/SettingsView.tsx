@@ -6,6 +6,7 @@ import {
   Clock,
   Database,
   Hand,
+  Keyboard,
   Palette,
   PictureInPicture2,
   ShieldCheck,
@@ -297,9 +298,13 @@ export const SettingsView = memo(function SettingsView({
   const [bulkImportedCount, setBulkImportedCount] = useState<number | null>(null);
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>('island');
   const normalizeSettingsTab = useCallback((cat: SettingsCategory): SettingsCategory => {
-    if (cat === 'effects') return 'background';
-    if (cat === 'account' || cat === 'notifications' || cat === 'shortcuts') return 'data';
+    if (cat === 'account') return 'shortcuts';
     return cat;
+  }, []);
+  const handleSelectCategory = useCallback((cat: SettingsCategory) => {
+    setActiveCategory(cat);
+    const scroller = document.querySelector('.win-content-surface');
+    if (scroller && scroller.scrollTop > 40) scroller.scrollTop = 0;
   }, []);
   useEffect(() => {
     if (!requestedCategory) return;
@@ -506,16 +511,128 @@ export const SettingsView = memo(function SettingsView({
     }
   };
 
-  const categories = useMemo(
+  const categoryGroups = useMemo(
     () => [
-      { id: 'island' as const, label: 'Dynamic Island', Icon: PictureInPicture2 },
-      { id: 'background' as const, label: lang === 'en' ? 'Appearance' : 'Giao diện', Icon: Palette },
-      { id: 'focus' as const, label: lang === 'en' ? 'Focus & Guard' : 'Tập trung & Chặn', Icon: Timer },
-      { id: 'audio' as const, label: lang === 'en' ? 'Audio' : 'Âm thanh', Icon: Volume2 },
-      { id: 'data' as const, label: lang === 'en' ? 'System' : 'Hệ thống', Icon: Database },
+      {
+        id: 'experience',
+        heading: lang === 'en' ? 'Experience' : 'Trải nghiệm',
+        items: [
+          {
+            id: 'background' as const,
+            label: lang === 'en' ? 'Appearance & Scenes' : 'Giao diện & Cảnh học',
+            desc:
+              lang === 'en'
+                ? 'Customize light/dark mode, wallpaper, frosted glass material, and quick Study Scenes.'
+                : 'Tùy chỉnh chế độ sáng/tối, hình nền, chất liệu kính mờ và lưu nhanh Cảnh học.',
+            Icon: Palette,
+          },
+          {
+            id: 'island' as const,
+            label: 'Dynamic Island',
+            desc:
+              lang === 'en'
+                ? 'Floating desktop pill: layout, Mochi reactions, glass transparency, and auto-hide behavior.'
+                : 'Viên thuốc nổi trên màn hình: bố cục, biểu cảm Mochi, độ trong suốt và hành vi ẩn/hiện.',
+            Icon: PictureInPicture2,
+          },
+          {
+            id: 'audio' as const,
+            label: lang === 'en' ? 'Audio & Ambience' : 'Âm thanh & Nhạc nền',
+            desc:
+              lang === 'en'
+                ? 'Alert sounds, offline voice coach, music player, and 12 anti-fatigue ambient soundscapes.'
+                : 'Âm báo, giọng nói hướng dẫn, trình phát nhạc và 12 lớp âm thanh thiên nhiên chống mỏi tai.',
+            Icon: Volume2,
+          },
+          {
+            id: 'effects' as const,
+            label: lang === 'en' ? 'Effects & Performance' : 'Hiệu ứng & Hiệu năng',
+            desc:
+              lang === 'en'
+                ? 'Tune visual effect intensity, reduced motion preferences, and CPU/battery profiles.'
+                : 'Điều chỉnh mức độ hiệu ứng hình ảnh, giảm chuyển động và hồ sơ tối ưu CPU/pin.',
+            Icon: Sparkles,
+          },
+        ],
+      },
+      {
+        id: 'focus',
+        heading: lang === 'en' ? 'Focus' : 'Tập trung',
+        items: [
+          {
+            id: 'focus' as const,
+            label: lang === 'en' ? 'Focus Room & AI Guard' : 'Phòng tập trung & Camera AI',
+            desc:
+              lang === 'en'
+                ? 'Daily study goal, Pomodoro intervals, on-device AI Focus Guard, hand gestures, and posture alerts.'
+                : 'Mục tiêu hằng ngày, chu kỳ Pomodoro, giám sát Camera AI nội bộ, cử chỉ tay và tư thế ngồi.',
+            Icon: Timer,
+          },
+          {
+            id: 'notifications' as const,
+            label: lang === 'en' ? 'Blocker & Alerts' : 'Chặn xao nhãng & Thông báo',
+            desc:
+              lang === 'en'
+                ? 'Block distracting apps and websites during focus sessions and configure study reminders.'
+                : 'Chặn ứng dụng/trang web gây xao nhãng khi học và cài đặt lịch nhắc nhở ôn tập.',
+            Icon: Bell,
+          },
+        ],
+      },
+      {
+        id: 'system',
+        heading: lang === 'en' ? 'System' : 'Hệ thống',
+        items: [
+          {
+            id: 'shortcuts' as const,
+            label: lang === 'en' ? 'Shortcuts & Profile' : 'Phím tắt & Hồ sơ',
+            desc:
+              lang === 'en'
+                ? 'Display name, custom profile avatar, and global Windows keyboard shortcuts.'
+                : 'Tên hiển thị, ảnh đại diện cá nhân và phím tắt toàn cục trên Windows.',
+            Icon: Keyboard,
+          },
+          {
+            id: 'data' as const,
+            label: lang === 'en' ? 'Backup & System' : 'Sao lưu & Hệ thống',
+            desc:
+              lang === 'en'
+                ? 'Timezone, daily review cap, startup behavior, cloud folder sync, and JSON backups.'
+                : 'Múi giờ, giới hạn thẻ ôn mỗi ngày, khởi động cùng máy, đồng bộ đám mây và sao lưu JSON.',
+            Icon: Database,
+          },
+        ],
+      },
     ],
     [lang]
   );
+
+  const sectionMetaMap = useMemo(() => {
+    const map = new Map<SettingsCategory, (typeof categoryGroups)[number]['items'][number]>();
+    for (const group of categoryGroups) {
+      for (const item of group.items) {
+        map.set(item.id, item);
+      }
+    }
+    return map;
+  }, [categoryGroups]);
+
+  const renderSectionHeader = (cat: SettingsCategory) => {
+    const meta = sectionMetaMap.get(cat);
+    if (!meta) return null;
+    const { Icon, label, desc } = meta;
+    return (
+      <header className="settings-section-header">
+        <div className="settings-section-badge" aria-hidden="true">
+          <Icon size={18} strokeWidth={2} />
+        </div>
+        <div className="settings-section-copy">
+          <h3>{label}</h3>
+          <p>{desc}</p>
+        </div>
+      </header>
+    );
+  };
 
   const globalShortcutCfg = settings.globalShortcuts ?? {
     enabled: true,
@@ -564,37 +681,43 @@ export const SettingsView = memo(function SettingsView({
             role="tablist"
             aria-label={s.settings.title}
           >
-            {categories.map(({ id, label, Icon }) => {
-              const active = activeCategory === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-testid={`settings-tab-${id}`}
-                  className={`settings-tab-btn${active ? ' is-active' : ''}`}
-                  onClick={() => setActiveCategory(id)}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="settings-active-pill"
-                      className="settings-tab-pill"
-                      transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
-                      aria-hidden="true"
-                    />
-                  )}
-                  <Icon size={16} strokeWidth={2} className="settings-tab-icon" aria-hidden="true" />
-                  <span className="settings-tab-label">{label}</span>
-                </button>
-              );
-            })}
+            {categoryGroups.map((group) => (
+              <div key={group.id} className="settings-nav-group" role="group" aria-label={group.heading}>
+                <div className="settings-nav-heading">{group.heading}</div>
+                {group.items.map(({ id, label, Icon }) => {
+                  const active = activeCategory === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      data-testid={`settings-tab-${id}`}
+                      className={`settings-tab-btn${active ? ' is-active' : ''}`}
+                      onClick={() => handleSelectCategory(id)}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="settings-active-pill"
+                          className="settings-tab-pill"
+                          transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <Icon size={16} strokeWidth={2} className="settings-tab-icon" aria-hidden="true" />
+                      <span className="settings-tab-label">{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
           <div className="settings-panel-stage">
             <AnimatePresence mode="wait" initial={false}>
               {activeCategory === 'background' && (
                 <motion.div key="background" className="settings-panel-group" {...panelMotion}>
+                  {renderSectionHeader('background')}
                   {/* Appearance Studio (Theme, Background & Glass) */}
                   <section
                     className="settings-card"
@@ -656,7 +779,12 @@ export const SettingsView = memo(function SettingsView({
             }
           />
         </section>
+                </motion.div>
+              )}
 
+              {activeCategory === 'effects' && (
+                <motion.div key="effects" className="settings-panel-group" {...panelMotion}>
+                  {renderSectionHeader('effects')}
                   <VisualEffectsSettings settings={settings} lang={lang} onUpdateSettings={onUpdateSettings} />
 
                   {/* Performance Profiles */}
@@ -699,21 +827,8 @@ export const SettingsView = memo(function SettingsView({
 
               {activeCategory === 'data' && (
                 <motion.div key="data" className="settings-panel-group" {...panelMotion}>
-                  <Suspense fallback={null}>
-                    <SettingsAccountTab
-                      lang={lang}
-                      s={s}
-                      settings={settings}
-                      defaultAvatarUrl={defaultAvatarUrl}
-                      avatarBusy={avatarBusy}
-                      avatarError={avatarError}
-                      avatarInputRef={avatarInputRef}
-                      onAvatarUpload={handleAvatarUpload}
-                      onUpdateSettings={onUpdateSettings}
-                    />
-                  </Suspense>
-
-                  {/* Time & Notifications */}
+                  {renderSectionHeader('data')}
+                  {/* Time & Review Cap */}
                   <section className="settings-card" aria-labelledby="sec-time">
           <div className="settings-card-head">
             <Clock size={17} strokeWidth={2} aria-hidden="true" />
@@ -762,6 +877,74 @@ export const SettingsView = memo(function SettingsView({
           </div>
         </section>
 
+                  <Suspense fallback={null}>
+                    <SettingsDataTab
+                      lang={lang}
+                      s={s}
+                      isDesktop={isDesktop}
+                      settings={settings}
+                      startupStatus={startupStatus}
+                      setStartupStatus={setStartupStatus}
+                      onUpdateSettings={onUpdateSettings}
+                      syncFolderPath={syncFolderPath}
+                      syncStatus={syncStatus}
+                      syncConflictRemoteAt={syncConflictRemoteAt}
+                      syncBusy={syncBusy}
+                      syncWebInputRef={syncWebInputRef}
+                      onPickSyncFolder={handlePickSyncFolder}
+                      onPushSync={() => {
+                        void handlePushSync(false);
+                      }}
+                      onForcePushSync={() => {
+                        void handlePushSync(true);
+                      }}
+                      onPullSync={handlePullSync}
+                      onWebSyncFile={handleWebSyncFile}
+                      updateInfo={updateInfo}
+                      updateChecking={updateChecking}
+                      onCheckUpdate={handleCheckUpdate}
+                      onReplayTour={onReplayTour}
+                      onExportClick={handleExportClick}
+                      importError={importError}
+                      pendingImport={pendingImport}
+                      setPendingImport={setPendingImport}
+                      onImportState={onImportState}
+                      fileInputRef={fileInputRef}
+                      onImportFileChange={handleImportFileChange}
+                      autoBackups={autoBackups}
+                      autoBackupsLoading={autoBackupsLoading}
+                      onLoadAutoBackups={loadAutoBackups}
+                      onRestoreAutoBackup={handleRestoreAutoBackup}
+                      bulkFileInputRef={bulkFileInputRef}
+                      onBulkFileChange={handleBulkFileChange}
+                      bulkText={bulkText}
+                      setBulkText={setBulkText}
+                      setBulkImportedCount={setBulkImportedCount}
+                      bulkImportedCount={bulkImportedCount}
+                      parsedBulkCards={parsedBulkCards}
+                      onBulkAddCards={onBulkAddCards}
+                      onBulkImportSubmit={handleBulkImportSubmit}
+                      confirmReset={confirmReset}
+                      setConfirmReset={setConfirmReset}
+                      onResetAll={onResetAll}
+                    />
+                  </Suspense>
+                </motion.div>
+              )}
+
+              {activeCategory === 'notifications' && (
+                <motion.div key="notifications" className="settings-panel-group" {...panelMotion}>
+                  {renderSectionHeader('notifications')}
+                  {isDesktop && (
+                    <Suspense fallback={null}>
+                      <DistractionShieldSettings
+                        settings={settings}
+                        lang={lang}
+                        isFocusActive={isFocusActive}
+                        onUpdateSettings={onUpdateSettings}
+                      />
+                    </Suspense>
+                  )}
 
         {/* 2. Notifications */}
         <section className="settings-card" aria-labelledby="sec-notify">
@@ -901,6 +1084,7 @@ export const SettingsView = memo(function SettingsView({
 
               {activeCategory === 'island' && (
                 <motion.div key="island" className="settings-panel-group" {...panelMotion}>
+                  {renderSectionHeader('island')}
                   <MiniClockSettings
                     settings={settings}
                     lang={lang}
@@ -913,6 +1097,7 @@ export const SettingsView = memo(function SettingsView({
 
               {activeCategory === 'audio' && (
                 <motion.div key="audio" className="settings-panel-group" {...panelMotion}>
+                  {renderSectionHeader('audio')}
                   {/* Audio & Voice */}
                   <section className="settings-card" aria-labelledby="sec-sound">
           <div className="settings-card-head">
@@ -1085,16 +1270,7 @@ export const SettingsView = memo(function SettingsView({
 
               {activeCategory === 'focus' && (
                 <motion.div key="focus" className="settings-panel-group" {...panelMotion}>
-                  {isDesktop && (
-                    <Suspense fallback={null}>
-                      <DistractionShieldSettings
-                        settings={settings}
-                        lang={lang}
-                        isFocusActive={isFocusActive}
-                        onUpdateSettings={onUpdateSettings}
-                      />
-                    </Suspense>
-                  )}
+                  {renderSectionHeader('focus')}
         <section className="settings-card" aria-labelledby="sec-focus">
           <div className="settings-card-head">
             <Timer size={17} strokeWidth={2} aria-hidden="true" />
@@ -1601,65 +1777,32 @@ export const SettingsView = memo(function SettingsView({
             />
           </div>
         </section>
+                </motion.div>
+              )}
+
+              {activeCategory === 'shortcuts' && (
+                <motion.div key="shortcuts" className="settings-panel-group" {...panelMotion}>
+                  {renderSectionHeader('shortcuts')}
+                  <Suspense fallback={null}>
+                    <SettingsAccountTab
+                      lang={lang}
+                      s={s}
+                      settings={settings}
+                      defaultAvatarUrl={defaultAvatarUrl}
+                      avatarBusy={avatarBusy}
+                      avatarError={avatarError}
+                      avatarInputRef={avatarInputRef}
+                      onAvatarUpload={handleAvatarUpload}
+                      onUpdateSettings={onUpdateSettings}
+                    />
+                  </Suspense>
+
                   <Suspense fallback={null}>
                     <SettingsShortcutsTab
                       lang={lang}
                       globalShortcutCfg={globalShortcutCfg ?? DEFAULT_GLOBAL_SHORTCUTS}
                       shortcutStatus={shortcutStatus}
                       onUpdateGlobalHotkeyCfg={updateGlobalHotkeyCfg}
-                    />
-                  </Suspense>
-
-                  <Suspense fallback={null}>
-                    <SettingsDataTab
-                      lang={lang}
-                      s={s}
-                      isDesktop={isDesktop}
-                      settings={settings}
-                      startupStatus={startupStatus}
-                      setStartupStatus={setStartupStatus}
-                      onUpdateSettings={onUpdateSettings}
-                      syncFolderPath={syncFolderPath}
-                      syncStatus={syncStatus}
-                      syncConflictRemoteAt={syncConflictRemoteAt}
-                      syncBusy={syncBusy}
-                      syncWebInputRef={syncWebInputRef}
-                      onPickSyncFolder={handlePickSyncFolder}
-                      onPushSync={() => {
-                        void handlePushSync(false);
-                      }}
-                      onForcePushSync={() => {
-                        void handlePushSync(true);
-                      }}
-                      onPullSync={handlePullSync}
-                      onWebSyncFile={handleWebSyncFile}
-                      updateInfo={updateInfo}
-                      updateChecking={updateChecking}
-                      onCheckUpdate={handleCheckUpdate}
-                      onReplayTour={onReplayTour}
-                      onExportClick={handleExportClick}
-                      importError={importError}
-                      pendingImport={pendingImport}
-                      setPendingImport={setPendingImport}
-                      onImportState={onImportState}
-                      fileInputRef={fileInputRef}
-                      onImportFileChange={handleImportFileChange}
-                      autoBackups={autoBackups}
-                      autoBackupsLoading={autoBackupsLoading}
-                      onLoadAutoBackups={loadAutoBackups}
-                      onRestoreAutoBackup={handleRestoreAutoBackup}
-                      bulkFileInputRef={bulkFileInputRef}
-                      onBulkFileChange={handleBulkFileChange}
-                      bulkText={bulkText}
-                      setBulkText={setBulkText}
-                      setBulkImportedCount={setBulkImportedCount}
-                      bulkImportedCount={bulkImportedCount}
-                      parsedBulkCards={parsedBulkCards}
-                      onBulkAddCards={onBulkAddCards}
-                      onBulkImportSubmit={handleBulkImportSubmit}
-                      confirmReset={confirmReset}
-                      setConfirmReset={setConfirmReset}
-                      onResetAll={onResetAll}
                     />
                   </Suspense>
                 </motion.div>

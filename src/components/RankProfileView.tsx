@@ -13,7 +13,7 @@ import { getRankVfxSpec } from '../lib/rank-vfx';
 import { formatDuration } from '../lib/i18n';
 import { MOTION_EASE, MOTION_SPRING } from '../motion';
 import type { AppLanguage, AppState, PerformanceProfile, RankEffectIntensity, RankId } from '../types';
-import { AvatarFrame, ProfileEffect } from './ProfileLayers';
+import { AvatarFrame, AvatarFrameOverlay, ProfileEffect } from './ProfileLayers';
 import { RankBadge } from './RankBadge';
 import { RankVfxCanvas } from './RankVfxCanvas';
 
@@ -83,6 +83,7 @@ export function RankProfileView({
   const intensity: RankEffectIntensity = state.settings.rankEffectIntensity ?? 'enhanced';
   const perfProfile: PerformanceProfile =
     performanceProfile ?? state.settings.performanceProfile ?? 'balanced';
+  const quietEffects = Boolean(prefersReduced || state.rewards?.exam || perfProfile === 'battery_saver');
   const canHolo = intensity !== 'off' && perfProfile !== 'battery_saver' && !prefersReduced;
 
   const lifetimeSec = useMemo(
@@ -169,11 +170,17 @@ export function RankProfileView({
         <section
           className="rank-hero-card"
           data-vfx={currentSpec.style}
+          data-quiet={quietEffects ? 'true' : 'false'}
+          data-has-effect={state.rewards?.equipped.effect ? 'true' : 'false'}
           aria-label={s.rank.heroCurrentLabel}
         >
-          {state.rewards?.equipped.effect && <svg className="rank-profile-effect" viewBox="0 0 360 250" preserveAspectRatio="none" aria-hidden="true"><ProfileEffect effect={state.rewards.equipped.effect}/></svg>}
+          {state.rewards?.equipped.effect && (
+            <svg className="rank-profile-effect" viewBox="0 0 360 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <ProfileEffect effect={state.rewards.equipped.effect} />
+            </svg>
+          )}
           <div className="rank-hero-main">
-            <div className="rank-hero-emblem-stage">
+            <div className="rank-hero-emblem-stage" data-has-frame={state.rewards?.equipped.frame ? 'true' : 'false'}>
               <RankVfxCanvas
                 rankId={progress.currentRank.id}
                 size={184}
@@ -189,7 +196,19 @@ export function RankProfileView({
                 performanceProfile={perfProfile}
                 interactive
               />
-              {state.rewards?.equipped.frame && <svg className="rank-avatar-frame" viewBox="0 0 100 100" aria-hidden="true"><AvatarFrame frame={state.rewards.equipped.frame}/></svg>}
+              {state.rewards?.equipped.frame && (
+                <>
+                  <svg className="rank-avatar-frame" viewBox="0 0 100 100" aria-hidden="true">
+                    <AvatarFrame frame={state.rewards.equipped.frame} />
+                  </svg>
+                  <AvatarFrameOverlay
+                    frame={state.rewards.equipped.frame}
+                    size="full"
+                    quiet={quietEffects}
+                    className="rank-hero-frame-overlay"
+                  />
+                </>
+              )}
             </div>
             <div className="rank-hero-info">
               <div className="rank-hero-eyebrow-row">

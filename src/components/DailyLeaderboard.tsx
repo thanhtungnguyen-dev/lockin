@@ -164,6 +164,7 @@ export function DailyLeaderboard({
               key={f.id}
               className={`wlb-step is-p${place}${f.isMe ? ' is-me' : ''}${f.boss ? ' is-boss' : ''}`}
               style={{ '--wlb-hue': f.hue } as CSSProperties}
+              data-has-frame={f.isMe && myFrame ? 'true' : undefined}
               aria-current={f.isMe ? 'true' : undefined}
             >
               <motion.div
@@ -205,6 +206,7 @@ export function DailyLeaderboard({
               key={f.id}
               className={`wlb-row${f.isMe ? ' is-me' : ''}`}
               style={{ '--wlb-hue': f.hue } as CSSProperties}
+              data-has-frame={f.isMe && myFrame ? 'true' : undefined}
               aria-current={f.isMe ? 'true' : undefined}
               initial={isStill ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}

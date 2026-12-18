@@ -2,8 +2,8 @@
 
 .settings-studio {
   display: grid;
-  grid-template-columns: 228px minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: 252px minmax(0, 1fr);
+  gap: 26px;
   align-items: start;
 }
 
@@ -13,12 +13,35 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px;
+  padding: 12px 10px;
   border-radius: var(--radius-card);
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
   contain: layout style;
+}
+
+.settings-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-nav-group + .settings-nav-group {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-nav-heading {
+  padding: 2px 11px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted, var(--text-secondary));
+  opacity: 0.78;
+  user-select: none;
 }
 
 .settings-tab-btn {
@@ -27,13 +50,13 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 40px;
-  padding: 9px 12px;
+  min-height: 38px;
+  padding: 8px 11px;
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-secondary);
-  font: 500 13.5px/1.3 inherit;
+  font: 500 13px/1.3 inherit;
   text-align: left;
   cursor: pointer;
   transition:
@@ -94,6 +117,45 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.settings-section-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 2px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.settings-section-badge {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklch, var(--accent-coral) 13%, transparent);
+  color: var(--accent-coral);
+  border: 1px solid color-mix(in oklch, var(--accent-coral) 26%, transparent);
+  flex-shrink: 0;
+}
+
+.settings-section-copy {
+  min-width: 0;
+}
+
+.settings-section-copy h3 {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.settings-section-copy p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
 /* ---------- Account Profile & Avatar Card ---------- */
@@ -287,6 +349,27 @@ button.focus-guard-pill:focus-visible {
     flex-direction: row;
     overflow-x: auto;
     scrollbar-width: none;
+    gap: 4px;
+    padding: 8px;
+  }
+
+  .settings-nav-group {
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .settings-nav-group + .settings-nav-group {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    margin-left: 4px;
+    padding-left: 8px;
+    border-left: 1px solid var(--border-subtle);
+  }
+
+  .settings-nav-heading {
+    display: none;
   }
 
   .settings-sidebar::-webkit-scrollbar {

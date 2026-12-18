@@ -138,15 +138,17 @@ export function CollectionStudio({
 
   const [group, setGroup] = useState<Category>("frame");
   const [preview, setPreview] = useState("");
+  const [hovered, setHovered] = useState("");
   const [phase, setPhase] = useState<Chest3DPhase>("idle");
   const [mochiMood, setMochiMood] = useState<Mochi3DMood>("idle");
   const [exportStatus, setExportStatus] = useState<"idle" | "ok" | "err">("idle");
 
-  const previewItem = findItem(preview);
+  const activePreviewId = preview || hovered;
+  const previewItem = findItem(activePreviewId);
   const equipped = {
     ...r.equipped,
     ...(previewItem && previewItem.group !== "supply"
-      ? { [previewItem.group]: preview }
+      ? { [previewItem.group]: previewItem.id }
       : {}),
   };
 
@@ -314,7 +316,7 @@ export function CollectionStudio({
               <Mannequin id={`${uid}-${i.id}`} />
             </svg>
           </span>
-          <AvatarFrameOverlay frame={i.id} />
+          <AvatarFrameOverlay frame={i.id} quiet={quiet} />
           {frame3dUrl && (
             <img
               src={frame3dUrl}
@@ -405,9 +407,17 @@ export function CollectionStudio({
         className="collect-item"
         data-rarity={i.rarity}
         data-wearing={wearing}
+        data-hovered={hovered === i.id}
         style={{ "--rarity-color": colors[i.rarity] } as Record<string, string>}
         onPointerMove={handleCardTilt}
-        onPointerLeave={resetCardTilt}
+        onMouseEnter={() => setHovered(i.id)}
+        onMouseLeave={() => setHovered((cur) => (cur === i.id ? "" : cur))}
+        onFocus={() => setHovered(i.id)}
+        onBlur={() => setHovered((cur) => (cur === i.id ? "" : cur))}
+        onPointerLeave={(e) => {
+          resetCardTilt(e);
+          setHovered((cur) => (cur === i.id ? "" : cur));
+        }}
       >
         <span className="collect-card-sheen" aria-hidden="true" />
         {i.rarity === "Legendary" && (
@@ -472,9 +482,15 @@ export function CollectionStudio({
       <article
         className="collect-featured-card"
         data-rarity={i.rarity}
+        data-hovered={hovered === i.id}
         style={{ "--rarity-color": colors[i.rarity] } as Record<string, string>}
         onPointerMove={handleCardTilt}
-        onPointerLeave={resetCardTilt}
+        onMouseEnter={() => setHovered(i.id)}
+        onMouseLeave={() => setHovered((cur) => (cur === i.id ? "" : cur))}
+        onPointerLeave={(e) => {
+          resetCardTilt(e);
+          setHovered((cur) => (cur === i.id ? "" : cur));
+        }}
       >
         <span className="collect-card-sheen" aria-hidden="true" />
         <span className="collect-rim" aria-hidden="true">
@@ -646,6 +662,81 @@ export function CollectionStudio({
         </div>
 
         <aside>
+          <section
+            className="collect-nitro-preview"
+            data-previewing={Boolean(previewItem)}
+            data-effect={effect || "none"}
+            aria-label={t("Xem thử hồ sơ trực tiếp", "Live Profile Try-On")}
+          >
+            <div className="collect-nitro-banner">
+              {effect ? (
+                <svg
+                  className="collect-nitro-banner-fx"
+                  viewBox="0 0 360 250"
+                  preserveAspectRatio="xMidYMid slice"
+                  aria-hidden="true"
+                >
+                  <ProfileEffect effect={effect} />
+                </svg>
+              ) : null}
+              <span className="collect-nitro-badge">
+                <Sparkles size={11} aria-hidden="true" />
+                {previewItem
+                  ? `${t("Đang thử", "Try-on")}: ${previewItem[en ? "en" : "vi"]}`
+                  : t("Hồ sơ trực tiếp", "Live Profile")}
+              </span>
+            </div>
+            <div className="collect-nitro-body">
+              <div className="collect-nitro-avatar-wrap">
+                <img
+                  src={state.settings.profileAvatar || passportClayUrl}
+                  alt=""
+                  width={64}
+                  height={64}
+                  className="collect-nitro-avatar-img"
+                />
+                <AvatarFrameOverlay frame={frame} size="full" quiet={quiet} />
+              </div>
+              <div className="collect-nitro-identity">
+                <div className="collect-nitro-name-row">
+                  <strong>{state.settings.profileName?.trim() || "Mochi"}</strong>
+                  <span className="collect-nitro-rank-pill">{rank}</span>
+                </div>
+                <p className="collect-nitro-status">{status.slice(0, 48)}</p>
+                <div className="collect-nitro-meta">
+                  <span>🔥 {streak}</span>
+                  <span>·</span>
+                  <span>{r.xp} XP</span>
+                  <span>·</span>
+                  <span>Lv {1 + Math.floor(r.xp / 250)}</span>
+                </div>
+              </div>
+            </div>
+            {preview && previewItem && (
+              <div className="collect-nitro-tryon-bar">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!r.owned.includes(previewItem.id) && r.gems < priceOn(previewItem, today)}
+                  onClick={() => {
+                    dispatch({ type: "COLLECTION_BUY", id: previewItem.id, today });
+                    setPreview("");
+                    playCollectSound("pop");
+                  }}
+                >
+                  {r.owned.includes(previewItem.id)
+                    ? r.equipped[previewItem.group] === previewItem.id
+                      ? t("Tháo", "Remove")
+                      : t("Trang bị ngay", "Equip now")
+                    : `${t("Mua", "Buy")} · ${priceOn(previewItem, today)}`}
+                </button>
+                <button type="button" className="btn" onClick={() => setPreview("")}>
+                  {t("Đặt lại", "Reset")}
+                </button>
+              </div>
+            )}
+          </section>
+
           <div className="collect-mochi-room" data-previewing={Boolean(previewItem && previewItem.group === "pet")}>
             <div className="collect-mochi-room-head">
               <span className="collect-mochi-room-title">

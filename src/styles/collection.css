@@ -998,10 +998,12 @@ html[data-theme="dark"] .collect-quest-pill[data-done="true"]::after {
 .rank-hero-card {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
 }
 
 .rank-hero-main {
   position: relative;
+  z-index: 1;
 }
 
 .rank-profile-effect {
@@ -1009,8 +1011,11 @@ html[data-theme="dark"] .collect-quest-pill[data-done="true"]::after {
   inset: 0;
   width: 100%;
   height: 100%;
-  opacity: 0.35;
+  opacity: 0.68;
   pointer-events: none;
+  z-index: 0;
+  -webkit-mask-image: radial-gradient(110% 105% at 50% 45%, #000 55%, rgba(0, 0, 0, 0.25) 100%);
+  mask-image: radial-gradient(110% 105% at 50% 45%, #000 55%, rgba(0, 0, 0, 0.25) 100%);
 }
 
 .rank-avatar-frame {
@@ -1021,6 +1026,17 @@ html[data-theme="dark"] .collect-quest-pill[data-done="true"]::after {
   translate: -50% -50%;
   overflow: visible;
   pointer-events: none;
+  opacity: 0.25;
+}
+
+.rank-hero-frame-overlay {
+  position: absolute;
+  width: 152px;
+  height: 152px;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+  z-index: 4;
 }
 
 .rank-live-status {
@@ -1030,7 +1046,7 @@ html[data-theme="dark"] .collect-quest-pill[data-done="true"]::after {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-collect-motion="true"] .rank-profile-effect .passport-effect {
+  :root[data-collect-motion="true"] .rank-hero-card[data-quiet="false"] .rank-profile-effect .passport-effect {
     animation:
       passport-enter 0.6s ease-out,
       passport-glow 3s 0.6s ease-in-out infinite alternate;

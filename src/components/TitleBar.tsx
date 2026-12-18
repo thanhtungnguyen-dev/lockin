@@ -260,10 +260,21 @@ function TitleBarImpl({
               .filter(Boolean)
               .join(' · ')}
           >
-            {profileAvatar && (
-              <span className="titlebar-avatar-wrap" aria-hidden="true">
-                <img src={profileAvatar} alt="" width={20} height={20} className="titlebar-user-avatar" />
-                <AvatarFrameOverlay frame={equippedFrame} />
+            {(profileAvatar || equippedFrame) && (
+              <span
+                className="titlebar-avatar-wrap"
+                data-has-frame={equippedFrame ? "true" : "false"}
+                data-exam={exam ? "true" : "false"}
+                aria-hidden="true"
+              >
+                {profileAvatar ? (
+                  <img src={profileAvatar} alt="" width={20} height={20} className="titlebar-user-avatar" />
+                ) : (
+                  <span className="titlebar-avatar-fallback">
+                    {(profileName?.trim()?.[0] || "M").toUpperCase()}
+                  </span>
+                )}
+                <AvatarFrameOverlay frame={equippedFrame} size="mini" quiet={exam} />
               </span>
             )}
             <RankBadge rankId={rankId} size={18} compact intensity={rankEffectIntensity} />

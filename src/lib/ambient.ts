@@ -5,8 +5,8 @@
  *   rain, nature, cozy, focus — zero external audio files or network access.
  * - Uses Paul Kellet 7-pole Pink Noise, leak-integrated Brown Noise,
  *   Voss-McCartney 1/f organic modulation, synthetic warm room ConvolverNode,
- *   anti-fatigue warmth high-shelf (-2.5 dB @ 5.2 kHz), and Poisson-scheduled
- *   live micro-events (Minnaert raindrops, wood crackles, distant thunder,
+ *   lofi velvet anti-fatigue dip (-3.2 dB @ 3.0 kHz) & warm high-shelf
+ *   (-4.5 dB @ 4.2 kHz), and Poisson-scheduled live micro-events (Minnaert raindrops, wood crackles, distant thunder,
  *   songbird chirps, cafe clinks, page turns).
  * - Routed through DynamicsCompressorNode -> warmShelf -> duckGain -> masterGain.
  */
@@ -273,14 +273,14 @@ function ensureContext(): AudioContext | null {
 
     fatigueDip = ctx.createBiquadFilter();
     fatigueDip.type = 'peaking';
-    fatigueDip.frequency.setValueAtTime(3300, ctx.currentTime);
-    fatigueDip.Q.setValueAtTime(1.1, ctx.currentTime);
-    fatigueDip.gain.setValueAtTime(-2.0, ctx.currentTime);
+    fatigueDip.frequency.setValueAtTime(3000, ctx.currentTime);
+    fatigueDip.Q.setValueAtTime(1.0, ctx.currentTime);
+    fatigueDip.gain.setValueAtTime(-3.2, ctx.currentTime);
 
     warmShelf = ctx.createBiquadFilter();
     warmShelf.type = 'highshelf';
-    warmShelf.frequency.setValueAtTime(6200, ctx.currentTime);
-    warmShelf.gain.setValueAtTime(-2.8, ctx.currentTime);
+    warmShelf.frequency.setValueAtTime(4200, ctx.currentTime);
+    warmShelf.gain.setValueAtTime(-4.5, ctx.currentTime);
 
     reverbNode = ctx.createConvolver();
     reverbNode.buffer = buildRoomImpulse(ctx);
@@ -711,42 +711,61 @@ function createLayerGraph(
     case 'brown': {
       const lowWarm = audio.createBiquadFilter();
       lowWarm.type = 'lowshelf';
-      lowWarm.frequency.setValueAtTime(95, audio.currentTime);
+      lowWarm.frequency.setValueAtTime(110, audio.currentTime);
       lowWarm.gain.setValueAtTime(4.5, audio.currentTime);
 
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(260, audio.currentTime);
-      lp.Q.setValueAtTime(0.55, audio.currentTime);
+      lp.frequency.setValueAtTime(240, audio.currentTime);
+      lp.Q.setValueAtTime(0.5, audio.currentTime);
+
+      const lpVelvet = audio.createBiquadFilter();
+      lpVelvet.type = 'lowpass';
+      lpVelvet.frequency.setValueAtTime(320, audio.currentTime);
+      lpVelvet.Q.setValueAtTime(0.5, audio.currentTime);
 
       source.connect(lowWarm);
       lowWarm.connect(lp);
-      lp.connect(pan);
-      extras.push(lowWarm, lp);
-      cleanups.push(attachVossModulation(audio, lp, 260, 35, pan, 0.1, 450));
+      lp.connect(lpVelvet);
+      lpVelvet.connect(pan);
+      extras.push(lowWarm, lp, lpVelvet);
+      cleanups.push(attachVossModulation(audio, lp, 240, 30, pan, 0.08, 480));
       break;
     }
     case 'pink': {
       const hp = audio.createBiquadFilter();
       hp.type = 'highpass';
-      hp.frequency.setValueAtTime(90, audio.currentTime);
+      hp.frequency.setValueAtTime(85, audio.currentTime);
 
       const lowWarm = audio.createBiquadFilter();
       lowWarm.type = 'lowshelf';
-      lowWarm.frequency.setValueAtTime(150, audio.currentTime);
-      lowWarm.gain.setValueAtTime(2.5, audio.currentTime);
+      lowWarm.frequency.setValueAtTime(155, audio.currentTime);
+      lowWarm.gain.setValueAtTime(3.2, audio.currentTime);
+
+      const dip = audio.createBiquadFilter();
+      dip.type = 'peaking';
+      dip.frequency.setValueAtTime(2800, audio.currentTime);
+      dip.Q.setValueAtTime(0.9, audio.currentTime);
+      dip.gain.setValueAtTime(-4.5, audio.currentTime);
 
       const lp = audio.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(3400, audio.currentTime);
+      lp.frequency.setValueAtTime(1900, audio.currentTime);
       lp.Q.setValueAtTime(0.5, audio.currentTime);
+
+      const hs = audio.createBiquadFilter();
+      hs.type = 'highshelf';
+      hs.frequency.setValueAtTime(2400, audio.currentTime);
+      hs.gain.setValueAtTime(-3.0, audio.currentTime);
 
       source.connect(hp);
       hp.connect(lowWarm);
-      lowWarm.connect(lp);
-      lp.connect(pan);
-      extras.push(hp, lowWarm, lp);
-      cleanups.push(attachVossModulation(audio, lp, 3200, 280, pan, 0.1, 400));
+      lowWarm.connect(dip);
+      dip.connect(lp);
+      lp.connect(hs);
+      hs.connect(pan);
+      extras.push(hp, lowWarm, dip, lp, hs);
+      cleanups.push(attachVossModulation(audio, lp, 1850, 180, pan, 0.08, 440));
       break;
     }
     case 'fan': {
@@ -964,7 +983,7 @@ function startSampleLayerNode(
   } else if (layer === 'forest') {
     const lp = audio.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(6400, audio.currentTime);
+    lp.frequency.setValueAtTime(4200, audio.currentTime);
     lp.Q.setValueAtTime(0.5, audio.currentTime);
     head.connect(lp);
     head = lp;
@@ -972,7 +991,7 @@ function startSampleLayerNode(
   } else if (layer === 'heavy_rain') {
     const lp = audio.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(5800, audio.currentTime);
+    lp.frequency.setValueAtTime(4000, audio.currentTime);
     lp.Q.setValueAtTime(0.5, audio.currentTime);
     head.connect(lp);
     head = lp;
@@ -980,7 +999,7 @@ function startSampleLayerNode(
   } else if (layer === 'fan') {
     const lp = audio.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(1600, audio.currentTime);
+    lp.frequency.setValueAtTime(1300, audio.currentTime);
     lp.Q.setValueAtTime(0.55, audio.currentTime);
     head.connect(lp);
     head = lp;
@@ -992,8 +1011,8 @@ function startSampleLayerNode(
     ls.gain.setValueAtTime(1.8, audio.currentTime);
     const hs = audio.createBiquadFilter();
     hs.type = 'highshelf';
-    hs.frequency.setValueAtTime(5500, audio.currentTime);
-    hs.gain.setValueAtTime(-1.5, audio.currentTime);
+    hs.frequency.setValueAtTime(4200, audio.currentTime);
+    hs.gain.setValueAtTime(-2.0, audio.currentTime);
     head.connect(ls);
     ls.connect(hs);
     head = hs;
