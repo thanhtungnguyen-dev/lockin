@@ -134,8 +134,16 @@ export const SettingsDataTab = memo(function SettingsDataTab({
                 )}
               </div>
               <p className="settings-hint">{s.settings.startupDesc}</p>
-              {startupStatus && !startupStatus.isPackaged && (
-                <p className="settings-hint">{s.settings.startupDevNote}</p>
+              {startupStatus?.storeManaged ? (
+                <p className="settings-hint">
+                  {lang === 'en'
+                    ? 'Microsoft Store version: manage startup in Windows Settings → Apps → Startup.'
+                    : 'Bản Microsoft Store: bật/tắt khởi động cùng máy trong Windows Settings → Apps → Startup.'}
+                </p>
+              ) : (
+                startupStatus && !startupStatus.isPackaged && (
+                  <p className="settings-hint">{s.settings.startupDevNote}</p>
+                )
               )}
             </div>
             <ToggleSwitch
@@ -315,8 +323,8 @@ export const SettingsDataTab = memo(function SettingsDataTab({
             </span>
             <p className="settings-hint">
               {lang === 'en'
-                ? 'Replay the interactive 5-step tour or review LockIn’s offline-first privacy policy.'
-                : 'Xem lại hướng dẫn tương tác 5 bước hoặc đọc chính sách quyền riêng tư cục bộ của LockIn.'}
+                ? 'Replay the interactive 10-step tour or review LockIn’s offline-first privacy policy.'
+                : 'Xem lại hướng dẫn tương tác 10 bước hoặc đọc chính sách quyền riêng tư cục bộ của LockIn.'}
             </p>
           </div>
           <div className="backup-actions-row">

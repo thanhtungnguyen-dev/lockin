@@ -211,6 +211,7 @@ export interface ShaderSceneEngine {
   setShader: (id: SceneShaderId) => void;
   setPaused: (paused: boolean) => void;
   setMaxDpr: (dpr: number) => void;
+  setTargetFps: (fps: number) => void;
   resize: () => void;
   destroy: () => void;
 }
@@ -273,6 +274,8 @@ export function createShaderSceneEngine(
   let uMouse: WebGLUniformLocation | null = null;
   let uDark: WebGLUniformLocation | null = null;
   let maxDpr = options.maxDpr ?? 1.25;
+  let minFrameMs = 0;
+  let lastDrawTs = 0;
   let paused = false;
   let destroyed = false;
   let rafId = 0;
@@ -357,6 +360,11 @@ export function createShaderSceneEngine(
 
   const renderFrame = (ts: number) => {
     if (destroyed || paused) return;
+    if (minFrameMs > 0 && lastDrawTs > 0 && ts - lastDrawTs < minFrameMs) {
+      rafId = window.requestAnimationFrame(renderFrame);
+      return;
+    }
+    lastDrawTs = ts;
     if (lastTs === 0) lastTs = ts;
     const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
@@ -430,6 +438,9 @@ export function createShaderSceneEngine(
     setMaxDpr(nextDpr: number) {
       maxDpr = nextDpr;
       resize();
+    },
+    setTargetFps(fps: number) {
+      minFrameMs = fps > 0 && fps < 58 ? Math.round(1000 / fps) - 1 : 0;
     },
     resize,
     destroy() {

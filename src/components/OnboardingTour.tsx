@@ -327,6 +327,7 @@ export interface OnboardingTourProps {
   onSelectBoardKind?: (kind: BoardKind) => void;
   onSelectRankSection?: (section: RankSection) => void;
   onSelectSettingsTab?: (category: SettingsCategory) => void;
+  onQuickStartFocus?: () => void;
   onComplete: () => void;
 }
 
@@ -412,6 +413,7 @@ export const OnboardingTour = memo(function OnboardingTour({
   onSelectBoardKind,
   onSelectRankSection,
   onSelectSettingsTab,
+  onQuickStartFocus,
   onComplete,
 }: OnboardingTourProps) {
   const prefersReduced = useReducedMotion();
@@ -812,6 +814,15 @@ export const OnboardingTour = memo(function OnboardingTour({
           </div>
 
           <div className="tour-actions">
+            {stepIdx === 0 && onQuickStartFocus && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm tour-action-btn"
+                onClick={onQuickStartFocus}
+              >
+                <span>{en ? 'Start 25m Now' : 'Học 25p ngay'}</span>
+              </button>
+            )}
             {stepIdx > 0 && (
               <button
                 type="button"

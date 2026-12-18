@@ -474,3 +474,92 @@ html[data-theme='dark'] .focus-mini-idle-icon {
   }
 }
 
+/* ── Keyboard Shortcuts Modal (?) ─────────────────────────────────── */
+.shortcuts-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(8, 10, 18, 0.56);
+  backdrop-filter: blur(8px);
+}
+
+.shortcuts-modal-card {
+  width: min(460px, 100%);
+  border-radius: 18px;
+  padding: 18px 20px;
+  background: var(--surface-card, rgba(22, 24, 34, 0.96));
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.14));
+  box-shadow: 0 24px 56px -14px rgba(0, 0, 0, 0.55);
+}
+
+.shortcuts-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.shortcuts-modal-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+}
+
+.shortcuts-modal-title-wrap h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.shortcuts-modal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcuts-modal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-subtle, rgba(148, 163, 184, 0.08)) 85%, transparent);
+}
+
+.shortcuts-modal-desc {
+  font-size: 12.8px;
+  color: var(--text-secondary);
+}
+
+.shortcuts-modal-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.shortcuts-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 1px 0 var(--border-subtle);
+}
+

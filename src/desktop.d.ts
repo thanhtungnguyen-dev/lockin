@@ -127,6 +127,7 @@ export interface StartupStatusResult {
   openAtLogin: boolean;
   minimized: boolean;
   isPackaged: boolean;
+  storeManaged?: boolean;
   error?: string;
 }
 

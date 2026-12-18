@@ -1093,6 +1093,62 @@ async function createWindow() {
     if (!startMinimized) {
       mainWindow.show();
     }
+    if (process.platform === 'win32' && typeof mainWindow.setThumbarButtons === 'function') {
+      try {
+        const makeBitmapIcon = (drawFn) => {
+          const w = 16;
+          const h = 16;
+          const buf = Buffer.alloc(w * h * 4, 0);
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const px = drawFn(x, y);
+              if (!px) continue;
+              const idx = (y * w + x) * 4;
+              buf[idx] = px[2]; // B
+              buf[idx + 1] = px[1]; // G
+              buf[idx + 2] = px[0]; // R
+              buf[idx + 3] = px[3]; // A
+            }
+          }
+          return nativeImage.createFromBitmap(buf, { width: w, height: h });
+        };
+        const playIcon = makeBitmapIcon((x, y) => {
+          if (x >= 4 && x <= 13) {
+            const half = (13 - x) * 0.55;
+            if (Math.abs(y - 7.5) <= half + 0.5) return [255, 138, 61, 255];
+          }
+          return null;
+        });
+        const pauseIcon = makeBitmapIcon((x, y) => {
+          if (y >= 3 && y <= 12 && ((x >= 4 && x <= 6) || (x >= 9 && x <= 11))) {
+            return [241, 245, 249, 255];
+          }
+          return null;
+        });
+        mainWindow.setThumbarButtons([
+          {
+            tooltip: 'LockIn — Focus 25p',
+            icon: playIcon,
+            click: () => {
+              if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send('tray-focus-action', 'start_25');
+              }
+            },
+          },
+          {
+            tooltip: 'LockIn — Tạm dừng / Tiếp tục',
+            icon: pauseIcon,
+            click: () => {
+              if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send('tray-focus-action', 'toggle_pause');
+              }
+            },
+          },
+        ]);
+      } catch {
+        // Ignore on unsupported shells
+      }
+    }
   });
 
   // Keep the renderer in sync when fullscreen changes from outside the app (OS shortcut, etc.)
@@ -1527,6 +1583,15 @@ app.whenReady().then(async () => {
       typeof payload === 'boolean' ? payload : Boolean(payload && payload.enabled);
     const minimized =
       typeof payload === 'object' && payload !== null ? Boolean(payload.minimized) : false;
+    if (process.windowsStore) {
+      return {
+        ok: true,
+        openAtLogin: false,
+        minimized: false,
+        isPackaged: app.isPackaged,
+        storeManaged: true,
+      };
+    }
     try {
       app.setLoginItemSettings({
         openAtLogin: enabled,
@@ -1550,6 +1615,14 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle('get-startup-status', () => {
+    if (process.windowsStore) {
+      return {
+        openAtLogin: false,
+        minimized: false,
+        isPackaged: app.isPackaged,
+        storeManaged: true,
+      };
+    }
     try {
       const base = app.getLoginItemSettings();
       const withMin = app.getLoginItemSettings({ args: ['--minimized'] });
@@ -3452,6 +3525,21 @@ app.whenReady().then(async () => {
   syncLegacyAutoBackups();
   createTray();
   await createWindow();
+
+  nativeTheme.on('updated', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (typeof mainWindow.setTitleBarOverlay === 'function') {
+      try {
+        mainWindow.setTitleBarOverlay({
+          color: nativeTheme.shouldUseDarkColors ? '#141118' : '#fbf8f2',
+          symbolColor: nativeTheme.shouldUseDarkColors ? '#e7e2d8' : '#3b4252',
+          height: 44,
+        });
+      } catch {
+        // Ignore on unsupported platforms
+      }
+    }
+  });
 });
 
 app.on('will-quit', () => {

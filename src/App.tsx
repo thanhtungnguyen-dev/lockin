@@ -180,6 +180,9 @@ const SettingsView = lazy(() =>
 const OnboardingTour = lazy(() =>
   import('./components/OnboardingTour').then((m) => ({ default: m.OnboardingTour }))
 );
+const ShortcutsModal = lazy(() =>
+  import('./components/ShortcutsModal').then((m) => ({ default: m.ShortcutsModal }))
+);
 const FocusRoom = lazy(() =>
   import('./components/FocusRoom').then((m) => ({ default: m.FocusRoom }))
 );
@@ -300,6 +303,7 @@ export function App() {
   const [quickReviewOpen, setQuickReviewOpen] = useState(false);
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [settingsTabRequest, setSettingsTabRequest] = useState<{ category: SettingsCategory; nonce: number } | null>(null);
   const [tourOpen, setTourOpen] = useState<boolean>(() => {
     try {
@@ -2380,9 +2384,22 @@ export function App() {
     );
   }, [state.plan.items, searchQuery]);
 
-  // Global keyboard shortcuts: Ctrl+K (Command Palette) & Ctrl+Z (Undo card/plan mutations)
+  // Global keyboard shortcuts: Ctrl+K (Command Palette), Ctrl+Z (Undo), and '?' (Shortcuts)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+      );
+      if (!isEditable && !e.ctrlKey && !e.metaKey && !e.altKey && e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen((v) => !v);
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       if (e.code === 'KeyK') {
         e.preventDefault();
@@ -2390,14 +2407,7 @@ export function App() {
         return;
       }
       if (e.code === 'KeyZ' && !e.shiftKey) {
-        const target = e.target as HTMLElement | null;
-        if (
-          target &&
-          (target.tagName === 'INPUT' ||
-            target.tagName === 'TEXTAREA' ||
-            target.tagName === 'SELECT' ||
-            target.isContentEditable)
-        ) {
+        if (isEditable) {
           return;
         }
         const snap = undoStackRef.current.pop();
@@ -3410,6 +3420,81 @@ export function App() {
       dispatch({ type: 'FOCUS_RESUME', now: nowRef.current });
     }
   }, []);
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  const handleTourQuickStart = useCallback(() => {
+    handleCompleteTour();
+    handleQuickStart25();
+  }, [handleCompleteTour, handleQuickStart25]);
+
+  // Focus Session Crash Recovery checkpoint (every 10s while active/paused)
+  const recoveryCheckedRef = useRef(false);
+  useEffect(() => {
+    const RECOVERY_KEY = 'lockin_focus_recovery_v1';
+    if (!recoveryCheckedRef.current) {
+      recoveryCheckedRef.current = true;
+      if (!activeSession) {
+        try {
+          const raw = window.localStorage.getItem(RECOVERY_KEY);
+          if (raw) {
+            window.localStorage.removeItem(RECOVERY_KEY);
+            const rec = JSON.parse(raw) as { remainingMin?: number; intention?: string; savedAt?: number };
+            if (
+              rec &&
+              typeof rec.remainingMin === 'number' &&
+              rec.remainingMin >= 5 &&
+              typeof rec.savedAt === 'number' &&
+              Date.now() - rec.savedAt < 6 * 3600_000
+            ) {
+              const mins = Math.min(180, Math.round(rec.remainingMin));
+              pushToast(
+                languageRef.current === 'en'
+                  ? `Restore interrupted ${mins}m focus session?`
+                  : `Khôi phục phiên Focus còn ${mins} phút lúc nãy?`,
+                COLUMN_MAP.today.hue,
+                {
+                  label: languageRef.current === 'en' ? 'Restore' : 'Khôi phục',
+                  run: () => handleStartCustomFocus(mins, rec.intention),
+                }
+              );
+            }
+          }
+        } catch {
+          // Ignore storage issues
+        }
+      }
+    }
+    if (!activeSession || (activeSession.status !== 'active' && activeSession.status !== 'paused')) {
+      try {
+        window.localStorage.removeItem(RECOVERY_KEY);
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+    const saveCheckpoint = () => {
+      const remMs =
+        activeSession.status === 'paused'
+          ? Math.max(0, activeSession.remainingMs ?? 0)
+          : Math.max(0, (activeSession.endsAt ?? Date.now()) - Date.now());
+      const remMin = Math.round(remMs / 60_000);
+      if (remMin < 5) return;
+      try {
+        let intention: string | undefined;
+        const intRaw = window.sessionStorage.getItem('ontap:focus-intention:v1');
+        if (intRaw) intention = (JSON.parse(intRaw) as { text?: string })?.text;
+        window.localStorage.setItem(
+          RECOVERY_KEY,
+          JSON.stringify({ remainingMin: remMin, intention, savedAt: Date.now() })
+        );
+      } catch {
+        // Ignore
+      }
+    };
+    saveCheckpoint();
+    const id = window.setInterval(saveCheckpoint, 10_000);
+    return () => window.clearInterval(id);
+  }, [activeSession, handleStartCustomFocus, pushToast]);
   const handlePlanAskDone = useCallback(
     (id: string) => {
       handlePlanMove(id, 'done');
@@ -4343,6 +4428,7 @@ export function App() {
             onOpenCollection={handleOpenCollection}
             onStartStreakSaver={handleStartStreakSaver}
             onClaimCheckin={handleClaimCheckin}
+            onOpenShortcuts={openShortcuts}
             checkinClaimed={checkinClaimed}
           />
         </Suspense>
@@ -4385,6 +4471,12 @@ export function App() {
         </Suspense>
       )}
 
+      {shortcutsOpen && (
+        <Suspense fallback={null}>
+          <ShortcutsModal open={shortcutsOpen} language={language} onClose={closeShortcuts} />
+        </Suspense>
+      )}
+
       <ToastStack toasts={toasts} onDismiss={dismissToast} language={language} />
 
       <AnimatePresence>
@@ -4399,6 +4491,7 @@ export function App() {
               onSelectBoardKind={handleSwitchBoard}
               onSelectRankSection={handleTourSelectRankSection}
               onSelectSettingsTab={handleTourSelectSettingsTab}
+              onQuickStartFocus={handleTourQuickStart}
               onComplete={handleCompleteTour}
             />
           </Suspense>

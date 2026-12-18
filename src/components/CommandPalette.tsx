@@ -46,6 +46,7 @@ export interface CommandPaletteProps {
   onOpenCollection?: () => void;
   onStartStreakSaver?: () => void;
   onClaimCheckin?: () => void;
+  onOpenShortcuts?: () => void;
   checkinClaimed?: boolean;
 }
 
@@ -121,6 +122,7 @@ export function CommandPalette({
   onOpenCollection,
   onStartStreakSaver,
   onClaimCheckin,
+  onOpenShortcuts,
   checkinClaimed = false,
 }: CommandPaletteProps) {
   const prefersReduced = Boolean(useReducedMotion());
@@ -334,6 +336,21 @@ export function CommandPalette({
           onStartFocus25();
         },
       },
+      ...(onOpenShortcuts
+        ? [
+            {
+              id: 'act-shortcuts-modal',
+              group: 'action' as const,
+              title: en ? 'Keyboard Shortcuts' : 'Xem bảng Phím tắt nhanh',
+              shortcut: '?',
+              icon: <Sparkles size={15} strokeWidth={2} aria-hidden="true" />,
+              run: () => {
+                onClose();
+                onOpenShortcuts();
+              },
+            },
+          ]
+        : []),
       ...(onOpenWeeklyReport
         ? [
             {

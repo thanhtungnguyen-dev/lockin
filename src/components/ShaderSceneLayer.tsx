@@ -36,9 +36,37 @@ function ShaderSceneLayerImpl({
   const engineRef = useRef<ShaderSceneEngine | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [flags, setFlags] = useState(readRootFlags);
+  const [onBattery, setOnBattery] = useState(false);
   const [docHidden, setDocHidden] = useState(
     () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
   );
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined') return;
+    const nav = navigator as Navigator & {
+      getBattery?: () => Promise<{
+        charging: boolean;
+        addEventListener: (ev: string, fn: () => void) => void;
+        removeEventListener: (ev: string, fn: () => void) => void;
+      }>;
+    };
+    if (typeof nav.getBattery !== 'function') return;
+    let mounted = true;
+    let batRef: Awaited<ReturnType<NonNullable<typeof nav.getBattery>>> | null = null;
+    const sync = () => {
+      if (mounted && batRef) setOnBattery(!batRef.charging);
+    };
+    void nav.getBattery().then((b) => {
+      if (!mounted) return;
+      batRef = b;
+      setOnBattery(!b.charging);
+      b.addEventListener('chargingchange', sync);
+    }).catch(() => {});
+    return () => {
+      mounted = false;
+      batRef?.removeEventListener('chargingchange', sync);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -61,6 +89,9 @@ function ShaderSceneLayerImpl({
   const isDisabled = disabled || prefersReduced || flags.batterySaver || flags.exam || !shaderId;
   const isPaused = paused || docHidden;
 
+  const effectiveDpr = onBattery ? Math.min(flags.maxDpr, 1.0) : flags.maxDpr;
+  const targetFps = onBattery ? 30 : 0;
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (isDisabled || contextLost || !canvas || !shaderId) {
@@ -70,7 +101,7 @@ function ShaderSceneLayerImpl({
     }
 
     const engine = createShaderSceneEngine(canvas, shaderId, resolvedTheme === 'dark', {
-      maxDpr: flags.maxDpr,
+      maxDpr: effectiveDpr,
       onContextLost: () => setContextLost(true),
     });
 
@@ -79,6 +110,7 @@ function ShaderSceneLayerImpl({
       return;
     }
     engineRef.current = engine;
+    engine.setTargetFps(targetFps);
     engine.setPaused(isPaused);
 
     const ro =
@@ -104,8 +136,12 @@ function ShaderSceneLayerImpl({
   }, [isPaused]);
 
   useEffect(() => {
-    engineRef.current?.setMaxDpr(flags.maxDpr);
-  }, [flags.maxDpr]);
+    engineRef.current?.setMaxDpr(effectiveDpr);
+  }, [effectiveDpr]);
+
+  useEffect(() => {
+    engineRef.current?.setTargetFps(targetFps);
+  }, [targetFps]);
 
   if (isDisabled) return null;
 
