@@ -79,17 +79,17 @@ export const CARD_EXIT_TRANSITION: Transition = {
 };
 
 export const VIEW_TRANSITION: Transition = {
-  duration: 0.30,
+  duration: 0.24,
   ease: MOTION_EASE,
 };
 
 export const VIEW_EXIT_TRANSITION: Transition = {
-  duration: 0.20,
-  ease: [0.4, 0, 0.2, 1],
+  duration: 0.11,
+  ease: [0.4, 0, 1, 1],
 };
 
 export const SUBVIEW_TRANSITION: Transition = {
-  duration: 0.22,
+  duration: 0.18,
   ease: MOTION_EASE,
 };
 

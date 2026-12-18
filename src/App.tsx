@@ -3865,22 +3865,18 @@ export function App() {
   const viewPanelVariants = useMemo(
     () => ({
       initial: (dir: 1 | -1) =>
-        prefersReduced ? { opacity: 0 } : { opacity: 0, y: dir * 12, scale: 0.994 },
+        prefersReduced ? { opacity: 0 } : { opacity: 0, y: dir * 8 },
       animate: {
         opacity: 1,
         y: 0,
-        scale: 1,
-        pointerEvents: 'auto' as const,
-        transition: prefersReduced ? { duration: 0.12 } : VIEW_TRANSITION,
+        transition: prefersReduced ? { duration: 0.1 } : VIEW_TRANSITION,
       },
       exit: (dir: 1 | -1) =>
         prefersReduced
-          ? { opacity: 0, transition: { duration: 0.1 } }
+          ? { opacity: 0, transition: { duration: 0.08 } }
           : {
               opacity: 0,
-              y: -dir * 8,
-              scale: 0.994,
-              pointerEvents: 'none' as const,
+              y: -dir * 4,
               transition: VIEW_EXIT_TRANSITION,
             },
     }),
@@ -4075,7 +4071,8 @@ export function App() {
             focusRoomOpen ? 'win-content-surface is-focus-room-open' : 'win-content-surface'
           }
         >
-          <AnimatePresence initial={false} custom={navDirection}>
+          <div className="view-panels-layer">
+            <AnimatePresence mode="wait" initial={false} custom={navDirection}>
             {activeView === 'board' && (
               <motion.div
                 key="view-board"
@@ -4276,6 +4273,7 @@ export function App() {
               </motion.div>
             )}
           </AnimatePresence>
+          </div>
 
           {(focusRoomOpen || focusRoomEver || Boolean(activeSession)) && (
             <Suspense fallback={null}>
