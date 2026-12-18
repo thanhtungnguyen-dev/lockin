@@ -8,7 +8,7 @@
  *   lofi velvet anti-fatigue dip (-3.2 dB @ 3.0 kHz) & warm high-shelf
  *   (-4.5 dB @ 4.2 kHz), and Poisson-scheduled live micro-events (Minnaert raindrops, wood crackles, distant thunder,
  *   songbird chirps, cafe clinks, page turns).
- * - Routed through DynamicsCompressorNode -> warmShelf -> duckGain -> masterGain.
+ * - Routed through transparent limiter -> warmBody -> fatigueDip -> warmShelf -> duckGain -> masterGain.
  */
 import type { AmbientLayerId, AmbientPresetId, AmbientSettings } from '../types';
 import { onVoiceSpeakingChange } from './voice';
@@ -168,6 +168,7 @@ interface ActiveLayerNodes {
 
 let ctx: AudioContext | null = null;
 let limiter: DynamicsCompressorNode | null = null;
+let warmBody: BiquadFilterNode | null = null;
 let fatigueDip: BiquadFilterNode | null = null;
 let warmShelf: BiquadFilterNode | null = null;
 let reverbNode: ConvolverNode | null = null;
@@ -176,6 +177,12 @@ let duckGain: GainNode | null = null;
 let masterGain: GainNode | null = null;
 let unsubVoice: (() => void) | null = null;
 let isMutedByDuck = false;
+
+const LOFI_VINYL_URL = './ambient-audio/lofi_vinyl.ogg';
+let vinylBuffer: AudioBuffer | null = null;
+let vinylLoadPromise: Promise<AudioBuffer | null> | null = null;
+let vinylNode: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+let vinylRequested = false;
 
 const activeLayers = new Map<AmbientLayerId, ActiveLayerNodes>();
 const bufferCache = new Map<AmbientLayerId, AudioBuffer>();
@@ -267,22 +274,27 @@ function ensureContext(): AudioContext | null {
     ctx = new AudioCtx();
 
     limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.setValueAtTime(-14, ctx.currentTime);
-    limiter.knee.setValueAtTime(20, ctx.currentTime);
-    limiter.ratio.setValueAtTime(4, ctx.currentTime);
-    limiter.attack.setValueAtTime(0.008, ctx.currentTime);
-    limiter.release.setValueAtTime(0.22, ctx.currentTime);
+    limiter.threshold.setValueAtTime(-6, ctx.currentTime);
+    limiter.knee.setValueAtTime(18, ctx.currentTime);
+    limiter.ratio.setValueAtTime(2.0, ctx.currentTime);
+    limiter.attack.setValueAtTime(0.012, ctx.currentTime);
+    limiter.release.setValueAtTime(0.25, ctx.currentTime);
+
+    warmBody = ctx.createBiquadFilter();
+    warmBody.type = 'lowshelf';
+    warmBody.frequency.setValueAtTime(160, ctx.currentTime);
+    warmBody.gain.setValueAtTime(mixerWarmthMode === 'lofi' ? 1.8 : 0, ctx.currentTime);
 
     fatigueDip = ctx.createBiquadFilter();
     fatigueDip.type = 'peaking';
-    fatigueDip.frequency.setValueAtTime(3000, ctx.currentTime);
-    fatigueDip.Q.setValueAtTime(1.0, ctx.currentTime);
-    fatigueDip.gain.setValueAtTime(mixerWarmthMode === 'lofi' ? -3.2 : 0, ctx.currentTime);
+    fatigueDip.frequency.setValueAtTime(3400, ctx.currentTime);
+    fatigueDip.Q.setValueAtTime(0.9, ctx.currentTime);
+    fatigueDip.gain.setValueAtTime(mixerWarmthMode === 'lofi' ? -1.8 : 0, ctx.currentTime);
 
     warmShelf = ctx.createBiquadFilter();
     warmShelf.type = 'highshelf';
-    warmShelf.frequency.setValueAtTime(4200, ctx.currentTime);
-    warmShelf.gain.setValueAtTime(mixerWarmthMode === 'lofi' ? -4.5 : 0, ctx.currentTime);
+    warmShelf.frequency.setValueAtTime(6000, ctx.currentTime);
+    warmShelf.gain.setValueAtTime(mixerWarmthMode === 'lofi' ? -3.2 : 0, ctx.currentTime);
 
     reverbNode = ctx.createConvolver();
     reverbNode.buffer = buildRoomImpulse(ctx);
@@ -295,7 +307,8 @@ function ensureContext(): AudioContext | null {
     masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0, ctx.currentTime);
 
-    limiter.connect(fatigueDip);
+    limiter.connect(warmBody);
+    warmBody.connect(fatigueDip);
     fatigueDip.connect(warmShelf);
     warmShelf.connect(duckGain);
     reverbNode.connect(reverbGain);
@@ -957,7 +970,7 @@ function loadSampleBuffer(audio: AudioContext, id: AmbientLayerId): Promise<Audi
 
 function startSampleLayerNode(
   audio: AudioContext,
-  layer: AmbientLayerId,
+  _layer: AmbientLayerId,
   buffer: AudioBuffer,
   destination: AudioNode,
   initialGain: number
@@ -968,71 +981,94 @@ function startSampleLayerNode(
 
   const gain = audio.createGain();
   gain.gain.setValueAtTime(0, audio.currentTime);
-  gain.gain.setTargetAtTime(clamp01(initialGain) * 0.65, audio.currentTime, 0.32);
+  gain.gain.setTargetAtTime(clamp01(initialGain) * 0.68, audio.currentTime, 0.32);
   gain.connect(destination);
 
-  const extras: AudioNode[] = [];
-  let head: AudioNode = source;
-
-  if (layer === 'thunder') {
-    const ls = audio.createBiquadFilter();
-    ls.type = 'lowshelf';
-    ls.frequency.setValueAtTime(85, audio.currentTime);
-    ls.gain.setValueAtTime(2.0, audio.currentTime);
-    head.connect(ls);
-    head = ls;
-    extras.push(ls);
-  } else if (layer === 'forest') {
-    const lp = audio.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(4200, audio.currentTime);
-    lp.Q.setValueAtTime(0.5, audio.currentTime);
-    head.connect(lp);
-    head = lp;
-    extras.push(lp);
-  } else if (layer === 'heavy_rain') {
-    const lp = audio.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(4000, audio.currentTime);
-    lp.Q.setValueAtTime(0.5, audio.currentTime);
-    head.connect(lp);
-    head = lp;
-    extras.push(lp);
-  } else if (layer === 'fan') {
-    const lp = audio.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(1300, audio.currentTime);
-    lp.Q.setValueAtTime(0.55, audio.currentTime);
-    head.connect(lp);
-    head = lp;
-    extras.push(lp);
-  } else if (layer === 'hearth') {
-    const ls = audio.createBiquadFilter();
-    ls.type = 'lowshelf';
-    ls.frequency.setValueAtTime(160, audio.currentTime);
-    ls.gain.setValueAtTime(1.8, audio.currentTime);
-    const hs = audio.createBiquadFilter();
-    hs.type = 'highshelf';
-    hs.frequency.setValueAtTime(4200, audio.currentTime);
-    hs.gain.setValueAtTime(-2.0, audio.currentTime);
-    head.connect(ls);
-    ls.connect(hs);
-    head = hs;
-    extras.push(ls, hs);
-  }
-
-  head.connect(gain);
-
-  if (reverbNode) {
-    const wet = audio.createGain();
-    wet.gain.setValueAtTime(0.08, audio.currentTime);
-    gain.connect(wet);
-    wet.connect(reverbNode);
-    extras.push(wet);
-  }
-
+  // Studio-mastered .ogg loops bypass synthetic white-noise reverbNode to stay clean and natural.
+  source.connect(gain);
   source.start();
-  return { source, gain, extras, oscillators: [], cleanups: [] };
+  return { source, gain, extras: [], oscillators: [], cleanups: [] };
+}
+
+function loadVinylBuffer(audio: AudioContext): Promise<AudioBuffer | null> {
+  if (vinylBuffer) return Promise.resolve(vinylBuffer);
+  if (vinylLoadPromise) return vinylLoadPromise;
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  vinylLoadPromise = fetch(LOFI_VINYL_URL)
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.arrayBuffer();
+    })
+    .then((arr) => audio.decodeAudioData(arr))
+    .then((decoded) => {
+      vinylBuffer = decoded;
+      vinylLoadPromise = null;
+      return decoded;
+    })
+    .catch(() => {
+      vinylLoadPromise = null;
+      return null;
+    });
+  return vinylLoadPromise;
+}
+
+function syncLofiVinyl(shouldPlayVinyl: boolean): void {
+  vinylRequested = shouldPlayVinyl;
+  if (!ctx || !limiter) return;
+  const audio = ctx;
+  const dest = limiter;
+  const now = audio.currentTime;
+
+  if (!shouldPlayVinyl) {
+    if (vinylNode) {
+      const dead = vinylNode;
+      vinylNode = null;
+      try {
+        dead.gain.gain.cancelScheduledValues(now);
+        dead.gain.gain.setTargetAtTime(0, now, 0.08);
+      } catch {
+        // ignore
+      }
+      setTimeout(() => {
+        try {
+          dead.source.stop();
+          dead.source.disconnect();
+          dead.gain.disconnect();
+        } catch {
+          // ignore
+        }
+      }, 260);
+    }
+    return;
+  }
+
+  if (vinylNode) {
+    vinylNode.gain.gain.cancelScheduledValues(now);
+    vinylNode.gain.gain.setTargetAtTime(0.14, now, 0.16);
+    return;
+  }
+
+  const startWith = (buf: AudioBuffer) => {
+    if (!vinylRequested || !ctx || !limiter || vinylNode) return;
+    const src = audio.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const g = audio.createGain();
+    g.gain.setValueAtTime(0, audio.currentTime);
+    g.gain.setTargetAtTime(0.14, audio.currentTime, 0.25);
+    src.connect(g);
+    g.connect(dest);
+    src.start();
+    vinylNode = { source: src, gain: g };
+  };
+
+  if (vinylBuffer) {
+    startWith(vinylBuffer);
+  } else {
+    void loadVinylBuffer(audio).then((decoded) => {
+      if (decoded) startWith(decoded);
+    });
+  }
 }
 
 function teardownLayerNode(node: ActiveLayerNodes, delayed: boolean): void {
@@ -1103,6 +1139,7 @@ export function syncAmbientEngine(ambient: AmbientSettings): boolean {
   mixerPlaying = shouldPlay;
 
   if (!shouldPlay) {
+    syncLofiVinyl(false);
     for (const [id, node] of activeLayers.entries()) {
       layerGenerations.set(id, (layerGenerations.get(id) ?? 0) + 1);
       teardownLayerNode(node, true);
@@ -1165,6 +1202,7 @@ export function syncAmbientEngine(ambient: AmbientSettings): boolean {
 
   masterGain.gain.cancelScheduledValues(t);
   masterGain.gain.setTargetAtTime(master * 0.5, t, 0.1);
+  syncLofiVinyl(mixerWarmthMode === 'lofi');
   return true;
 }
 
@@ -1175,15 +1213,19 @@ export function getWarmthMode(): AmbientWarmthMode {
 
 export function setWarmthMode(mode: AmbientWarmthMode): void {
   mixerWarmthMode = mode === 'natural' ? 'natural' : 'lofi';
-  if (ctx && fatigueDip && warmShelf) {
+  if (ctx && warmBody && fatigueDip && warmShelf) {
     const now = ctx.currentTime;
-    const dipGain = mixerWarmthMode === 'lofi' ? -3.2 : 0;
-    const shelfGain = mixerWarmthMode === 'lofi' ? -4.5 : 0;
+    const bodyGain = mixerWarmthMode === 'lofi' ? 1.8 : 0;
+    const dipGain = mixerWarmthMode === 'lofi' ? -1.8 : 0;
+    const shelfGain = mixerWarmthMode === 'lofi' ? -3.2 : 0;
+    warmBody.gain.cancelScheduledValues(now);
+    warmBody.gain.setTargetAtTime(bodyGain, now, 0.08);
     fatigueDip.gain.cancelScheduledValues(now);
     fatigueDip.gain.setTargetAtTime(dipGain, now, 0.08);
     warmShelf.gain.cancelScheduledValues(now);
     warmShelf.gain.setTargetAtTime(shelfGain, now, 0.08);
   }
+  syncLofiVinyl(mixerPlaying && mixerWarmthMode === 'lofi');
 }
 
 export const ambientEngine = {
@@ -1197,6 +1239,7 @@ export const ambientEngine = {
 export function stopAllAmbient(): void {
   activeTrack = null;
   mixerPlaying = false;
+  syncLofiVinyl(false);
   for (const [id, node] of activeLayers.entries()) {
     layerGenerations.set(id, (layerGenerations.get(id) ?? 0) + 1);
     teardownLayerNode(node, true);
