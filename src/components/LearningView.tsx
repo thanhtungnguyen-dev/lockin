@@ -2,7 +2,6 @@ import { memo, useEffect, useMemo, useRef, useState, type Dispatch } from 'react
 import {
   AlertTriangle,
   ArrowRight,
-  BookOpen,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -30,6 +29,7 @@ import {
 } from '../lib/learning-host';
 import { getPlanColumnText } from '../lib/plan';
 import { playStepSpark } from '../lib/sound';
+import '../styles/ui-harmony.css';
 import type { AppAction } from '../store';
 import type { AppState, PlanItem } from '../types';
 import { LearningGoalForm } from './LearningGoalForm';
@@ -265,6 +265,9 @@ function LearningViewImpl({
                 const doneTopics = g.learningTopics.filter(
                   (t) => t.status === 'comfortable' || t.status === 'mastered'
                 ).length;
+                const totalTopics = Math.max(1, g.learningTopics.length);
+                const ringCirc = 56.55;
+                const ringOffset = ringCirc * (1 - doneTopics / totalTopics);
                 return (
                   <button
                     key={g.id}
@@ -276,7 +279,17 @@ function LearningViewImpl({
                     }`}
                     onClick={() => dispatch({ type: 'LEARNING_SET_ACTIVE_GOAL', goalId: g.id })}
                   >
-                    <span className={`learning-goal-dot is-${g.status}`} aria-hidden="true" />
+                    <svg className="uh-progress-ring" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle className="uh-progress-ring-track" cx="12" cy="12" r="9" />
+                      <circle
+                        className="uh-progress-ring-fill"
+                        cx="12"
+                        cy="12"
+                        r="9"
+                        strokeDasharray={ringCirc}
+                        strokeDashoffset={ringOffset}
+                      />
+                    </svg>
                     <span className="learning-goal-pill-name">{g.subject}</span>
                     <span className="learning-goal-pill-meta tabular-nums">
                       {doneTopics}/{g.learningTopics.length}
@@ -376,9 +389,45 @@ function LearningViewImpl({
       </section>
 
       {goals.length === 0 ? (
-        <section className="learning-empty-card" data-testid="learning-empty-state">
-          <div className="learning-empty-icon" aria-hidden="true">
-            <BookOpen size={26} strokeWidth={1.75} />
+        <section className="learning-empty-card uh-empty-card" data-testid="learning-empty-state">
+          <div className="uh-mochi-hero-wrap" aria-hidden="true">
+            <svg
+              className="uh-mochi-hero"
+              viewBox="0 0 96 96"
+              width={92}
+              height={92}
+              fill="none"
+            >
+              <defs>
+                <radialGradient id="uhMochiWarmGrad" cx="42%" cy="32%" r="68%">
+                  <stop offset="0%" stopColor="#fffaf4" />
+                  <stop offset="68%" stopColor="#ffe8d6" />
+                  <stop offset="100%" stopColor="#f5cbb0" />
+                </radialGradient>
+              </defs>
+              <ellipse cx="48" cy="83" rx="26" ry="5.5" fill="rgba(15, 23, 42, 0.12)" />
+              <path d="M48 22 C48 15 54 11 59 13 C56 19 52 21 48 22 Z" fill="#64c481" />
+              <path d="M48 22 C47 16 42 13 38 15 C41 20 45 21 48 22 Z" fill="#46a965" />
+              <path
+                d="M18 54 C18 33 30 22 48 22 C66 22 78 33 78 54 C78 72 67 80 48 80 C29 80 18 72 18 54 Z"
+                fill="url(#uhMochiWarmGrad)"
+                stroke="rgba(180, 120, 88, 0.25)"
+                strokeWidth="1.5"
+              />
+              <ellipse cx="33" cy="56" rx="5.5" ry="3.2" fill="#ff9682" opacity="0.6" />
+              <ellipse cx="63" cy="56" rx="5.5" ry="3.2" fill="#ff9682" opacity="0.6" />
+              <circle cx="38" cy="48" r="3.8" fill="#3a2820" />
+              <circle cx="58" cy="48" r="3.8" fill="#3a2820" />
+              <circle cx="39.3" cy="46.6" r="1.3" fill="#ffffff" />
+              <circle cx="59.3" cy="46.6" r="1.3" fill="#ffffff" />
+              <path
+                d="M43 56 Q48 61 53 56"
+                stroke="#3a2820"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                fill="none"
+              />
+            </svg>
           </div>
           <h2 className="learning-empty-title">{L.emptyTitle}</h2>
           <p className="learning-empty-body">{L.emptyBody}</p>
@@ -508,6 +557,16 @@ function LearningViewImpl({
                         {L.stepsProgress(doneSteps, totalSteps)}
                       </span>
                     </div>
+                    {totalSteps > 0 && (
+                      <div className="learning-mission-progress-wrap" aria-hidden="true">
+                        <div className="learning-mission-progress-track">
+                          <div
+                            className="learning-mission-progress-fill"
+                            style={{ transform: `scaleX(${doneSteps / totalSteps})` }}
+                          />
+                        </div>
+                      </div>
+                    )}
 
                     <ul className="learning-checklist">
                       {activeMission.steps.map((step) => {

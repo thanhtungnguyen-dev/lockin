@@ -64,6 +64,7 @@ import {
   type FocusWarningKind,
 } from './lib/focus-warning';
 import { notify } from './lib/notify';
+import { configureMicroSfx } from './lib/micro-sfx';
 import { capRankIntensity, resolvePerformanceCapabilities } from './lib/performance';
 import { getPostureCopy, type PostureAlert } from './lib/posture';
 import {
@@ -521,7 +522,9 @@ export function App() {
   // Configure sound engine
   useEffect(() => {
     setSoundPack(soundPack);
-    configureSound(state.settings.sound && soundPack!=='off' && !exam, state.settings.volume);
+    const enabled = state.settings.sound && soundPack !== 'off' && !exam;
+    configureSound(enabled, state.settings.volume);
+    configureMicroSfx(enabled, state.settings.volume);
   }, [state.settings.sound, state.settings.volume, soundPack, exam]);
 
   // Configure voice engine (own toggle, shares the volume slider & active language)
@@ -555,7 +558,9 @@ export function App() {
   }, []);
 
   const settingsRef = useRef(state.settings);
-  settingsRef.current = state.settings;
+  useLayoutEffect(() => {
+    settingsRef.current = state.settings;
+  }, [state.settings]);
   // Desktop class + IPC sync + notification click navigation + global hotkeys
   useEffect(() => {
     if (!isDesktop) return;
@@ -1173,7 +1178,7 @@ export function App() {
         state.settings.notifications
       );
     },
-    [state.settings.notifications, state.settings.strictFocusWarnings, raiseFocusWarning, showReward]
+    [state.settings.notifications, state.settings.strictFocusWarnings, language, raiseFocusWarning, showReward]
   );
 
   const handleFocusGuardAutoPause = useCallback(
@@ -1242,7 +1247,7 @@ export function App() {
         state.settings.notifications
       );
     },
-    [state.settings.notifications, state.settings.strictFocusWarnings, raiseFocusWarning, showReward]
+    [state.settings.notifications, state.settings.strictFocusWarnings, language, raiseFocusWarning, showReward]
   );
 
   const handlePostureAlert = useCallback(
@@ -1530,18 +1535,22 @@ export function App() {
     [exam, miniPrefs.reactionsEnabled, miniPrefs.reactionStyle]
   );
   const triggerIslandReactionRef = useRef(triggerIslandReaction);
-  triggerIslandReactionRef.current = triggerIslandReaction;
+  useLayoutEffect(() => {
+    triggerIslandReactionRef.current = triggerIslandReaction;
+  }, [triggerIslandReaction]);
 
   useEffect(() => {
     window.desktop?.setWindowGuard?.(windowGuardShouldRun);
     if (!windowGuardShouldRun) {
       windowGuardDwellRef.current = null;
-      setWindowDistractionAlert('');
-      setWindowDistractionDomain('');
-      setWindowDistractionLevel(1);
-      setWindowDistractionAllow(null);
-      setWindowDistractionSince(0);
-      setWindowDistractionCountdownSec(0);
+      queueMicrotask(() => {
+        setWindowDistractionAlert('');
+        setWindowDistractionDomain('');
+        setWindowDistractionLevel(1);
+        setWindowDistractionAllow(null);
+        setWindowDistractionSince(0);
+        setWindowDistractionCountdownSec(0);
+      });
     }
   }, [windowGuardShouldRun]);
 
@@ -1762,7 +1771,7 @@ export function App() {
     const totalMs = isSessionRunning && activeSession
       ? (isBreakPhase ? activeSession.breakMinutes : activeSession.focusMinutes) * 60_000
       : 25 * 60_000;
-    const remMs = isSessionRunning && activeSession ? focusRemainingMs(activeSession, miniClockTick || now) : 0;
+    const remMs = isSessionRunning && activeSession ? focusRemainingMs(activeSession, miniClockTick || nowRef.current) : 0;
     const progress = isSessionRunning
       ? Math.max(0, Math.min(1, (totalMs - remMs) / Math.max(1, totalMs)))
       : 1;
@@ -1779,6 +1788,9 @@ export function App() {
     const islandBg = miniPrefs.bgImage || null;
     const islandBgChanged = miniBgSentRef.current !== islandBg;
     miniBgSentRef.current = islandBg;
+    const activeTaskTitle = activeSession?.taskId
+      ? (state.plan.items.find((i) => i.id === activeSession.taskId)?.title ?? '')
+      : '';
     updateMiniClock({
       active: isSessionRunning,
       timeText: isSessionRunning ? formatCountdown(remMs) : 'LockIn',
@@ -1847,9 +1859,11 @@ export function App() {
       distractionSince: windowDistractionSince,
       distractionCountdownSec: windowDistractionCountdownSec,
       reaction: islandReaction,
-    });
+      goal: activeTaskTitle,
+      examMode: exam,
+    } as Parameters<typeof updateMiniClock>[0]);
   }, [activeSession, miniClockTick, miniGuardStatus, language, exam, state.settings.focusPetEnabled,
-    state.settings.profileName, state.settings.profileAvatar, state.settings.windowGuardLockDuringFocus, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic, windowDistractionAlert, windowDistractionDomain, windowDistractionLevel, windowDistractionAllow, windowDistractionSince, windowDistractionCountdownSec, islandReaction]);
+    state.settings.profileName, state.settings.profileAvatar, state.settings.windowGuardLockDuringFocus, state.plan.items, miniPrefs, miniStatusSeed, resolvedTheme, glassSettings, islandMusic, windowDistractionAlert, windowDistractionDomain, windowDistractionLevel, windowDistractionAllow, windowDistractionSince, windowDistractionCountdownSec, islandReaction]);
 
   useEffect(() => {
     const onMiniAction = window.desktop?.onMiniClockAction;
@@ -1890,11 +1904,11 @@ export function App() {
         const key = (action.target || windowGuardDwellRef.current?.label || '').trim().toLowerCase();
         if (action.kind === 'snooze' && key) {
           snoozedDistractionsRef.current.set(key, Date.now() + 180_000);
-        } else if (action.kind === 'allow' && action.target && !state.settings.windowGuardLockDuringFocus) {
+        } else if (action.kind === 'allow' && action.target && !settingsRef.current.windowGuardLockDuringFocus) {
           if (action.targetKind === 'app') {
             const cleanApp = normalizeAppEntry(action.target);
             if (cleanApp) {
-              const prevApps = state.settings.windowGuardAllowedApps ?? [...DEFAULT_ALLOWED_APPS];
+              const prevApps = settingsRef.current.windowGuardAllowedApps ?? [...DEFAULT_ALLOWED_APPS];
               if (!prevApps.includes(cleanApp)) {
                 dispatch({
                   type: 'UPDATE_SETTINGS',
@@ -1905,7 +1919,7 @@ export function App() {
           } else {
             const cleanSite = normalizeSiteEntry(action.target);
             if (cleanSite) {
-              const prevSites = state.settings.windowGuardAllowedSites ?? [...DEFAULT_ALLOWED_SITES];
+              const prevSites = settingsRef.current.windowGuardAllowedSites ?? [...DEFAULT_ALLOWED_SITES];
               if (!prevSites.includes(cleanSite)) {
                 dispatch({
                   type: 'UPDATE_SETTINGS',
@@ -2861,23 +2875,27 @@ export function App() {
     if (activeSession.focusMinutes >= 20 && halfwayReactedForRef.current !== activeSession.id) {
       if (elapsed >= total * 0.5 && elapsed < total - 65) {
         halfwayReactedForRef.current = activeSession.id;
-        triggerIslandReaction(
-          'halfway',
-          language === 'en' ? 'Halfway there!' : 'Nửa chặng rồi!',
-          language === 'en' ? 'Keep that momentum going' : 'Giữ nhịp tập trung cực tốt nhé!',
-          { durationMs: 3000 }
-        );
+        queueMicrotask(() => {
+          triggerIslandReaction(
+            'halfway',
+            language === 'en' ? 'Halfway there!' : 'Nửa chặng rồi!',
+            language === 'en' ? 'Keep that momentum going' : 'Giữ nhịp tập trung cực tốt nhé!',
+            { durationMs: 3000 }
+          );
+        });
       }
     }
     if (activeSession.focusMinutes >= 5 && lastMinuteReactedForRef.current !== activeSession.id) {
       if (remaining <= 60 && remaining > 40) {
         lastMinuteReactedForRef.current = activeSession.id;
-        triggerIslandReaction(
-          'last_minute',
-          language === 'en' ? 'Final 60s sprint!' : 'Còn 1 phút cuối!',
-          language === 'en' ? 'Finish strong on this round' : 'Nước rút chốt hạ thật đẹp nào!',
-          { durationMs: 3200 }
-        );
+        queueMicrotask(() => {
+          triggerIslandReaction(
+            'last_minute',
+            language === 'en' ? 'Final 60s sprint!' : 'Còn 1 phút cuối!',
+            language === 'en' ? 'Finish strong on this round' : 'Nước rút chốt hạ thật đẹp nào!',
+            { durationMs: 3200 }
+          );
+        });
       }
     }
   }, [activeSession, now, language, triggerIslandReaction]);
@@ -2915,12 +2933,13 @@ export function App() {
   }, [activeSession, now, language, miniPrefs.reactionFrequency, triggerIslandReaction]);
 
   // Funny Focus Patrol mode: periodic eye-mounted zoom binoculars during active Focus
+  const isPatrolFocusActive = Boolean(
+    activeSession && activeSession.phase === 'focus' && activeSession.status === 'active'
+  );
   useEffect(() => {
     const rxTimings = getReactionTimings(miniPrefs.reactionFrequency);
     if (
-      !activeSession ||
-      activeSession.phase !== 'focus' ||
-      activeSession.status !== 'active' ||
+      !isPatrolFocusActive ||
       exam ||
       windowDistractionAlert ||
       miniPrefs.reactionsEnabled === false ||
@@ -2973,9 +2992,7 @@ export function App() {
       if (timerId !== null) window.clearTimeout(timerId);
     };
   }, [
-    activeSession?.id,
-    activeSession?.phase,
-    activeSession?.status,
+    isPatrolFocusActive,
     exam,
     windowDistractionAlert,
     miniPrefs.reactionsEnabled,
@@ -2986,10 +3003,11 @@ export function App() {
   ]);
 
   // Curious Idle Pop-up ("Đang làm gì vậy ta?"): when resting with no Focus & no music
+  const hasActiveSessionForIdle = Boolean(activeSession);
   useEffect(() => {
     const rxTimings = getReactionTimings(miniPrefs.reactionFrequency);
     if (
-      activeSession ||
+      hasActiveSessionForIdle ||
       islandMusic.active ||
       !isDesktop ||
       !isMainWindowHidden ||
@@ -3042,7 +3060,7 @@ export function App() {
       if (timerId !== null) window.clearTimeout(timerId);
     };
   }, [
-    Boolean(activeSession),
+    hasActiveSessionForIdle,
     islandMusic.active,
     isDesktop,
     isMainWindowHidden,
@@ -3447,16 +3465,18 @@ export function App() {
               Date.now() - rec.savedAt < 6 * 3600_000
             ) {
               const mins = Math.min(180, Math.round(rec.remainingMin));
-              pushToast(
-                languageRef.current === 'en'
-                  ? `Restore interrupted ${mins}m focus session?`
-                  : `Khôi phục phiên Focus còn ${mins} phút lúc nãy?`,
-                COLUMN_MAP.today.hue,
-                {
-                  label: languageRef.current === 'en' ? 'Restore' : 'Khôi phục',
-                  run: () => handleStartCustomFocus(mins, rec.intention),
-                }
-              );
+              queueMicrotask(() => {
+                pushToast(
+                  languageRef.current === 'en'
+                    ? `Restore interrupted ${mins}m focus session?`
+                    : `Khôi phục phiên Focus còn ${mins} phút lúc nãy?`,
+                  COLUMN_MAP.today.hue,
+                  {
+                    label: languageRef.current === 'en' ? 'Restore' : 'Khôi phục',
+                    run: () => handleStartCustomFocus(mins, rec.intention),
+                  }
+                );
+              });
             }
           }
         } catch {
@@ -3755,7 +3775,7 @@ export function App() {
       );
     }, 0);
     return () => window.clearTimeout(t);
-  }, [activeSession, celebrateOpen, lifetimeFocusSec, friendsRankUp]);
+  }, [activeSession, celebrateOpen, lifetimeFocusSec, friendsRankUp, triggerIslandReaction, language]);
 
   // Daily leaderboard (FEATURES.friendsLeaderboard): rank slam after a focus session. Compares
   // today's focus before/after the credit against the built-in rivals (they grow with you up
@@ -4492,6 +4512,7 @@ export function App() {
               onSelectRankSection={handleTourSelectRankSection}
               onSelectSettingsTab={handleTourSelectSettingsTab}
               onQuickStartFocus={handleTourQuickStart}
+              onSetDailyGoal={(goalMinutes) => dispatch({ type: 'SET_GOAL', goalMinutes })}
               onComplete={handleCompleteTour}
             />
           </Suspense>

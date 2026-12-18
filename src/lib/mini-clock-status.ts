@@ -329,3 +329,80 @@ export function getReactionTimings(freq: IslandReactionFrequency): IslandReactio
     allowPatrol: false,
   };
 }
+
+
+// ── Smart, non-spam Focus nudges for the Dynamic Island center slot ──────────────
+// Mirrored (copy-for-copy) by the NUDGES table inside electron/mini-clock.html.
+export type FocusNudgeKind = 'session_start' | 'halfway' | 'paused_3m' | 'final_minute' | 'break_cue' | 'low_battery';
+
+/** Hard word budget for every nudge so it always fits the single center slot. */
+export const FOCUS_NUDGE_MAX_WORDS = 8;
+/** Minimum gap between two nudges of any kind (anti-spam). */
+export const FOCUS_NUDGE_COOLDOWN_MS = 90_000;
+/** Show the resume nudge once the session has been paused this long. */
+export const FOCUS_NUDGE_PAUSED_SEC = 180;
+/** Last-minute lock-in cue (also the window where lyrics duck). */
+export const FOCUS_NUDGE_FINAL_SEC = 60;
+
+export interface FocusNudge {
+  kind: FocusNudgeKind;
+  text: string;
+  cta?: { label: string; action: IslandReactionActionId };
+}
+
+export function nudgeWordCount(text: string): number {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+const BREAK_CUES_VI = ['Uống ngụm nước nhé', 'Rời mắt khỏi màn hình 20 giây', 'Đứng dậy duỗi vai một chút'];
+const BREAK_CUES_EN = ['Sip some water', 'Look away for 20 seconds', 'Stand up, roll your shoulders'];
+
+export function focusNudge(kind: FocusNudgeKind, lang: AppLanguage, opts: { goal?: string; batteryPct?: number; cueIndex?: number } = {}): FocusNudge {
+  const en = lang === 'en';
+  switch (kind) {
+    case 'session_start': {
+      const goal = (opts.goal ?? '').trim().split(/\s+/).slice(0, 4).join(' ');
+      return { kind, text: goal ? (en ? `Goal: ${goal}` : `Mục tiêu: ${goal}`) : en ? 'One goal. Begin.' : 'Một mục tiêu. Bắt đầu.' };
+    }
+    case 'halfway':
+      return { kind, text: en ? 'Halfway. Relax shoulders, breathe' : 'Nửa chặng rồi. Thả lỏng vai, thở sâu' };
+    case 'paused_3m':
+      return { kind, text: en ? 'Paused a while. Ready?' : 'Tạm dừng khá lâu. Tiếp nhé?', cta: { label: en ? 'Resume' : 'Tiếp tục', action: 'resume_focus' } };
+    case 'final_minute':
+      return { kind, text: en ? 'Final minute. Lock in' : 'Phút cuối. Dồn sức nào' };
+    case 'break_cue': {
+      const pool = en ? BREAK_CUES_EN : BREAK_CUES_VI;
+      const i = (((opts.cueIndex ?? 0) % pool.length) + pool.length) % pool.length;
+      return { kind, text: pool[i] };
+    }
+    case 'low_battery': {
+      const pct = Math.max(0, Math.min(100, Math.round(opts.batteryPct ?? 15)));
+      return { kind, text: en ? `Battery ${pct}% — plug in` : `Pin còn ${pct}% — cắm sạc nhé` };
+    }
+  }
+}
+
+export interface FocusNudgeGate {
+  kind: FocusNudgeKind;
+  nowMs: number;
+  lastShownMs: number;
+  /** Kinds already shown in this session (each session-bound kind fires once). */
+  shownThisSession: ReadonlySet<FocusNudgeKind>;
+  examMode: boolean;
+  calmMode: boolean;
+}
+
+/** Exam/Calm silence every nudge; otherwise one-per-session kinds + a global cooldown. */
+export function shouldShowFocusNudge(g: FocusNudgeGate): boolean {
+  if (g.examMode || g.calmMode) return false;
+  if (g.kind !== 'break_cue' && g.shownThisSession.has(g.kind)) return false;
+  // The final-minute cue is time-critical, so it only needs to clear a short gap.
+  const gap = g.kind === 'final_minute' ? 15_000 : FOCUS_NUDGE_COOLDOWN_MS;
+  return g.nowMs - g.lastShownMs >= gap;
+}
+
+/** Lyrics yield to Focus: ducked in Calm Mode, during a nudge, or in the last 60 s of a focus sprint. */
+export function shouldDuckLyrics(o: { calmMode: boolean; nudgeActive: boolean; focusActive: boolean; phase: 'focus' | 'break'; remainingSec: number | null }): boolean {
+  if (o.calmMode || o.nudgeActive) return true;
+  return o.focusActive && o.phase === 'focus' && o.remainingSec !== null && o.remainingSec <= FOCUS_NUDGE_FINAL_SEC;
+}

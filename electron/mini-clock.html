@@ -317,6 +317,7 @@
     .island.is-calm .compact-verse {
       display: none !important;
     }
+    .island.is-calm .compact-nudge { display: none !important; }
 
     .island.is-smart-ghost {
       opacity: 0.18 !important;
@@ -781,7 +782,7 @@
       display: none;
     }
 
-    .island.no-compact-lyrics.no-waveform .compact-music {
+    .island.no-compact-lyrics .compact-music {
       display: none;
     }
 
@@ -797,9 +798,9 @@
 
     .compact-verse.is-overflowing,
     .lyric-current.is-overflowing {
-      padding-right: 12px;
-      mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
-      -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent 100%);
+      padding: 0 10px;
+      mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
     }
 
     .compact-status {
@@ -810,6 +811,7 @@
     }
 
     .compact-status::before,
+    .compact-nudge::before,
     .compact-music::before {
       content: '';
       width: 1px;
@@ -1036,10 +1038,11 @@
         color 150ms ease,
         opacity 150ms ease,
         box-shadow 150ms ease,
-        transform 95ms cubic-bezier(0.22, 1, 0.36, 1);
+        transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
-    .di-btn:active:not(:disabled) { transform: scale(0.91); }
+    .di-btn:hover:not(:disabled) { transform: scale(1.08); }
+    .di-btn:active:not(:disabled) { transform: scale(0.92); transition-duration: 90ms; }
 
     #btn-calm-toggle.is-active,
     .island.has-quick-note #btn-quick-note {
@@ -1066,7 +1069,8 @@
       );
       border: 1px solid color-mix(in srgb, var(--di-accent) 70%, rgba(255, 255, 255, 0.26));
       box-shadow:
-        inset 0 1px 0.5px rgba(255, 255, 255, 0.34),
+        inset 0 1px 0.5px rgba(255, 255, 255, 0.42),
+        inset 0 -1px 0.5px rgba(0, 0, 0, 0.22),
         0 2px 8px -2px color-mix(in srgb, var(--di-accent) 46%, rgba(0, 0, 0, 0.55));
     }
 
@@ -1107,7 +1111,7 @@
       height: 26px;
       background: rgba(255, 255, 255, 0.14);
       border: 1px solid rgba(255, 255, 255, 0.18);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 6px rgba(0, 0, 0, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.28);
       opacity: 1;
     }
 
@@ -1153,7 +1157,8 @@
     .di-btn.is-media svg {
       fill: currentColor;
       stroke: currentColor;
-      stroke-width: 1.35;
+      stroke-width: 1.5;
+      stroke-linejoin: round;
     }
 
     .di-btn.is-media-main svg {
@@ -1165,7 +1170,7 @@
       width: 12px;
       height: 12px;
       fill: none;
-      stroke-width: 1.85;
+      stroke-width: 1.7;
     }
 
     .utility-btns,
@@ -2375,19 +2380,178 @@
       color: #92400e;
     }
 
-    .compact-battery-dot {
-      display: none;
-      width: 5px;
-      height: 5px;
-      border-radius: 999px;
-      background: #f59e0b;
-      box-shadow: 0 0 6px rgba(245, 158, 11, 0.8);
+
+
+    /* ── v6: 3-zone resting pill · single-priority center slot · smart battery · focus nudges ── */
+    .compact-center { display: contents; }
+    .compact-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .compact-right .wave { display: none; }
+    .island.has-music:not(.no-waveform) .compact-right .wave { display: inline-flex; }
+
+    .di-ic {
+      width: 13px;
+      height: 13px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
       flex-shrink: 0;
     }
 
-    .island.has-low-battery .compact-battery-dot {
-      display: inline-block;
+    /* Center slot priority: Nudge > Lyrics > Goal/Status (only one is ever displayed) */
+    .compact-nudge {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      max-width: var(--compact-verse-max, 320px);
+      color: color-mix(in srgb, var(--di-accent) 30%, #ffffff);
     }
+    .island.has-nudge .compact-nudge { display: flex; animation: diNudgeIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .island.has-nudge .compact-music,
+    .island.has-nudge .compact-status,
+    .island.has-nudge .compact-verse { display: none !important; }
+    .island.has-reaction .compact-nudge { display: none !important; }
+    .island.lyrics-ducked .compact-music,
+    .island.lyrics-off .compact-music { display: none; }
+    .island.status-over-music .compact-status { display: flex; }
+    .island.has-nudge.status-over-music .compact-status { display: none !important; }
+    .compact-nudge-text {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .nudge-cta {
+      height: 18px;
+      padding: 0 8px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--di-accent) 60%, rgba(255, 255, 255, 0.3));
+      background: color-mix(in srgb, var(--di-accent) 34%, rgba(15, 23, 42, 0.4));
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .nudge-cta:hover { transform: scale(1.06); }
+    .nudge-cta:active { transform: scale(0.92); transition-duration: 90ms; }
+    .nudge-cta[hidden] { display: none; }
+    .island[data-nudge-tone='charge'] .compact-nudge { color: #86efac; }
+    .island[data-nudge-tone='warn'] .compact-nudge { color: #fcd34d; }
+    .island[data-nudge-tone='charge'] .compact-nudge .di-ic { animation: diBoltPulse 900ms ease-in-out infinite; }
+    @keyframes diNudgeIn {
+      from { opacity: 0; transform: translate3d(0, 5px, 0) scale(0.97); filter: blur(2px); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+    }
+    @keyframes diBoltPulse {
+      0%, 100% { opacity: 0.72; transform: scale(0.94); }
+      50% { opacity: 1; transform: scale(1.12); filter: drop-shadow(0 0 4px rgba(74, 222, 128, 0.85)); }
+    }
+
+    /* Smart contextual battery: hidden above 20%, amber/red micro-pill at <= 20% */
+    .compact-battery {
+      display: none;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #fbbf24;
+    }
+    .compact-battery svg { width: 19px; height: 10px; }
+    .island.has-low-battery .compact-battery { display: inline-flex; }
+    .island.is-battery-critical .compact-battery { color: #f87171; }
+    .island.is-charging .compact-battery { display: none; }
+    .bat-shell { fill: none; stroke: currentColor; stroke-width: 1.5; opacity: 0.6; }
+    .bat-fill { fill: currentColor; }
+    .bat-cap { fill: currentColor; opacity: 0.6; }
+    .bat-bolt { display: none; fill: #0b0d14; stroke: none; }
+    .island.is-charging .battery-pill .bat-bolt { display: block; }
+
+    /* Expanded slim meta row: Goal label (left) · Battery chip + Lyrics toggle (right) */
+    .meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 20px;
+      min-width: 0;
+    }
+    .meta-goal {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+      font-size: 10.5px;
+      font-weight: 620;
+      letter-spacing: 0.01em;
+      color: rgba(203, 213, 225, 0.8);
+    }
+    .meta-goal-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--di-accent);
+      box-shadow: 0 0 6px var(--di-accent);
+      flex-shrink: 0;
+    }
+    #meta-goal-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .island.has-nudge .meta-goal { color: #ffffff; }
+    .meta-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .battery-pill {
+      align-self: auto;
+      padding: 2px 8px 2px 6px;
+      gap: 5px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: rgba(226, 232, 240, 0.92);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.3;
+    }
+    .battery-pill svg { width: 19px; height: 10px; }
+    .island.has-battery-info .battery-pill { display: inline-flex; }
+    .island.has-low-battery .battery-pill {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: rgba(251, 191, 36, 0.42);
+      color: #fde68a;
+    }
+    .island.is-battery-critical .battery-pill { background: rgba(239, 68, 68, 0.2); border-color: rgba(248, 113, 113, 0.46); color: #fecaca; }
+    .island.is-charging .battery-pill { background: rgba(34, 197, 94, 0.18); border-color: rgba(74, 222, 128, 0.42); color: #bbf7d0; }
+    #btn-lyrics-toggle { display: none; }
+    .island.has-music #btn-lyrics-toggle { display: grid; }
+    #btn-lyrics-toggle.is-active {
+      color: var(--di-accent);
+      background: color-mix(in srgb, var(--di-accent) 20%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--di-accent) 36%, transparent);
+      opacity: 1;
+    }
+    .island[data-layout='cinema_bar'] .meta-row { min-height: 18px; }
+    .island[data-layout='cinema_bar'] .expanded-wrap { gap: 3px; }
+    .island[data-style='liquid_clear']:not(.has-bg) .meta-goal { color: rgba(15, 23, 42, 0.66); }
+    .island[data-style='liquid_clear']:not(.has-bg) .battery-pill { background: rgba(15, 23, 42, 0.06); border-color: rgba(15, 23, 42, 0.14); color: #0f172a; }
+    .island[data-style='liquid_clear']:not(.has-bg).has-low-battery .battery-pill { color: #92400e; }
+    .island[data-style='liquid_clear']:not(.has-bg) .compact-nudge,
+    .island[data-style='liquid_clear']:not(.has-bg) .compact-battery { color: #0f172a; }
+
+    /* Lyrics yield to Focus (nudge / last 60s) + 1-click user toggle */
+    .lyric-box { transition: opacity 320ms ease; }
+    .island.lyrics-yield .lyric-box { opacity: 0; }
+    .island.lyrics-off .lyric-box { display: none; }
+    .island.lyrics-off.has-music[data-layout] .track-artist { display: block; }
+    .compact-verse { transition: opacity 260ms ease; }
 
     /* ── Full-Island Showtime Takeover (Silky 3D Tilt + Content Choreo + Eyelid Awakening + Protruding 3D Arm) ── */
     @keyframes diFlip3DIn {
@@ -3084,25 +3248,49 @@
             </svg>
             <div class="compact-avatar" id="compact-avatar" data-avatar="mochi"></div>
           </div>
-          <span class="compact-time" id="compact-time">25:00</span>
-          <span class="compact-battery-dot" id="compact-battery-dot" aria-hidden="true"></span>
         </div>
+        <div class="compact-center" id="compact-center">
         <span class="compact-reaction-badge" id="compact-reaction-badge" aria-hidden="true">
           <svg id="compact-reaction-svg" viewBox="0 0 24 24"></svg>
           <span id="compact-reaction-text"></span>
         </span>
+        <div class="compact-nudge" id="compact-nudge" role="status" aria-live="polite">
+          <svg class="di-ic" id="compact-nudge-icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
+          <span class="compact-nudge-text" id="compact-nudge-text"></span>
+          <button type="button" class="nudge-cta" id="nudge-cta" hidden></button>
+        </div>
         <div class="compact-status" id="compact-status">
           <span class="compact-status-dot" aria-hidden="true"></span>
           <span class="compact-status-text" id="compact-status-text"></span>
         </div>
         <div class="compact-music" id="compact-music">
           <span class="compact-verse" id="compact-verse"><span class="marquee-text" id="compact-verse-text"></span></span>
+        </div>
+        </div>
+        <div class="compact-right">
+          <span class="compact-battery" id="compact-battery" aria-hidden="true">
+            <svg viewBox="0 0 28 14"><rect class="bat-shell" x="0.8" y="0.8" width="23.4" height="12.4" rx="3.8"/><rect class="bat-fill" id="compact-bat-fill" x="2.8" y="2.8" width="19.4" height="8.4" rx="2.2"/><path class="bat-cap" d="M25.8 4.9v4.2c.9-.35 1.5-1.2 1.5-2.1s-.6-1.75-1.5-2.1Z"/></svg>
+            <span id="compact-bat-pct"></span>
+          </span>
           <span class="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+          <span class="compact-time" id="compact-time">25:00</span>
         </div>
       </div>
 
       <!-- Expanded MacBook v5 Layer (3 layouts: alcove_split | music_stage | cinema_bar) -->
       <div class="expanded-wrap" id="expanded-wrap">
+        <div class="meta-row" id="meta-row">
+          <span class="meta-goal"><span class="meta-goal-dot" aria-hidden="true"></span><span id="meta-goal-text">Focus</span></span>
+          <span class="meta-actions">
+            <span class="battery-pill" id="battery-pill" role="status">
+              <svg viewBox="0 0 28 14" aria-hidden="true"><rect class="bat-shell" x="0.8" y="0.8" width="23.4" height="12.4" rx="3.8"/><rect class="bat-fill" id="meta-bat-fill" x="2.8" y="2.8" width="19.4" height="8.4" rx="2.2"/><path class="bat-cap" d="M25.8 4.9v4.2c.9-.35 1.5-1.2 1.5-2.1s-.6-1.75-1.5-2.1Z"/><path class="bat-bolt" d="M14.6 2.4 8.4 7.6h3.5l-.9 4 5.6-5.4h-3.6Z"/></svg>
+              <span id="battery-pct"></span>
+            </span>
+            <button type="button" class="di-btn is-ghost is-active" id="btn-lyrics-toggle" title="Lyrics" aria-pressed="true">
+              <svg viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7l-4.2 3.2v-3.2H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 9.5h8M8 12.5h5"/></svg>
+            </button>
+          </span>
+        </div>
         <div class="expanded-main" id="expanded-main">
           <!-- Focus Wing / Top Strip -->
           <div class="focus-row" id="focus-header">
@@ -3117,7 +3305,7 @@
               <div class="focus-top">
                 <span class="focus-time" id="exp-time">25:00</span>
                 <button type="button" class="di-btn is-primary" id="btn-pause" title="Tạm dừng / Tiếp tục">
-                  <svg id="icon-focus-toggle" viewBox="0 0 24 24"><rect x="5.8" y="4.5" width="4.2" height="15" rx="1.5"/><rect x="14" y="4.5" width="4.2" height="15" rx="1.5"/></svg>
+                  <svg id="icon-focus-toggle" viewBox="0 0 24 24"><rect x="6.2" y="4.8" width="3.8" height="14.4" rx="1.6"/><rect x="14" y="4.8" width="3.8" height="14.4" rx="1.6"/></svg>
                 </button>
               </div>
               <span class="focus-status"><span class="status-dot"></span><span id="exp-status">Deep Focus</span></span>
@@ -3144,13 +3332,13 @@
               <span class="wave exp-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
               <div class="music-controls">
                 <button type="button" class="di-btn is-media" id="btn-prev" title="Bài trước">
-                  <svg viewBox="0 0 24 24"><polygon points="18.5 19.5 8.5 12 18.5 4.5 18.5 19.5"/><rect x="4.8" y="4.8" width="2.2" height="14.4" rx="1"/></svg>
+                  <svg viewBox="0 0 24 24"><path d="M19 6.3v11.4a.8.8 0 0 1-1.25.66L9.4 12.7a.8.8 0 0 1 0-1.4l8.35-5.66A.8.8 0 0 1 19 6.3Z"/><rect x="5" y="5" width="2.3" height="14" rx="1.15"/></svg>
                 </button>
                 <button type="button" class="di-btn is-media is-media-main" id="btn-music-toggle" title="Phát / Tạm dừng nhạc">
-                  <svg id="icon-music-toggle" viewBox="0 0 24 24"><rect x="5.8" y="4.5" width="4.2" height="15" rx="1.5"/><rect x="14" y="4.5" width="4.2" height="15" rx="1.5"/></svg>
+                  <svg id="icon-music-toggle" viewBox="0 0 24 24"><rect x="6.2" y="4.8" width="3.8" height="14.4" rx="1.6"/><rect x="14" y="4.8" width="3.8" height="14.4" rx="1.6"/></svg>
                 </button>
                 <button type="button" class="di-btn is-media" id="btn-next" title="Bài tiếp theo">
-                  <svg viewBox="0 0 24 24"><polygon points="5.5 4.5 15.5 12 5.5 19.5 5.5 4.5"/><rect x="17" y="4.8" width="2.2" height="14.4" rx="1"/></svg>
+                  <svg viewBox="0 0 24 24"><path d="M5 6.3v11.4a.8.8 0 0 0 1.25.66l8.35-5.66a.8.8 0 0 0 0-1.4L6.25 5.64A.8.8 0 0 0 5 6.3Z"/><rect x="16.7" y="5" width="2.3" height="14" rx="1.15"/></svg>
                 </button>
               </div>
             </div>
@@ -3197,8 +3385,6 @@
           </div>
           <div class="reaction-actions" id="reaction-actions"></div>
         </div>
-
-        <div class="battery-pill" id="battery-pill" role="status"></div>
 
         <div class="distraction-bar" id="distraction-bar">
           <svg class="distraction-eyes" viewBox="0 0 24 18" aria-hidden="true">
@@ -4597,10 +4783,10 @@
             const curOverflow = innerEl.scrollWidth - containerEl.clientWidth;
             containerEl.classList.toggle('is-overflowing', curOverflow > 3);
             if (curOverflow <= 3 || prefersReducedMotion()) return;
-            const duration = Math.min(3600, Math.max(1200, Math.round(curOverflow * 22)));
-            innerEl.style.transition = `transform ${duration}ms linear`;
+            const duration = Math.min(5200, Math.max(1800, Math.round(curOverflow * 34)));
+            innerEl.style.transition = `transform ${duration}ms cubic-bezier(0.45, 0, 0.55, 1)`;
             innerEl.style.transform = `translate3d(-${Math.ceil(curOverflow + 10)}px, 0, 0)`;
-          }, 260);
+          }, 700);
           marqueeTimers.set(key, waitId);
         });
       }
@@ -4658,6 +4844,7 @@
           btnCalmToggle.classList.toggle('is-active', isQuiet);
           btnCalmToggle.setAttribute('aria-pressed', isQuiet ? 'true' : 'false');
           const en = currentState.lang === 'en';
+          syncLyricsDuck();
           btnCalmToggle.title = isQuiet
             ? (en ? 'Quiet mode: ON (Right-click)' : 'Chế độ yên tĩnh: BẬT (Chuột phải)')
             : (en ? 'Quiet mode: OFF (Right-click)' : 'Chế độ yên tĩnh: TẮT (Chuột phải)');
@@ -4995,6 +5182,10 @@
           island.classList.contains('no-avatar') ? 1 : 0,
           island.classList.contains('no-compact-lyrics') ? 1 : 0,
           island.classList.contains('no-waveform') ? 1 : 0,
+          island.classList.contains('has-nudge') ? 1 : 0,
+          island.classList.contains('status-over-music') ? 1 : 0,
+          island.classList.contains('lyrics-off') ? 1 : 0,
+          island.classList.contains('has-low-battery') ? 1 : 0,
           currentState.active ? 'a' : 'i',
         ].join('|');
 
@@ -5126,19 +5317,20 @@
         svgEl.textContent = '';
         if (playingBool) {
           const r1 = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-          r1.setAttribute('x', '5.8'); r1.setAttribute('y', '4.5'); r1.setAttribute('width', '4.2'); r1.setAttribute('height', '15'); r1.setAttribute('rx', '1.5');
+          r1.setAttribute('x', '6.2'); r1.setAttribute('y', '4.8'); r1.setAttribute('width', '3.8'); r1.setAttribute('height', '14.4'); r1.setAttribute('rx', '1.6');
           const r2 = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-          r2.setAttribute('x', '14'); r2.setAttribute('y', '4.5'); r2.setAttribute('width', '4.2'); r2.setAttribute('height', '15'); r2.setAttribute('rx', '1.5');
+          r2.setAttribute('x', '14'); r2.setAttribute('y', '4.8'); r2.setAttribute('width', '3.8'); r2.setAttribute('height', '14.4'); r2.setAttribute('rx', '1.6');
           svgEl.appendChild(r1);
           svgEl.appendChild(r2);
         } else {
-          const p = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
-          p.setAttribute('points', '7.2 4.5 19.6 12 7.2 19.5 7.2 4.5');
+          const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          p.setAttribute('d', 'M8 5.6v12.8a.9.9 0 0 0 1.38.76l10-6.4a.9.9 0 0 0 0-1.52l-10-6.4A.9.9 0 0 0 8 5.6Z');
           svgEl.appendChild(p);
         }
       }
 
       function applyState(st, opts) {
+        applying = true;
         currentState = st || {};
         const en = st.lang === 'en';
         const focusActive = Boolean(st.active);
@@ -5329,6 +5521,12 @@
         island.classList.toggle('is-idle-music', !focusActive && hasMusic);
         island.classList.toggle('is-music-playing', hasMusic && Boolean(music.playing));
 
+        lastRemSec = parseTimeSec(st.timeText);
+        const calmNow = calmModeEnabled || localCalmOverride;
+        runFocusNudges(st, focusActive, progress, calmNow, hasDistraction);
+        syncLyricsDuck();
+        syncMetaRow(st, focusActive, en);
+
         const compactStatusNote = focusActive && !hasMusic ? (st.statusText || '').trim() : '';
         const hasCompactStatus = Boolean(compactStatusNote);
         island.classList.toggle('has-compact-status', hasCompactStatus);
@@ -5409,6 +5607,10 @@
           hasNextLyric ? 1 : 0,
           island.classList.contains('has-quick-note') ? 1 : 0,
           island.classList.contains('has-low-battery') ? 1 : 0,
+          island.classList.contains('has-nudge') ? nudgeKeyText : 0,
+          island.classList.contains('status-over-music') ? 1 : 0,
+          island.classList.contains('lyrics-off') ? 1 : 0,
+          island.classList.contains('is-battery-info') ? 1 : 0,
           island.classList.contains('has-reaction') ? (island.dataset.reaction || '1') : 0,
         ].join('|');
 
@@ -5422,6 +5624,7 @@
           scheduleClutterTimer();
         }
         syncCalmState();
+        applying = false;
       }
 
       function nextModeSafe(m) {
@@ -5669,7 +5872,6 @@
       const quickNoteSaveBtn = document.getElementById('btn-quick-note-save');
       const qnTargetPlanBtn = document.getElementById('qn-target-plan');
       const qnTargetMemoryBtn = document.getElementById('qn-target-memory');
-      const batteryPill = document.getElementById('battery-pill');
       let quickNoteOpen = false;
       let quickNoteTarget = 'plan';
       let quickNoteFeedbackTimer = null;
@@ -5755,21 +5957,295 @@
         }
       });
 
-      // Low-battery subtle alert (navigator.getBattery, zero extra RAM)
+      // ── v6: Focus nudges · lyrics ducking · smart battery (single-priority center slot) ──
+      // Nudge copy mirrors src/lib/mini-clock-status.ts (focusNudge); every line is <= 8 words.
+      const DI_ICONS = {
+        play: '<path d="M8 5.6v12.8a.9.9 0 0 0 1.38.76l10-6.4a.9.9 0 0 0 0-1.52l-10-6.4A.9.9 0 0 0 8 5.6Z"/>',
+        pause: '<rect x="6.2" y="4.8" width="3.8" height="14.4" rx="1.6"/><rect x="14" y="4.8" width="3.8" height="14.4" rx="1.6"/>',
+        prev: '<path d="M19 6.3v11.4a.8.8 0 0 1-1.25.66L9.4 12.7a.8.8 0 0 1 0-1.4l8.35-5.66A.8.8 0 0 1 19 6.3Z"/><rect x="5" y="5" width="2.3" height="14" rx="1.15"/>',
+        next: '<path d="M5 6.3v11.4a.8.8 0 0 0 1.25.66l8.35-5.66a.8.8 0 0 0 0-1.4L6.25 5.64A.8.8 0 0 0 5 6.3Z"/><rect x="16.7" y="5" width="2.3" height="14" rx="1.15"/>',
+        plus5m: '<circle cx="10.5" cy="13.5" r="6.5"/><path d="M10.5 10.3v3.4l2.2 1.3M8 3.5h5"/><path d="M19 4.5v5M16.5 7h5"/>',
+        finish: '<circle cx="12" cy="12" r="8.5"/><path d="m8.2 12.3 2.6 2.6 5-5.4"/>',
+        lyrics: '<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7l-4.2 3.2v-3.2H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 9.5h8M8 12.5h5"/>',
+        music: '<path d="M9 18V6.2l10-2v11.6"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15.8" r="2.5"/>',
+        shield: '<path d="M12 3.2 19 5.8v5.6c0 4.3-2.9 7.7-7 9.4-4.1-1.7-7-5.1-7-9.4V5.8Z"/><path d="m9 12 2.2 2.2L15.2 10"/>',
+        streak: '<path d="M12 2.8c.6 3.2 4.7 5.2 4.7 9.8a4.7 4.7 0 0 1-9.4 0c0-1.9.9-3.2 2-4.3.2 1.4.8 2.1 1.6 2.3C10.6 8 11 5.4 12 2.8Z"/>',
+        sparkle: '<path d="M12 3.5c.7 4.3 2.7 6.3 7 7-4.3.7-6.3 2.7-7 7-.7-4.3-2.7-6.3-7-7 4.3-.7 6.3-2.7 7-7Z"/>',
+        bolt: '<path d="M13.2 2.8 5.8 13.2H11l-.9 8 7.9-11h-5.4Z"/>',
+        battery: '<rect x="2.5" y="7" width="17" height="10" rx="3"/><path d="M21.5 10.5v3"/>',
+        note: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+        expand: '<path d="m7 14 5-5 5 5"/>',
+        collapse: '<path d="m7 10 5 5 5-5"/>',
+        drop: '<path d="M12 3.2c3.2 3.8 5.5 6.6 5.5 9.6a5.5 5.5 0 0 1-11 0c0-3 2.3-5.8 5.5-9.6Z"/>',
+        eye: '<path d="M2.8 12S6 6.5 12 6.5 21.2 12 21.2 12 18 17.5 12 17.5 2.8 12 2.8 12Z"/><circle cx="12" cy="12" r="2.6"/>',
+        stretch: '<circle cx="12" cy="5" r="1.9"/><path d="M5 9.5 12 11l7-1.5M12 11v4.5M12 15.5l-3.5 5M12 15.5l3.5 5"/>',
+      };
+      window.__DI_ICONS = DI_ICONS;
+      const NUDGE_COOLDOWN_MS = 90000;
+      const NUDGE_FINAL_COOLDOWN_MS = 15000;
+      const NUDGE_PAUSED_MS = 180000;
+      const NUDGE_FINAL_SEC = 60;
+      const NUDGES = {
+        session_start: (en, o) => {
+          const g = String(o.goal || '').trim().split(/\s+/).slice(0, 4).join(' ');
+          return g ? (en ? `Goal: ${g}` : `Mục tiêu: ${g}`) : (en ? 'One goal. Begin.' : 'Một mục tiêu. Bắt đầu.');
+        },
+        halfway: (en) => (en ? 'Halfway. Relax shoulders, breathe' : 'Nửa chặng rồi. Thả lỏng vai, thở sâu'),
+        paused_3m: (en) => (en ? 'Paused a while. Ready?' : 'Tạm dừng khá lâu. Tiếp nhé?'),
+        final_minute: (en) => (en ? 'Final minute. Lock in' : 'Phút cuối. Dồn sức nào'),
+        break_cue: (en, o) => {
+          const pool = en
+            ? ['Sip some water', 'Look away for 20 seconds', 'Stand up, roll your shoulders']
+            : ['Uống ngụm nước nhé', 'Rời mắt khỏi màn hình 20 giây', 'Đứng dậy duỗi vai một chút'];
+          return pool[((o.cue || 0) % pool.length + pool.length) % pool.length];
+        },
+      };
+      const NUDGE_ICON = { session_start: 'sparkle', halfway: 'streak', paused_3m: 'play', final_minute: 'shield', break_cue: 'drop' };
+
+      const compactNudgeIcon = document.getElementById('compact-nudge-icon');
+      const compactNudgeText = document.getElementById('compact-nudge-text');
+      const nudgeCta = document.getElementById('nudge-cta');
+      const metaGoalText = document.getElementById('meta-goal-text');
+      const btnLyricsToggle = document.getElementById('btn-lyrics-toggle');
+      const batteryPct = document.getElementById('battery-pct');
+      const compactBatPct = document.getElementById('compact-bat-pct');
+      const compactBatFill = document.getElementById('compact-bat-fill');
+      const metaBatFill = document.getElementById('meta-bat-fill');
+      const nudgeSess = { active: false, phase: '', progress: 0, startedAt: 0, pausedAt: 0, shown: new Set(), cue: 0 };
+      let applying = false;
+      let lastRemSec = null;
+      let nudgeKeyText = '';
+      let nudgeTimer = null;
+      let activeNudgeSrc = '';
+      let lastNudgeShownAt = 0;
+      let lastGoalText = '';
+      let lyricsEnabled = true;
+      try { lyricsEnabled = window.localStorage.getItem('lockin.island.lyrics') !== 'off'; } catch {}
+
+      function parseTimeSec(text) {
+        const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(String(text || '').trim());
+        if (!m) return null;
+        return (Number(m[1] || 0) * 3600) + Number(m[2]) * 60 + Number(m[3]);
+      }
+
+      function relayout() {
+        lastLayoutKey = '';
+        if (!applying) measureTargets(false);
+      }
+
+      function clearNudge() {
+        if (nudgeTimer) { clearTimeout(nudgeTimer); nudgeTimer = null; }
+        if (!island.classList.contains('has-nudge')) return;
+        island.classList.remove('has-nudge');
+        delete island.dataset.nudgeTone;
+        activeNudgeSrc = '';
+        nudgeKeyText = '';
+        lastGoalText = '';
+        syncLyricsDuck();
+        relayout();
+      }
+
+      function presentNudge(n) {
+        if (island.classList.contains('has-reaction') || island.classList.contains('is-showtime')) return false;
+        if (nudgeTimer) clearTimeout(nudgeTimer);
+        compactNudgeIcon.innerHTML = DI_ICONS[n.icon] || DI_ICONS.sparkle;
+        compactNudgeText.textContent = n.text;
+        nudgeKeyText = n.text;
+        island.dataset.nudgeTone = n.tone || 'focus';
+        activeNudgeSrc = n.src || 'focus';
+        if (n.cta) {
+          nudgeCta.hidden = false;
+          nudgeCta.textContent = n.cta.label;
+          nudgeCta.onclick = (ev) => {
+            ev.stopPropagation();
+            window.miniClock?.reactionAction?.(n.cta.action);
+            clearNudge();
+          };
+        } else {
+          nudgeCta.hidden = true;
+          nudgeCta.onclick = null;
+        }
+        island.classList.add('has-nudge');
+        metaGoalText.textContent = n.text;
+        syncLyricsDuck();
+        relayout();
+        nudgeTimer = setTimeout(clearNudge, n.durMs || 4500);
+        return true;
+      }
+
+      function isExamMode(st) {
+        return st.examMode === true || (st.island && st.island.examMode === true);
+      }
+
+      function nudgeGateOk(kind, st, calm) {
+        if (isExamMode(st) || calm) return false;
+        if (kind !== 'break_cue' && nudgeSess.shown.has(kind)) return false;
+        const gap = kind === 'final_minute' ? NUDGE_FINAL_COOLDOWN_MS : NUDGE_COOLDOWN_MS;
+        return Date.now() - lastNudgeShownAt >= gap;
+      }
+
+      function runFocusNudges(st, focusActive, progress, calm, hasDistraction) {
+        const phase = st.phase || 'focus';
+        if (!focusActive) {
+          nudgeSess.active = false;
+          nudgeSess.pausedAt = 0;
+          if (activeNudgeSrc === 'focus') clearNudge();
+          return;
+        }
+        const now = Date.now();
+        if (!nudgeSess.active || nudgeSess.phase !== phase || progress + 0.25 < nudgeSess.progress) {
+          nudgeSess.shown = new Set();
+          nudgeSess.startedAt = now;
+          nudgeSess.pausedAt = 0;
+        }
+        nudgeSess.active = true;
+        nudgeSess.phase = phase;
+        nudgeSess.progress = progress;
+        const paused = st.status === 'paused';
+        if (paused) { if (!nudgeSess.pausedAt) nudgeSess.pausedAt = now; } else { nudgeSess.pausedAt = 0; }
+        if (calm || isExamMode(st) || hasDistraction || st.status === 'break-offer') {
+          if (activeNudgeSrc === 'focus' && (calm || isExamMode(st) || hasDistraction)) clearNudge();
+          return;
+        }
+        const en = st.lang === 'en';
+        let kind = null;
+        if (phase === 'break') {
+          if (now - nudgeSess.startedAt >= 2500) kind = 'break_cue';
+        } else if (paused) {
+          if (now - nudgeSess.pausedAt >= NUDGE_PAUSED_MS) kind = 'paused_3m';
+        } else if (lastRemSec !== null && lastRemSec > 0 && lastRemSec <= NUDGE_FINAL_SEC) {
+          kind = 'final_minute';
+        } else if (progress >= 0.5 && progress < 0.62) {
+          kind = 'halfway';
+        } else if (progress < 0.15 && now - nudgeSess.startedAt >= 2500) {
+          kind = 'session_start';
+        }
+        if (!kind || !nudgeGateOk(kind, st, calm)) return;
+        const text = NUDGES[kind](en, { goal: st.goal || st.goalText || '', cue: nudgeSess.cue });
+        if (kind === 'break_cue') nudgeSess.cue += 1;
+        const shownOk = presentNudge({
+          src: 'focus',
+          text,
+          icon: NUDGE_ICON[kind],
+          tone: kind === 'final_minute' || kind === 'paused_3m' ? 'warn' : 'focus',
+          durMs: kind === 'paused_3m' ? 8000 : 4800,
+          cta: kind === 'paused_3m' ? { label: en ? 'Resume' : 'Tiếp tục', action: 'resume_focus' } : null,
+        });
+        if (shownOk) {
+          nudgeSess.shown.add(kind);
+          lastNudgeShownAt = now;
+        }
+      }
+
+      // Lyrics yield to Focus: compact yields to nudges, the last 60 s and Calm Mode; expanded yields to nudges + last 60 s.
+      function syncLyricsDuck() {
+        const st = currentState || {};
+        const focusActive = Boolean(st.active);
+        const hasMusic = island.classList.contains('has-music');
+        const calm = calmModeEnabled || localCalmOverride;
+        const nudge = island.classList.contains('has-nudge');
+        const lastMinute = focusActive && (st.phase || 'focus') === 'focus' && st.status !== 'paused'
+          && lastRemSec !== null && lastRemSec > 0 && lastRemSec <= NUDGE_FINAL_SEC;
+        const ducked = calm || nudge || lastMinute;
+        const before = [
+          island.classList.contains('lyrics-ducked'),
+          island.classList.contains('lyrics-yield'),
+          island.classList.contains('lyrics-off'),
+          island.classList.contains('status-over-music'),
+        ].join();
+        island.classList.toggle('lyrics-ducked', ducked);
+        island.classList.toggle('lyrics-yield', nudge || lastMinute);
+        island.classList.toggle('lyrics-off', !lyricsEnabled);
+        const note = (st.statusText || '').trim();
+        const over = focusActive && hasMusic && (ducked || !lyricsEnabled) && !nudge && Boolean(note);
+        island.classList.toggle('status-over-music', over);
+        if (over && compactStatusText.textContent !== note) compactStatusText.textContent = note;
+        if (btnLyricsToggle) {
+          btnLyricsToggle.classList.toggle('is-active', lyricsEnabled);
+          btnLyricsToggle.setAttribute('aria-pressed', lyricsEnabled ? 'true' : 'false');
+          const en = st.lang === 'en';
+          btnLyricsToggle.title = lyricsEnabled ? (en ? 'Lyrics: ON' : 'Lời bài hát: BẬT') : (en ? 'Lyrics: OFF' : 'Lời bài hát: TẮT');
+        }
+        const after = [
+          island.classList.contains('lyrics-ducked'),
+          island.classList.contains('lyrics-yield'),
+          island.classList.contains('lyrics-off'),
+          island.classList.contains('status-over-music'),
+        ].join();
+        if (before !== after) relayout();
+      }
+
+      btnLyricsToggle?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        lyricsEnabled = !lyricsEnabled;
+        try { window.localStorage.setItem('lockin.island.lyrics', lyricsEnabled ? 'on' : 'off'); } catch {}
+        syncLyricsDuck();
+        relayout();
+      });
+
+      // Expanded meta row left label: Goal (if sent) otherwise the phase; nudges borrow it while active.
+      function syncMetaRow(st, focusActive, en) {
+        if (island.classList.contains('has-nudge')) return;
+        const goal = String(st.goal || st.goalText || '').trim();
+        const label = goal
+          ? (en ? `Goal · ${goal}` : `Mục tiêu · ${goal}`)
+          : !focusActive
+            ? 'LockIn'
+            : st.phase === 'break'
+              ? (en ? 'Break' : 'Nghỉ giải lao')
+              : (en ? 'Focus session' : 'Phiên tập trung');
+        if (label !== lastGoalText) {
+          lastGoalText = label;
+          metaGoalText.textContent = label;
+        }
+      }
+
+      // Smart contextual battery (navigator.getBattery): hidden > 20%, charging toast, low nudges
+      let batKnown = false;
+      let batWasCharging = false;
+      let batLowNudged = false;
       function syncBattery(bat) {
         if (!bat) return;
-        const pct = Math.round((bat.level || 0) * 100);
-        const low = !bat.charging && pct > 0 && pct <= 20;
+        const en = currentState.lang === 'en';
+        const pct = Math.max(0, Math.min(100, Math.round((bat.level || 0) * 100)));
+        const charging = Boolean(bat.charging);
+        const low = !charging && pct <= 20;
+        const critical = !charging && pct <= 15;
         const wasLow = island.classList.contains('has-low-battery');
+        const fillW = Math.max(1.6, 19.4 * (pct / 100)).toFixed(2);
+        compactBatFill.setAttribute('width', fillW);
+        metaBatFill.setAttribute('width', fillW);
+        compactBatPct.textContent = String(pct);
+        batteryPct.textContent = `${pct}%`;
+        island.classList.add('has-battery-info');
         island.classList.toggle('has-low-battery', low);
-        if (low) {
-          const en = currentState.lang === 'en';
-          batteryPill.textContent = en ? `⚡ ${pct}% · Plug in charger` : `⚡ ${pct}% · Cắm sạc nhé`;
+        island.classList.toggle('is-battery-critical', critical);
+        island.classList.toggle('is-charging', charging);
+        const calm = calmModeEnabled || localCalmOverride;
+        const quiet = calm || isExamMode(currentState);
+        if (batKnown && charging && !batWasCharging && !quiet) {
+          presentNudge({
+            src: 'battery',
+            text: en ? `Charging • ${pct}%` : `Đang sạc • ${pct}%`,
+            icon: 'bolt',
+            tone: 'charge',
+            durMs: 2500,
+          });
         }
-        if (wasLow !== low) {
-          lastLayoutKey = '';
-          measureTargets(false);
+        if (charging || pct > 20) batLowNudged = false;
+        if (critical && !batLowNudged && !quiet) {
+          batLowNudged = true;
+          presentNudge({
+            src: 'battery',
+            text: en ? `Battery ${pct}% — plug in` : `Pin còn ${pct}% — cắm sạc nhé`,
+            icon: 'battery',
+            tone: 'warn',
+            durMs: 5200,
+          });
         }
+        batKnown = true;
+        batWasCharging = charging;
+        if (wasLow !== low) relayout();
       }
       if (typeof navigator !== 'undefined' && typeof navigator.getBattery === 'function') {
         navigator.getBattery().then((bat) => {

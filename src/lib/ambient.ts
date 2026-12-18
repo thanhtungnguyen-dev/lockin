@@ -17,6 +17,7 @@ export type AmbientTrackId = 'rain' | 'brown' | 'cafe' | 'hearth';
 export const AMBIENT_TRACKS: readonly AmbientTrackId[] = ['rain', 'brown', 'cafe', 'hearth'];
 
 export type AmbientCategory = 'rain' | 'nature' | 'cozy' | 'focus';
+export type AmbientWarmthMode = 'lofi' | 'natural';
 
 export interface AmbientLayerMeta {
   id: AmbientLayerId;
@@ -188,6 +189,7 @@ let mixerPlaying = false;
 let mixerMasterVolume = 0.55;
 let mixerActivePresetId: AmbientPresetId | null = null;
 let mixerLayers: Partial<Record<AmbientLayerId, number>> = {};
+let mixerWarmthMode: AmbientWarmthMode = 'lofi';
 
 // Legacy single-track tracker for backward compatibility with `getAmbientState()`
 let activeTrack: AmbientTrackId | null = null;
@@ -275,12 +277,12 @@ function ensureContext(): AudioContext | null {
     fatigueDip.type = 'peaking';
     fatigueDip.frequency.setValueAtTime(3000, ctx.currentTime);
     fatigueDip.Q.setValueAtTime(1.0, ctx.currentTime);
-    fatigueDip.gain.setValueAtTime(-3.2, ctx.currentTime);
+    fatigueDip.gain.setValueAtTime(mixerWarmthMode === 'lofi' ? -3.2 : 0, ctx.currentTime);
 
     warmShelf = ctx.createBiquadFilter();
     warmShelf.type = 'highshelf';
     warmShelf.frequency.setValueAtTime(4200, ctx.currentTime);
-    warmShelf.gain.setValueAtTime(-4.5, ctx.currentTime);
+    warmShelf.gain.setValueAtTime(mixerWarmthMode === 'lofi' ? -4.5 : 0, ctx.currentTime);
 
     reverbNode = ctx.createConvolver();
     reverbNode.buffer = buildRoomImpulse(ctx);
@@ -1167,6 +1169,31 @@ export function syncAmbientEngine(ambient: AmbientSettings): boolean {
 }
 
 /** Smoothly fades out and tears down all active ambient layers. */
+export function getWarmthMode(): AmbientWarmthMode {
+  return mixerWarmthMode;
+}
+
+export function setWarmthMode(mode: AmbientWarmthMode): void {
+  mixerWarmthMode = mode === 'natural' ? 'natural' : 'lofi';
+  if (ctx && fatigueDip && warmShelf) {
+    const now = ctx.currentTime;
+    const dipGain = mixerWarmthMode === 'lofi' ? -3.2 : 0;
+    const shelfGain = mixerWarmthMode === 'lofi' ? -4.5 : 0;
+    fatigueDip.gain.cancelScheduledValues(now);
+    fatigueDip.gain.setTargetAtTime(dipGain, now, 0.08);
+    warmShelf.gain.cancelScheduledValues(now);
+    warmShelf.gain.setTargetAtTime(shelfGain, now, 0.08);
+  }
+}
+
+export const ambientEngine = {
+  setWarmthMode,
+  getWarmthMode,
+  sync: syncAmbientEngine,
+  stopAll: stopAllAmbient,
+  getSnapshot: getAmbientMixerSnapshot,
+};
+
 export function stopAllAmbient(): void {
   activeTrack = null;
   mixerPlaying = false;

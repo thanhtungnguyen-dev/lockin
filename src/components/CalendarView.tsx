@@ -15,6 +15,7 @@ import {
 import { getUpcomingReviews, totalReviewsForDay } from '../lib/stats';
 import { parseDateKey } from '../lib/time';
 import { MOTION_EASE, MOTION_SPRING } from '../motion';
+import '../styles/ui-harmony.css';
 import type { AppState, Card, ExamCountdown } from '../types';
 import { ExamCountdownStrip } from './ExamCountdownStrip';
 
@@ -207,14 +208,34 @@ function CalendarViewImpl({
               const isToday = cell.key === todayKey;
               const isPast = cell.key < todayKey;
               const isSelected = cell.key === selectedKey;
+              const heatScore =
+                (focusSec >= goalSec ? 2 : focusSec > 0 ? 1 : 0) +
+                (revCount >= 5 ? 2 : revCount > 0 ? 1 : 0) +
+                (dayCompletedMissions.length > 0 ? 1 : 0);
+              const heatLevel = Math.min(4, heatScore);
+              const tooltipParts = [
+                focusSec > 0 ? formatDuration(focusSec, lang) : null,
+                revCount > 0 ? s.calendar.reviewedCount(revCount) : null,
+                dayCards.length > 0
+                  ? lang === 'en'
+                    ? `${dayCards.length} ${dayCards.length === 1 ? 'card' : 'cards'}`
+                    : `${dayCards.length} ${s.summary.cardsUnit}`
+                  : null,
+              ].filter(Boolean);
 
               return (
                 <button
                   key={cell.key}
                   type="button"
+                  data-heat={heatLevel > 0 ? heatLevel : undefined}
                   className={`calendar-cell${isToday ? ' is-today' : ''}${isPast ? ' is-past' : ''}${isSelected ? ' is-selected' : ''}`}
                   onClick={() => setSelectedKey(cell.key)}
                 >
+                  {tooltipParts.length > 0 && (
+                    <span className="calendar-cell-tooltip" aria-hidden="true">
+                      {tooltipParts.join(' · ')}
+                    </span>
+                  )}
                   {isSelected && (
                     <motion.span
                       layoutId="calendar-selected-ring"
@@ -326,7 +347,64 @@ function CalendarViewImpl({
                 ({selectedCards.length})
               </h4>
               {selectedCards.length === 0 ? (
-                <p className="calendar-empty-copy">{s.calendar.emptyDay}</p>
+                <div className="calendar-empty-day-card">
+                  <svg
+                    className="calendar-empty-day-mochi"
+                    viewBox="0 0 96 96"
+                    width={52}
+                    height={52}
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <radialGradient id="uhMochiMintGrad" cx="42%" cy="32%" r="68%">
+                        <stop offset="0%" stopColor="#f6fff9" />
+                        <stop offset="68%" stopColor="#d9f5e6" />
+                        <stop offset="100%" stopColor="#b2e2c8" />
+                      </radialGradient>
+                    </defs>
+                    <ellipse cx="48" cy="83" rx="25" ry="5" fill="rgba(15, 23, 42, 0.12)" />
+                    <path d="M48 22 C48 15 54 11 59 13 C56 19 52 21 48 22 Z" fill="#52bd78" />
+                    <path
+                      d="M18 54 C18 33 30 22 48 22 C66 22 78 33 78 54 C78 72 67 80 48 80 C29 80 18 72 18 54 Z"
+                      fill="url(#uhMochiMintGrad)"
+                      stroke="rgba(70, 150, 108, 0.28)"
+                      strokeWidth="1.5"
+                    />
+                    <ellipse cx="33" cy="56" rx="5.2" ry="3" fill="#ff9682" opacity="0.55" />
+                    <ellipse cx="63" cy="56" rx="5.2" ry="3" fill="#ff9682" opacity="0.55" />
+                    <circle cx="38" cy="48" r="3.6" fill="#2c3530" />
+                    <circle cx="58" cy="48" r="3.6" fill="#2c3530" />
+                    <circle cx="39.2" cy="46.7" r="1.2" fill="#ffffff" />
+                    <circle cx="59.2" cy="46.7" r="1.2" fill="#ffffff" />
+                    <path
+                      d="M43 56 Q48 60.5 53 56"
+                      stroke="#2c3530"
+                      strokeWidth="2.3"
+                      strokeLinecap="round"
+                      fill="none"
+                    />
+                  </svg>
+                  <div className="calendar-empty-day-copy">
+                    <p className="calendar-empty-copy">{s.calendar.emptyDay}</p>
+                    {onOpenLearning ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={onOpenLearning}
+                      >
+                        <span>{lang === 'en' ? 'Plan study session' : 'Lên kế hoạch học'}</span>
+                        <ArrowRight size={12} strokeWidth={2} aria-hidden="true" />
+                      </button>
+                    ) : (
+                      selectedKey !== todayKey && (
+                        <button type="button" className="btn btn-sm" onClick={goToday}>
+                          {s.calendar.todayBtn}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
               ) : (
                 <ul className="calendar-card-list">
                   {selectedCards.map((c) => {

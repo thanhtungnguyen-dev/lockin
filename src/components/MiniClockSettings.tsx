@@ -1736,8 +1736,8 @@ export function MiniClockSettings({
           </label>
           <p className="settings-hint">
             {en
-              ? 'Dims to 55% opacity, pauses continuous waveform bars, and hides scrolling lyrics until hovered.'
-              : 'Khi không di chuột vào, đảo tự giảm độ sáng (~55%), tắt sóng nhạc nhảy và ẩn chữ chạy dài để khỏi hút mắt.'}
+              ? 'Dims to 55% opacity, pauses waveform bars, hides scrolling lyrics and silences Focus nudges and battery toasts until hovered.'
+              : 'Khi không di chuột vào, đảo tự giảm độ sáng (~55%), tắt sóng nhạc nhảy, ẩn lời bài hát và tắt nhắc nhở/thông báo pin để khỏi hút mắt.'}
           </p>
         </div>
         <ToggleSwitch

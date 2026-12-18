@@ -15,10 +15,13 @@ import { useState, type FormEvent } from 'react';
 import {
   AMBIENT_LAYERS,
   AMBIENT_PRESETS,
+  ambientEngine,
   type AmbientCategory,
+  type AmbientWarmthMode,
 } from '../lib/ambient';
 import { getStrings } from '../lib/i18n';
 import { MOTION_EASE } from '../motion';
+import '../styles/ui-harmony.css';
 import { AmbientLayerVisual } from './AmbientLayerVisual';
 import type {
   AmbientLayerId,
@@ -48,6 +51,12 @@ function AmbientStudioImpl({
   const s = getStrings(language).ambientStudio;
   const [mixName, setMixName] = useState('');
   const [continuityOpen, setContinuityOpen] = useState(!compact);
+  const [warmthMode, setWarmthMode] = useState<AmbientWarmthMode>(() => ambientEngine.getWarmthMode());
+
+  const handleWarmthChange = (mode: AmbientWarmthMode) => {
+    setWarmthMode(mode);
+    ambientEngine.setWarmthMode(mode);
+  };
 
   const activeLayerIds = (Object.keys(ambient.layers) as AmbientLayerId[]).filter(
     (id) => (ambient.layers[id] ?? 0) > 0
@@ -192,6 +201,29 @@ function AmbientStudioImpl({
             }
           />
           <span className="tabular-nums">{Math.round(ambient.masterVolume * 100)}%</span>
+          <div
+            className="ambient-warmth-toggle"
+            role="group"
+            aria-label={language === 'en' ? 'Tone warmth' : 'Chất âm'}
+            data-testid="ambient-warmth-toggle"
+          >
+            <button
+              type="button"
+              className={`ambient-warmth-pill${warmthMode === 'lofi' ? ' is-active' : ''}`}
+              aria-pressed={warmthMode === 'lofi'}
+              onClick={() => handleWarmthChange('lofi')}
+            >
+              Lofi Velvet
+            </button>
+            <button
+              type="button"
+              className={`ambient-warmth-pill${warmthMode === 'natural' ? ' is-active' : ''}`}
+              aria-pressed={warmthMode === 'natural'}
+              onClick={() => handleWarmthChange('natural')}
+            >
+              Natural
+            </button>
+          </div>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -237,6 +269,18 @@ function AmbientStudioImpl({
             <span />
             <span />
           </span>
+        </div>
+      )}
+
+      {ambient.playing && playingCount > 0 && (
+        <div
+          className="ambient-wave-visualizer"
+          data-testid="ambient-wave-visualizer"
+          aria-hidden="true"
+        >
+          {Array.from({ length: 18 }, (_, i) => (
+            <span key={i} className="ambient-wave-bar" />
+          ))}
         </div>
       )}
 

@@ -7,18 +7,13 @@ import {
   type FormEvent,
   type MutableRefObject,
 } from 'react';
-import {
-  correctLiveCaptionLine,
-  fetchLyricsForTrack,
-  getActiveChapter,
-  getActiveLyricLine,
-  getTrackLyricOffset,
-  repairChapterCaptionsWithOfficialLyrics,
-  setTrackLyricOffset,
-  type ChapterRepairResult,
-  type LyricsResult,
-  type VideoChapter,
+import type {
+  ChapterRepairResult,
+  LyricsResult,
+  VideoChapter,
 } from '../lib/lyrics';
+
+type LyricsModule = typeof import('../lib/lyrics');
 import { ensureAudio } from '../lib/sound';
 import { parseMusicUrl, youtubeThumbnailUrl, type ParsedMusicEmbed } from '../lib/youtube';
 import {
@@ -55,6 +50,8 @@ interface UseFocusMusicLyricsOptions {
   musicActionRef?: MutableRefObject<((action: MusicControlAction) => void) | null>;
 }
 
+const EMPTY_CHAPTERS: VideoChapter[] = [];
+
 export function useFocusMusicLyrics({
   initialYoutubeUrl = '',
   settingsYoutubeUrl,
@@ -82,18 +79,46 @@ export function useFocusMusicLyrics({
   const [musicTimeSec, setMusicTimeSec] = useState(0);
   const [musicDurationSec, setMusicDurationSec] = useState(0);
   const [activeVideoId, setActiveVideoId] = useState('');
-  const [videoChapters, setVideoChapters] = useState<VideoChapter[]>([]);
-  const [wholeVideoLyrics, setWholeVideoLyrics] = useState<LyricsResult | null>(null);
-  const [chapterLyricsResult, setChapterLyricsResult] = useState<LyricsResult | null>(null);
+  const [lyricsMod, setLyricsMod] = useState<LyricsModule | null>(null);
+  const [videoChaptersEntry, setVideoChaptersEntry] = useState<{
+    videoId: string;
+    chapters: VideoChapter[];
+  }>({ videoId: '', chapters: EMPTY_CHAPTERS });
+  const [wholeVideoLyricsEntry, setWholeVideoLyricsEntry] = useState<{
+    key: string;
+    result: LyricsResult | null;
+  }>({ key: '', result: null });
+  const [chapterLyricsEntry, setChapterLyricsEntry] = useState<{
+    key: string;
+    result: LyricsResult | null;
+  }>({ key: '', result: null });
   const [repairedChapterMap, setRepairedChapterMap] = useState<Record<string, ChapterRepairResult>>({});
   const [liveDomCaptionRaw, setLiveDomCaptionRaw] = useState('');
   const [showLyrics, setShowLyrics] = useState(true);
   const [liveLyricTimeSec, setLiveLyricTimeSec] = useState(0);
-  const [lyricOffsetSec, setLyricOffsetSec] = useState(0);
+  const [lyricOffsetEntry, setLyricOffsetEntry] = useState<{ key: string; value: number } | null>(
+    null
+  );
   const lastTelemetrySyncRef = useRef(0);
   const musicTimeSecRef = useRef(0);
   const prefetchedChapterKeyRef = useRef('');
-  musicTimeSecRef.current = musicTimeSec;
+
+  useEffect(() => {
+    musicTimeSecRef.current = musicTimeSec;
+  }, [musicTimeSec]);
+
+  // Lazy-load 82.5 KB lyrics engine only when music playback/embed is active
+  useEffect(() => {
+    if (!activeEmbedUrl && !activeMusicEmbed) return;
+    if (lyricsMod) return;
+    let cancelled = false;
+    void import('../lib/lyrics').then((mod) => {
+      if (!cancelled) setLyricsMod(mod);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeEmbedUrl, activeMusicEmbed, lyricsMod]);
 
   useEffect(() => {
     onYoutubeActiveChange(Boolean(activeEmbedUrl && !ytSlept));
@@ -166,47 +191,27 @@ export function useFocusMusicLyrics({
 
   // Fetch OEmbed metadata when a YouTube or Spotify embed activates
   useEffect(() => {
-    if (!activeMusicEmbed) {
-      setMusicTitle('');
-      setMusicArtist('');
-      setMusicThumb('');
-      setMusicPlaying(false);
-      setMusicTimeSec(0);
-      setMusicDurationSec(0);
-      setActiveVideoId('');
-      setVideoChapters([]);
-      setWholeVideoLyrics(null);
-      setChapterLyricsResult(null);
-      setRepairedChapterMap({});
-      setLiveDomCaptionRaw('');
-      return;
-    }
+    if (!activeMusicEmbed) return;
 
     let cancelled = false;
-    setMusicTimeSec(0);
-    setLiveLyricTimeSec(0);
-    setMusicPlaying(false);
-    setVideoChapters([]);
-    setWholeVideoLyrics(null);
-    setChapterLyricsResult(null);
-    setRepairedChapterMap({});
-    setLiveDomCaptionRaw('');
     prefetchedChapterKeyRef.current = '';
 
     if (activeMusicEmbed.provider === 'youtube' && activeMusicEmbed.videoId) {
       const vid = activeMusicEmbed.videoId;
-      setActiveVideoId(vid);
-      setMusicThumb(youtubeThumbnailUrl(vid));
       void fetchYouTubeOEmbed(vid).then((meta) => {
-        if (cancelled || !meta) return;
+        if (cancelled) return;
+        setActiveVideoId(vid);
+        setMusicThumb(youtubeThumbnailUrl(vid));
+        if (!meta) return;
         setMusicTitle((prev) => prev || meta.title);
         setMusicArtist((prev) => prev || meta.author);
         setMusicThumb(meta.thumbnail);
       });
     } else if (activeMusicEmbed.provider === 'spotify' && activeMusicEmbed.spotify) {
-      setActiveVideoId('');
       void fetchSpotifyOEmbed(activeMusicEmbed.spotify.url).then((meta) => {
-        if (cancelled || !meta) return;
+        if (cancelled) return;
+        setActiveVideoId('');
+        if (!meta) return;
         setMusicTitle((prev) => prev || meta.title);
         setMusicArtist((prev) => prev || meta.author);
         if (meta.thumbnail) setMusicThumb(meta.thumbnail);
@@ -219,17 +224,13 @@ export function useFocusMusicLyrics({
 
   // Fetch YouTube chapters whenever the active video changes (supports playlists too)
   useEffect(() => {
-    if (!activeVideoId) {
-      setVideoChapters([]);
-      return;
-    }
+    if (!activeVideoId) return;
     let cancelled = false;
-    setVideoChapters([]);
     prefetchedChapterKeyRef.current = '';
     void window.desktop?.fetchYoutubeChapters?.(activeVideoId).then((chapData) => {
       if (cancelled || !chapData) return;
       if (Array.isArray(chapData.chapters) && chapData.chapters.length >= 2) {
-        setVideoChapters(chapData.chapters);
+        setVideoChaptersEntry({ videoId: activeVideoId, chapters: chapData.chapters });
       }
       if (typeof chapData.durationSec === 'number' && chapData.durationSec > 0) {
         setMusicDurationSec((prev) => (prev > 0 ? prev : chapData.durationSec!));
@@ -291,30 +292,45 @@ export function useFocusMusicLyrics({
     };
   }, [activeEmbedUrl, ytSlept, activeMusicEmbed]);
 
+  const effectiveLiveLyricTimeSec = activeEmbedUrl ? liveLyricTimeSec : 0;
+  const videoChapters =
+    activeVideoId && videoChaptersEntry.videoId === activeVideoId
+      ? videoChaptersEntry.chapters
+      : EMPTY_CHAPTERS;
+
   const baseTrackCacheKey =
     activeVideoId ||
     activeMusicEmbed?.videoId ||
     (activeMusicEmbed?.spotify ? `sp:${activeMusicEmbed.spotify.id}` : '');
   const activeChapter = useMemo(
-    () => getActiveChapter(videoChapters, liveLyricTimeSec),
-    [videoChapters, liveLyricTimeSec]
+    () => (lyricsMod ? lyricsMod.getActiveChapter(videoChapters, effectiveLiveLyricTimeSec) : undefined),
+    [lyricsMod, videoChapters, effectiveLiveLyricTimeSec]
   );
 
   useEffect(() => {
-    if (!baseTrackCacheKey || !musicTitle) return;
+    if (!lyricsMod || !baseTrackCacheKey || !musicTitle) return;
     let cancelled = false;
-    void fetchLyricsForTrack(
-      baseTrackCacheKey,
-      musicTitle,
-      musicArtist,
-      musicDurationSec || undefined
-    ).then((res) => {
-      if (!cancelled) setWholeVideoLyrics(res);
-    });
+    void lyricsMod
+      .fetchLyricsForTrack(
+        baseTrackCacheKey,
+        musicTitle,
+        musicArtist,
+        musicDurationSec || undefined
+      )
+      .then((res) => {
+        if (!cancelled) {
+          setWholeVideoLyricsEntry({ key: baseTrackCacheKey, result: res });
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [baseTrackCacheKey, musicTitle, musicArtist, musicDurationSec]);
+  }, [lyricsMod, baseTrackCacheKey, musicTitle, musicArtist, musicDurationSec]);
+
+  const wholeVideoLyrics =
+    baseTrackCacheKey && wholeVideoLyricsEntry.key === baseTrackCacheKey
+      ? wholeVideoLyricsEntry.result
+      : null;
 
   const useChapterMode = Boolean(
     activeChapter && wholeVideoLyrics && wholeVideoLyrics.source !== 'youtube-captions'
@@ -324,46 +340,74 @@ export function useFocusMusicLyrics({
       ? `${baseTrackCacheKey}#ch:${activeChapter.startSec}`
       : baseTrackCacheKey;
 
-  useEffect(() => {
-    setLyricOffsetSec(trackCacheKey ? getTrackLyricOffset(trackCacheKey) : 0);
-  }, [trackCacheKey]);
+  const lyricOffsetSec = trackCacheKey
+    ? lyricOffsetEntry?.key === trackCacheKey
+      ? lyricOffsetEntry.value
+      : (lyricsMod?.getTrackLyricOffset(trackCacheKey) ?? 0)
+    : 0;
+
+  const activeChapterKey =
+    useChapterMode && activeChapter && baseTrackCacheKey
+      ? `${baseTrackCacheKey}#ch:${activeChapter.startSec}`
+      : '';
 
   useEffect(() => {
-    if (!useChapterMode || !activeChapter || !baseTrackCacheKey) {
-      setChapterLyricsResult(null);
+    if (!lyricsMod || !useChapterMode || !activeChapter || !baseTrackCacheKey || !activeChapterKey) {
       return;
     }
     let cancelled = false;
-    const chKey = `${baseTrackCacheKey}#ch:${activeChapter.startSec}`;
-    void fetchLyricsForTrack(
-      chKey,
-      activeChapter.title,
-      '',
-      Math.max(30, activeChapter.endSec - activeChapter.startSec),
-      { isChapter: true, skipYouTubeCaptions: true }
-    ).then((res) => {
-      if (!cancelled) setChapterLyricsResult(res);
-    });
+    void lyricsMod
+      .fetchLyricsForTrack(
+        activeChapterKey,
+        activeChapter.title,
+        '',
+        Math.max(30, activeChapter.endSec - activeChapter.startSec),
+        { isChapter: true, skipYouTubeCaptions: true }
+      )
+      .then((res) => {
+        if (!cancelled) {
+          setChapterLyricsEntry({ key: activeChapterKey, result: res });
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [useChapterMode, activeChapter, baseTrackCacheKey]);
+  }, [lyricsMod, useChapterMode, activeChapter, baseTrackCacheKey, activeChapterKey]);
+
+  const chapterLyricsResult =
+    activeChapterKey && chapterLyricsEntry.key === activeChapterKey
+      ? chapterLyricsEntry.result
+      : null;
 
   // Prefetch next compilation chapter 18s before it starts so track switches are instant
   useEffect(() => {
-    if (!useChapterMode || !activeChapter || !baseTrackCacheKey || videoChapters.length < 2) return;
-    if (activeChapter.endSec - liveLyricTimeSec > 18) return;
+    if (
+      !lyricsMod ||
+      !useChapterMode ||
+      !activeChapter ||
+      !baseTrackCacheKey ||
+      videoChapters.length < 2
+    ) {
+      return;
+    }
+    if (activeChapter.endSec - effectiveLiveLyricTimeSec > 18) return;
     const idx = videoChapters.findIndex((c) => c.startSec === activeChapter.startSec);
     const nextCh = idx >= 0 ? videoChapters[idx + 1] : undefined;
     if (!nextCh) return;
     const nextKey = `${baseTrackCacheKey}#ch:${nextCh.startSec}`;
     if (prefetchedChapterKeyRef.current === nextKey) return;
     prefetchedChapterKeyRef.current = nextKey;
-    void fetchLyricsForTrack(nextKey, nextCh.title, '', Math.max(30, nextCh.endSec - nextCh.startSec), {
-      isChapter: true,
-      skipYouTubeCaptions: true,
-    });
-  }, [useChapterMode, activeChapter, baseTrackCacheKey, videoChapters, liveLyricTimeSec]);
+    void lyricsMod.fetchLyricsForTrack(
+      nextKey,
+      nextCh.title,
+      '',
+      Math.max(30, nextCh.endSec - nextCh.startSec),
+      {
+        isChapter: true,
+        skipYouTubeCaptions: true,
+      }
+    );
+  }, [lyricsMod, useChapterMode, activeChapter, baseTrackCacheKey, videoChapters, effectiveLiveLyricTimeSec]);
 
   // Repair YouTube Auto-CC spelling per compilation Chapter using Word-Stream + LRCLIB/NetEase/KuGou
   const canRepairAutoChapters = Boolean(
@@ -376,35 +420,54 @@ export function useFocusMusicLyrics({
     canRepairAutoChapters && activeChapter ? `${baseTrackCacheKey}#chrep:${activeChapter.startSec}` : '';
 
   useEffect(() => {
-    if (!canRepairAutoChapters || !activeChapter || !wholeVideoLyrics || !baseTrackCacheKey) return;
+    if (
+      !lyricsMod ||
+      !canRepairAutoChapters ||
+      !activeChapter ||
+      !wholeVideoLyrics ||
+      !baseTrackCacheKey
+    ) {
+      return;
+    }
     if (repairedChapterMap[activeRepairedKey]) return;
     let cancelled = false;
     const chapSlice = wholeVideoLyrics.lines.filter(
       (l) => l.timeSec >= activeChapter.startSec - 1 && l.timeSec <= activeChapter.endSec + 1
     );
     const dur = Math.max(30, activeChapter.endSec - activeChapter.startSec);
-    void repairChapterCaptionsWithOfficialLyrics(
-      baseTrackCacheKey,
-      activeChapter.startSec,
-      activeChapter.title,
-      dur,
-      chapSlice
-    ).then((res) => {
-      if (!cancelled) {
-        setRepairedChapterMap((prev) => (prev[activeRepairedKey] ? prev : { ...prev, [activeRepairedKey]: res }));
-      }
-    });
+    void lyricsMod
+      .repairChapterCaptionsWithOfficialLyrics(
+        baseTrackCacheKey,
+        activeChapter.startSec,
+        activeChapter.title,
+        dur,
+        chapSlice
+      )
+      .then((res) => {
+        if (!cancelled) {
+          setRepairedChapterMap((prev) =>
+            prev[activeRepairedKey] ? prev : { ...prev, [activeRepairedKey]: res }
+          );
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [canRepairAutoChapters, activeChapter, wholeVideoLyrics, baseTrackCacheKey, activeRepairedKey, repairedChapterMap]);
+  }, [lyricsMod, canRepairAutoChapters, activeChapter, wholeVideoLyrics, baseTrackCacheKey, activeRepairedKey, repairedChapterMap]);
 
   // Prefetch next compilation chapter Auto-CC spelling repair 20s before it starts
   useEffect(() => {
-    if (!canRepairAutoChapters || !activeChapter || !wholeVideoLyrics || !baseTrackCacheKey || videoChapters.length < 2) {
+    if (
+      !lyricsMod ||
+      !canRepairAutoChapters ||
+      !activeChapter ||
+      !wholeVideoLyrics ||
+      !baseTrackCacheKey ||
+      videoChapters.length < 2
+    ) {
       return;
     }
-    if (activeChapter.endSec - liveLyricTimeSec > 20) return;
+    if (activeChapter.endSec - effectiveLiveLyricTimeSec > 20) return;
     const idx = videoChapters.findIndex((c) => c.startSec === activeChapter.startSec);
     const nextCh = idx >= 0 ? videoChapters[idx + 1] : undefined;
     if (!nextCh) return;
@@ -415,16 +478,18 @@ export function useFocusMusicLyrics({
       (l) => l.timeSec >= nextCh.startSec - 1 && l.timeSec <= nextCh.endSec + 1
     );
     const dur = Math.max(30, nextCh.endSec - nextCh.startSec);
-    void repairChapterCaptionsWithOfficialLyrics(
-      baseTrackCacheKey,
-      nextCh.startSec,
-      nextCh.title,
-      dur,
-      chapSlice
-    ).then((res) => {
-      setRepairedChapterMap((prev) => (prev[nextKey] ? prev : { ...prev, [nextKey]: res }));
-    });
-  }, [canRepairAutoChapters, activeChapter, wholeVideoLyrics, baseTrackCacheKey, videoChapters, liveLyricTimeSec, repairedChapterMap]);
+    void lyricsMod
+      .repairChapterCaptionsWithOfficialLyrics(
+        baseTrackCacheKey,
+        nextCh.startSec,
+        nextCh.title,
+        dur,
+        chapSlice
+      )
+      .then((res) => {
+        setRepairedChapterMap((prev) => (prev[nextKey] ? prev : { ...prev, [nextKey]: res }));
+      });
+  }, [lyricsMod, canRepairAutoChapters, activeChapter, wholeVideoLyrics, baseTrackCacheKey, videoChapters, effectiveLiveLyricTimeSec, repairedChapterMap]);
 
   const activeRepairedChapter = activeRepairedKey ? repairedChapterMap[activeRepairedKey] : undefined;
   const lyricsResult = useChapterMode ? chapterLyricsResult : wholeVideoLyrics;
@@ -433,10 +498,7 @@ export function useFocusMusicLyrics({
 
   // Video-locked 150ms lyric clock honoring playbackRate, buffering & ads (capped extrapolation)
   useEffect(() => {
-    if (!activeEmbedUrl) {
-      setLiveLyricTimeSec(0);
-      return;
-    }
+    if (!activeEmbedUrl) return;
     const updateClock = () => {
       const snap = getPlaybackTelemetrySnapshot();
       if (snap.hasTelemetry) {
@@ -461,34 +523,41 @@ export function useFocusMusicLyrics({
   }, [activeEmbedUrl, musicPlaying]);
 
   const nudgeLyricOffset = (deltaSec: number) => {
-    if (!trackCacheKey) return;
+    if (!trackCacheKey || !lyricsMod) return;
     const next = deltaSec === 0 ? 0 : lyricOffsetSec + deltaSec;
-    setLyricOffsetSec(setTrackLyricOffset(trackCacheKey, next));
+    const saved = lyricsMod.setTrackLyricOffset(trackCacheKey, next);
+    setLyricOffsetEntry({ key: trackCacheKey, value: saved });
   };
 
   const chapterElapsedSec =
-    useChapterMode && activeChapter ? Math.max(0, liveLyricTimeSec - activeChapter.startSec) : liveLyricTimeSec;
+    useChapterMode && activeChapter
+      ? Math.max(0, effectiveLiveLyricTimeSec - activeChapter.startSec)
+      : effectiveLiveLyricTimeSec;
   const activeSearchLines =
     activeRepairedChapter && activeRepairedChapter.spellingCorrected && activeRepairedChapter.lines.length > 0
       ? activeRepairedChapter.lines
       : (lyricsResult?.lines ?? []);
   const activeLookupTimeSec =
-    activeRepairedChapter && activeRepairedChapter.spellingCorrected ? liveLyricTimeSec : chapterElapsedSec;
+    activeRepairedChapter && activeRepairedChapter.spellingCorrected
+      ? effectiveLiveLyricTimeSec
+      : chapterElapsedSec;
 
   const computedLyric =
-    activeSearchLines.length > 0
-      ? getActiveLyricLine(activeSearchLines, activeLookupTimeSec, lyricOffsetSec)
+    lyricsMod && activeSearchLines.length > 0
+      ? lyricsMod.getActiveLyricLine(activeSearchLines, activeLookupTimeSec, lyricOffsetSec)
       : { current: '', next: '', index: -1 };
 
   // Only fall back to mutating DOM Live CC when no timed lyrics/captions exist yet.
   const liveDomCaption =
-    activeSearchLines.length > 0
+    !lyricsMod || activeSearchLines.length > 0
       ? ''
-      : correctLiveCaptionLine(liveDomCaptionRaw, activeSearchLines, computedLyric.index);
+      : lyricsMod.correctLiveCaptionLine(liveDomCaptionRaw, activeSearchLines, computedLyric.index);
   const hasLiveDomCaption = Boolean(liveDomCaption);
   const activeLyric = hasLiveDomCaption
     ? { current: liveDomCaption, next: computedLyric.next, index: computedLyric.index }
     : computedLyric;
+  const activeLyricCurrent = activeLyric.current;
+  const activeLyricNext = activeLyric.next;
 
   const lastEmittedSigRef = useRef('');
 
@@ -521,8 +590,8 @@ export function useFocusMusicLyrics({
       resolvedTitle,
       resolvedArtist,
       musicThumb,
-      activeLyric.current,
-      activeLyric.next,
+      activeLyricCurrent,
+      activeLyricNext,
       resolvedMode,
       resolvedTrackKey,
       hasLiveDomCaption ? '1' : '0',
@@ -536,8 +605,8 @@ export function useFocusMusicLyrics({
       title: resolvedTitle,
       artist: resolvedArtist,
       thumbnail: musicThumb,
-      lyric: activeLyric.current,
-      nextLyric: activeLyric.next,
+      lyric: activeLyricCurrent,
+      nextLyric: activeLyricNext,
       lyricMode: resolvedMode,
       chapterStartSec: resolvedChapterStart,
       chapterTrackKey: resolvedTrackKey,
@@ -554,8 +623,8 @@ export function useFocusMusicLyrics({
     musicTitle,
     musicArtist,
     musicThumb,
-    activeLyric.current,
-    activeLyric.next,
+    activeLyricCurrent,
+    activeLyricNext,
     hasLiveDomCaption,
     lyricsResult?.mode,
     trackCacheKey,
@@ -609,7 +678,7 @@ export function useFocusMusicLyrics({
           if (action === 'music-next') {
             targetSec = videoChapters[Math.min(safeIdx + 1, videoChapters.length - 1)].startSec;
           } else {
-            const elapsedInChap = liveLyricTimeSec - videoChapters[safeIdx].startSec;
+            const elapsedInChap = effectiveLiveLyricTimeSec - videoChapters[safeIdx].startSec;
             targetSec =
               elapsedInChap > 4
                 ? videoChapters[safeIdx].startSec
@@ -633,8 +702,24 @@ export function useFocusMusicLyrics({
     setSoundTab,
     videoChapters,
     activeChapter,
-    liveLyricTimeSec,
+    effectiveLiveLyricTimeSec,
   ]);
+
+  const resetMusicTrackState = () => {
+    setMusicTitle('');
+    setMusicArtist('');
+    setMusicThumb('');
+    setMusicPlaying(false);
+    setMusicTimeSec(0);
+    setMusicDurationSec(0);
+    setActiveVideoId('');
+    setVideoChaptersEntry({ videoId: '', chapters: EMPTY_CHAPTERS });
+    setWholeVideoLyricsEntry({ key: '', result: null });
+    setChapterLyricsEntry({ key: '', result: null });
+    setRepairedChapterMap({});
+    setLiveDomCaptionRaw('');
+    setLiveLyricTimeSec(0);
+  };
 
   const activateYouTubeUrl = (rawValue: string): boolean => {
     const trimmed = rawValue.trim();
@@ -642,6 +727,7 @@ export function useFocusMusicLyrics({
     if (!parsed) return false;
 
     ensureAudio();
+    resetMusicTrackState();
     setYoutubeInvalid(false);
     setYtSlept(false);
     setActiveMusicEmbed(parsed);
@@ -665,6 +751,7 @@ export function useFocusMusicLyrics({
     if (parsed) {
       const timer = window.setTimeout(() => {
         ensureAudio();
+        resetMusicTrackState();
         setYoutubeInvalid(false);
         setActiveMusicEmbed(parsed);
         setActiveEmbedUrl((prev) => (prev === parsed.embedUrl ? prev : parsed.embedUrl));
@@ -718,6 +805,7 @@ export function useFocusMusicLyrics({
     setActiveMusicEmbed(null);
     setYoutubeInvalid(false);
     lastActivatedRawRef.current = null;
+    resetMusicTrackState();
   };
 
   return {

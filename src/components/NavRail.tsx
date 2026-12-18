@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { Award, CalendarDays, GraduationCap, LayoutGrid, Settings, Timer } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { getStrings, type AppLanguage } from '../lib/i18n';
+import { playTabTick } from '../lib/micro-sfx';
 import { BADGE_SPRING, MOTION_EASE, MOTION_SPRING } from '../motion';
 import type { NavView } from '../types';
 
@@ -35,14 +36,19 @@ function NavRailImpl({
 
   const renderBtn = (item: { id: NavView; label: string; Icon: typeof LayoutGrid }) => {
     const isActive = activeView === item.id;
+    const isFocusLive = item.id === 'focus' && isFocusRunning;
+    const isFocusBackground = isFocusLive && !isActive;
     const Icon = item.Icon;
     return (
       <button
         key={item.id}
         type="button"
-        className={`nav-rail-item${isActive ? ' is-active' : ''}`}
+        className={`nav-rail-item${isActive ? ' is-active' : ''}${isFocusLive ? ' is-focus-live' : ''}`}
         data-nav={item.id}
-        onClick={() => onSelect(item.id)}
+        onClick={() => {
+          if (!isActive) playTabTick();
+          onSelect(item.id);
+        }}
         onPointerEnter={() => onPrefetch?.(item.id)}
         onFocus={() => onPrefetch?.(item.id)}
         aria-label={item.label}
@@ -92,10 +98,10 @@ function NavRailImpl({
             )}
           </AnimatePresence>
           <AnimatePresence initial={false}>
-            {item.id === 'focus' && isFocusRunning && (
+            {isFocusLive && (
               <motion.span
                 key="focus-dot"
-                className="nav-active-dot"
+                className={`nav-active-dot${isFocusBackground ? ' is-pulsing' : ''}`}
                 aria-hidden="true"
                 initial={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
                 animate={{ opacity: 1, scale: 1 }}

@@ -1,0 +1,518 @@
+/* ==========================================================================
+   UI Harmony — Flagship Polish Layer
+   Shared across QuickReviewModal, LearningView, CalendarView, AmbientStudio
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. QuickReviewModal — Silky 3D Flip Flashcards + Specular Sweep
+   -------------------------------------------------------------------------- */
+.qr-flip-scene {
+  perspective: 1200px;
+  margin: 12px 0 16px;
+}
+
+.qr-flip-card {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 540ms cubic-bezier(0.22, 1.08, 0.36, 1);
+  will-change: transform;
+}
+
+.qr-flip-scene.is-flipped .qr-flip-card {
+  transform: rotateY(180deg);
+}
+
+.qr-flip-face {
+  grid-area: 1 / 1;
+  position: relative;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 18px;
+  padding: 20px 20px 18px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised, var(--surface-card));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 12px 28px -14px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 156px;
+  justify-content: center;
+}
+
+.qr-flip-face.is-back {
+  transform: rotateY(180deg);
+  justify-content: flex-start;
+}
+
+/* Specular light sweep across card face on flip */
+.qr-flip-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 46%,
+    rgba(255, 255, 255, 0.08) 54%,
+    transparent 74%
+  );
+  opacity: 0;
+  transform: translateX(-130%) skewX(-16deg);
+}
+
+@keyframes qrSpecularSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-130%) skewX(-16deg);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(130%) skewX(-16deg);
+  }
+}
+
+.qr-flip-scene.is-flipped .qr-flip-face.is-back::after {
+  animation: qrSpecularSweep 660ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+.qr-flip-scene:not(.is-flipped) .qr-flip-face.is-front::after {
+  animation: qrSpecularSweep 600ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both;
+}
+
+:root[data-theme='dark'] .qr-flip-face {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 16px 34px -16px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-flip-card {
+    transition: none;
+    transform-style: flat;
+  }
+  .qr-flip-scene.is-flipped .qr-flip-card {
+    transform: none;
+  }
+  .qr-flip-face {
+    transition: opacity 120ms ease;
+  }
+  .qr-flip-face.is-back {
+    transform: none;
+  }
+  .qr-flip-scene:not(.is-flipped) .qr-flip-face.is-back {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .qr-flip-scene.is-flipped .qr-flip-face.is-front {
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .qr-flip-face::after {
+    animation: none !important;
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2. LearningView — Progress Rings, Tactile Checklists & Mochi Empty State
+   -------------------------------------------------------------------------- */
+.uh-progress-ring {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  transform: rotate(-90deg);
+}
+
+.uh-progress-ring-track {
+  fill: none;
+  stroke: currentColor;
+  opacity: 0.16;
+  stroke-width: 2.6;
+}
+
+.uh-progress-ring-fill {
+  fill: none;
+  stroke: var(--accent-coral, oklch(64% 0.16 32));
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.learning-goal-pill.is-completed .uh-progress-ring-fill {
+  stroke: oklch(62% 0.16 150);
+}
+
+.learning-mission-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.learning-mission-progress-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.learning-mission-progress-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-coral, oklch(64% 0.16 32)), oklch(68% 0.15 48));
+  transform-origin: left center;
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Tactile checklist polish */
+.learning-step-item {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+@media (hover: hover) {
+  .learning-step-item:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.learning-step-check {
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.learning-step-item.is-done .learning-step-check {
+  transform: scale(1.06);
+}
+
+/* Mochi Empty State */
+@keyframes uhMochiFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.learning-empty-card.uh-empty-card {
+  position: relative;
+  padding: 44px 28px;
+  border-radius: 22px;
+  background:
+    radial-gradient(65% 55% at 50% 18%, oklch(74% 0.11 38 / 0.1), transparent 72%),
+    var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 18px 40px -24px rgba(15, 23, 42, 0.18);
+}
+
+.uh-mochi-hero-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 104px;
+  border-radius: 28px;
+  background: radial-gradient(circle, oklch(85% 0.08 42 / 0.25) 0%, transparent 72%);
+}
+
+.uh-mochi-hero {
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 20px rgba(15, 23, 42, 0.14));
+  animation: uhMochiFloat 3.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uh-mochi-hero {
+    animation: none;
+  }
+  .learning-step-item:hover {
+    transform: none;
+  }
+  .uh-progress-ring-fill,
+  .learning-mission-progress-fill {
+    transition: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   3. CalendarView — Heatmap Tints, Hover Micro-Tooltips & Mochi Empty Day
+   -------------------------------------------------------------------------- */
+.calendar-cell {
+  overflow: visible;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+@media (hover: hover) {
+  .calendar-cell:hover {
+    transform: translateY(-1px);
+    z-index: 5;
+  }
+}
+
+.calendar-cell:active {
+  transform: scale(0.985);
+}
+
+.calendar-cell[data-heat='1'] {
+  background-color: oklch(95.5% 0.025 150 / 0.55);
+}
+.calendar-cell[data-heat='2'] {
+  background-color: oklch(93% 0.045 150 / 0.72);
+}
+.calendar-cell[data-heat='3'] {
+  background-color: oklch(90% 0.065 150 / 0.85);
+}
+.calendar-cell[data-heat='4'] {
+  background-color: oklch(86% 0.085 150 / 0.92);
+  border-color: oklch(72% 0.09 150 / 0.65);
+}
+
+:root[data-theme='dark'] .calendar-cell[data-heat='1'] {
+  background-color: oklch(26% 0.035 150 / 0.45);
+}
+:root[data-theme='dark'] .calendar-cell[data-heat='2'] {
+  background-color: oklch(30% 0.055 150 / 0.6);
+}
+:root[data-theme='dark'] .calendar-cell[data-heat='3'] {
+  background-color: oklch(34% 0.075 150 / 0.72);
+}
+:root[data-theme='dark'] .calendar-cell[data-heat='4'] {
+  background-color: oklch(39% 0.095 150 / 0.85);
+  border-color: oklch(54% 0.1 150 / 0.55);
+}
+
+.calendar-cell-tooltip {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px) scale(0.96);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 25;
+  white-space: nowrap;
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  background: var(--surface-raised, var(--surface-card));
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 10px 24px -8px rgba(15, 23, 42, 0.24);
+  transition:
+    opacity 150ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .calendar-cell:hover .calendar-cell-tooltip,
+  .calendar-cell:focus-visible .calendar-cell-tooltip {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.calendar-empty-day-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px dashed var(--border-subtle);
+  background: var(--surface-sunken);
+}
+
+.calendar-empty-day-mochi {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.12));
+}
+
+.calendar-empty-day-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.calendar-empty-day-copy .calendar-empty-copy {
+  margin: 0;
+}
+
+/* --------------------------------------------------------------------------
+   4. AmbientStudio — Warmth Toggle & GPU-Composited Live Wave Visualizer
+   -------------------------------------------------------------------------- */
+.ambient-warmth-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--border-subtle);
+}
+
+.ambient-warmth-pill {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.ambient-warmth-pill.is-active {
+  background: var(--surface-card);
+  color: var(--text-primary);
+  box-shadow: 0 2px 6px -2px rgba(15, 23, 42, 0.16);
+}
+
+@keyframes uhWaveBar {
+  0%, 100% {
+    transform: scaleY(0.24);
+    opacity: 0.52;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 0.96;
+  }
+}
+
+.ambient-wave-visualizer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 3px;
+  height: 22px;
+  padding: 4px 10px;
+  margin-top: 2px;
+  border-radius: 10px;
+  background: oklch(95% 0.015 38 / 0.45);
+  border: 1px solid oklch(84% 0.05 38 / 0.35);
+}
+
+:root[data-theme='dark'] .ambient-wave-visualizer {
+  background: oklch(24% 0.025 38 / 0.5);
+  border-color: oklch(42% 0.06 38 / 0.35);
+}
+
+.ambient-wave-bar {
+  flex: 1;
+  min-width: 2px;
+  max-width: 5px;
+  height: 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--accent-coral, oklch(64% 0.16 32)), oklch(70% 0.12 220));
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+  animation: uhWaveBar 1.6s ease-in-out infinite;
+}
+
+.ambient-wave-bar:nth-child(3n + 1) { animation-duration: 1.45s; animation-delay: 80ms; }
+.ambient-wave-bar:nth-child(3n + 2) { animation-duration: 1.85s; animation-delay: 240ms; }
+.ambient-wave-bar:nth-child(4n) { animation-duration: 1.65s; animation-delay: 410ms; }
+.ambient-wave-bar:nth-child(5n) { animation-duration: 2.05s; animation-delay: 160ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-wave-bar {
+    animation: none !important;
+    transform: scaleY(0.55);
+    opacity: 0.72;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. Contrast Safeguards (FocusRoom Dark Backdrop & Light-Mode Exam Strip)
+   -------------------------------------------------------------------------- */
+.focus-room-overlay .ambient-live-banner {
+  background: linear-gradient(135deg, oklch(26% 0.036 38 / 0.88) 0%, oklch(23% 0.026 245 / 0.88) 100%);
+  border-color: oklch(48% 0.09 38 / 0.52);
+  color: oklch(95% 0.01 80);
+}
+
+.focus-room-overlay .ambient-live-title {
+  color: oklch(96% 0.01 80);
+}
+
+.focus-room-overlay .ambient-live-sub {
+  color: oklch(78% 0.02 250);
+}
+
+.focus-room-overlay .ambient-preset-pill.is-active,
+.focus-room-overlay .ambient-layer-card.is-active {
+  background-color: oklch(28% 0.048 38 / 0.9);
+  border-color: var(--accent-coral);
+  color: oklch(92% 0.08 40);
+}
+
+.focus-room-overlay .ambient-wave-visualizer {
+  background: oklch(23% 0.022 255 / 0.78);
+  border-color: oklch(44% 0.06 38 / 0.42);
+}
+
+.focus-room-overlay .ambient-warmth-toggle {
+  background: oklch(20% 0.016 255 / 0.85);
+  border-color: oklch(34% 0.02 255 / 0.65);
+}
+
+.focus-room-overlay .ambient-warmth-pill {
+  color: oklch(78% 0.02 250);
+}
+
+.focus-room-overlay .ambient-warmth-pill.is-active {
+  background: oklch(30% 0.042 38 / 0.92);
+  color: oklch(96% 0.02 60);
+}
+
+:root:not([data-theme='dark']) .calendar-layout .exam-strip {
+  background: var(--surface-card, rgba(255, 255, 255, 0.92));
+  border-color: var(--border-subtle);
+}
+
+:root:not([data-theme='dark']) .calendar-layout .exam-strip-title {
+  color: var(--text-primary);
+}
+
+:root:not([data-theme='dark']) .calendar-layout .exam-strip-empty {
+  color: var(--text-secondary);
+}
+
+:root:not([data-theme='dark']) .calendar-layout .exam-card {
+  background: var(--surface-raised, #ffffff);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}

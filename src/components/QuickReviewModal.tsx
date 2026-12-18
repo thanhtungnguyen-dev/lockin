@@ -18,7 +18,10 @@ import { getPriorityLabel } from '../lib/priority';
 import { getCardForgetCount, isLeechCard } from '../lib/stats';
 import { dateKeyFrom } from '../lib/time';
 import { MOTION_EASE, MOTION_SPRING } from '../motion';
+import '../styles/ui-harmony.css';
 import type { AppLanguage, Card } from '../types';
+
+type ExitGrade = 'forget' | 'remember' | 'easy' | null;
 
 export interface QuickReviewModalProps {
   open: boolean;
@@ -55,6 +58,7 @@ export function QuickReviewModal({
   }, [cards]);
 
   const [revealed, setRevealed] = useState(false);
+  const [exitDir, setExitDir] = useState<ExitGrade>(null);
   const [sessionTotal, setSessionTotal] = useState(0);
   const [sessionReviewed, setSessionReviewed] = useState(0);
   const prevOpenRef = useRef(false);
@@ -81,18 +85,21 @@ export function QuickReviewModal({
 
   const gradeForget = () => {
     if (!currentCard) return;
+    setExitDir('forget');
     setSessionReviewed((n) => n + 1);
     onForget(currentCard.id);
   };
 
   const gradeRemember = () => {
     if (!currentCard) return;
+    setExitDir('remember');
     setSessionReviewed((n) => n + 1);
     onRemember(currentCard.id);
   };
 
   const gradeEasy = () => {
     if (!currentCard) return;
+    setExitDir('easy');
     setSessionReviewed((n) => n + 1);
     onEasy(currentCard.id);
   };
@@ -125,14 +132,17 @@ export function QuickReviewModal({
       if (!canGrade) return;
       if (e.key === '1') {
         e.preventDefault();
+        setExitDir('forget');
         setSessionReviewed((n) => n + 1);
         onForget(currentCard.id);
       } else if (e.key === '2') {
         e.preventDefault();
+        setExitDir('remember');
         setSessionReviewed((n) => n + 1);
         onRemember(currentCard.id);
       } else if (e.key === '3') {
         e.preventDefault();
+        setExitDir('easy');
         setSessionReviewed((n) => n + 1);
         onEasy(currentCard.id);
       }
@@ -231,16 +241,34 @@ export function QuickReviewModal({
               />
             </div>
 
-            <AnimatePresence mode="wait" initial={false}>
+            <AnimatePresence mode="wait" initial={false} custom={exitDir}>
               {currentCard ? (
                 <motion.div
                   key={currentCard.id}
+                  custom={exitDir}
                   className="quick-review-stage"
                   style={{ '--col-hue': COLUMN_MAP[currentCard.column].hue } as CSSProperties}
-                  initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -20 }}
-                  transition={{ duration: prefersReduced ? 0.1 : 0.24, ease: MOTION_EASE }}
+                  variants={{
+                    initial: prefersReduced ? { opacity: 0 } : { opacity: 0, x: 24, scale: 0.98 },
+                    animate: { opacity: 1, x: 0, y: 0, rotate: 0, scale: 1 },
+                    exit: (dir: ExitGrade) => {
+                      if (prefersReduced) return { opacity: 0, transition: { duration: 0.1 } };
+                      if (dir === 'forget') {
+                        return { opacity: 0, x: -60, y: 8, rotate: -4, scale: 0.95, transition: MOTION_SPRING };
+                      }
+                      if (dir === 'easy') {
+                        return { opacity: 0, x: 64, y: -28, rotate: 4, scale: 0.95, transition: MOTION_SPRING };
+                      }
+                      if (dir === 'remember') {
+                        return { opacity: 0, x: 34, y: -20, rotate: 2, scale: 0.96, transition: MOTION_SPRING };
+                      }
+                      return { opacity: 0, x: -20, transition: { duration: 0.2, ease: MOTION_EASE } };
+                    },
+                  }}
+                  initial="initial"
+                  animate="animate"
+                  exit="exit"
+                  transition={prefersReduced ? { duration: 0.1 } : MOTION_SPRING}
                 >
                   <div className="quick-review-meta-row">
                     {currentCard.tag && (
